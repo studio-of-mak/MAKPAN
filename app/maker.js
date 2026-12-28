@@ -9,19 +9,20 @@
     const still = matchMedia('(prefers-reduced-motion:reduce)').matches, g = canvas.getContext('2d'), mouse = { x: -1e4, y: -1e4 }, box = canvas.parentElement; let W = 0, H = 0, R = 0, ball, list = [], raf = 0, last = 0;
     function lay() {
       const d = devicePixelRatio, w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h || (w === W && h === H && canvas.width === Math.round(w * d))) return; W = w; H = h; canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
-      R = Math.max(7, Math.min(16, Math.sqrt(W * H) * .0165)); ball = sprite(Math.ceil(R * 2.7 * d)); let s = 11; const rnd = () => (s = Math.imul(s, 48271) & 0x7fffffff, (s % 100003) / 100003), bell = () => (rnd() + rnd() + rnd() + rnd() - 2) / 2;
-      const n = Math.round(Math.min(480, W * H / (R * R) * .19)); list = Array.from({ length: n }, (_, i) => {
-        const loose = i % 6 === 0, x = loose ? rnd() * W : W / 2 + bell() * W * .82, y = loose ? H / 2 + bell() * H * .95 : H * .5 + bell() * H * .46 + Math.sin(x / W * 7) * H * .04;
+      R = Math.max(4, Math.min(9, Math.sqrt(W * H) * .0092)); ball = sprite(Math.ceil(R * 2.7 * d)); let s = 11; const rnd = () => (s = Math.imul(s, 48271) & 0x7fffffff, (s % 100003) / 100003), bell = () => (rnd() + rnd() + rnd() + rnd() - 2) / 2;
+      const n = Math.round(Math.min(1440, W * H / (R * R) * .18)); list = Array.from({ length: n }, (_, i) => {
+        const loose = i % 6 === 0, x = loose ? rnd() * W : W / 2 + bell() * W * .98, y = loose ? H / 2 + bell() * H * .95 : H * .5 + bell() * H * .66 + Math.sin(x / W * 7) * H * .04;
         return { hx: x, hy: y, x, y, vx: 0, vy: 0, a: rnd() * 7, b: rnd() * 7, k: .6 + rnd() * .8 };
       }); paint();
     }
     function step(t) {
       const reach = Math.max(90, Math.min(190, W * .16)), near = R * 1.25;
       for (const b of list) {
-        const dx = b.x - mouse.x, dy = b.y - mouse.y, d = Math.hypot(dx, dy) || 1; let ax = (b.hx + (still ? 0 : Math.sin(t * .0005 * b.k + b.a) * R * 1.5) - b.x) * .007, ay = (b.hy + (still ? 0 : Math.cos(t * .00043 * b.k + b.b) * R * 1.5) - b.y) * .007;
+        const dx = b.x - mouse.x, dy = b.y - mouse.y, d = Math.hypot(dx, dy) || 1; let ax = (b.hx + (still ? 0 : Math.sin(t * .0005 * b.k + b.a) * R * 2.6) - b.x) * .007, ay = (b.hy + (still ? 0 : Math.cos(t * .00043 * b.k + b.b) * R * 2.6) - b.y) * .007;
         if (d < reach) { const f = (1 - d / reach) * 3.2; ax += dx / d * f; ay += dy / d * f; } b.vx = (b.vx + ax) * .88; b.vy = (b.vy + ay) * .88;
       }
-      for (let i = 0; i < list.length; i++) { const a = list[i]; for (let j = i + 1; j < list.length; j++) { const b = list[j], dx = b.x - a.x; if (dx > near || dx < -near) continue; const dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; if (d < near) { const f = (near - d) * .018 / d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; } } }
+      list.sort((a, b) => a.x - b.x);
+      for (let i = 0; i < list.length; i++) { const a = list[i]; for (let j = i + 1; j < list.length; j++) { const b = list[j], dx = b.x - a.x; if (dx > near) break; const dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; if (d < near) { const f = (near - d) * .018 / d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; } } }
       for (const b of list) { b.x += b.vx; b.y += b.vy; }
     }
     function paint() { const d = devicePixelRatio, r = R * 1.35; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); for (const b of list) g.drawImage(ball, b.x - r, b.y - r, 2 * r, 2 * r); }

@@ -40,7 +40,7 @@
   /* 자리마다 원본 쪽을 앉혀 PDF로. at(i) → { src, texts }. src가 없으면 빈 쪽 */
   async function write(PDFLib, fontkit, srcDoc, sheets, { at, fonts, title, onProgress }) {
     const { PDFDocument, pushGraphicsState: push, popGraphicsState: pop, concatTransformationMatrix: cm, rectangle, clip, endPath, cmyk } = PDFLib;
-    const d = await PDFDocument.create(), pages = srcDoc.getPages(), P = 20 * MM, forms = new Map(); d.setTitle(title || ''); d.setCreator('하리꼬미'); d.registerFontkit(fontkit);
+    const d = await PDFDocument.create(), pages = srcDoc.getPages(), P = 20 * MM, forms = new Map(); d.setTitle(title || ''); d.setCreator('막판'); d.registerFontkit(fontkit);
     const need = new Set(sheets.flatMap(s => s.cells.map(c => at(c.i).src)).filter(s => s && pages[s.no - 1].node.Contents())), list = [...new Set([...need].map(s => s.no))];
     const full = no => [...need].find(s => s.no === no).full;
     const emb = list.length ? await d.embedPages(list.map(n => pages[n - 1]), list.map(n => { const q = full(n); return { left: q.x - P, bottom: q.y - P, right: q.x + q.width + P, top: q.y + q.height + P }; }), list.map(() => [1, 0, 0, 1, 0, 0])) : [];

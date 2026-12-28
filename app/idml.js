@@ -40,9 +40,9 @@
     const story = (id, name, body) => { stories.push(id); out.push([`Stories/Story_${id}.xml`, pkg('Story', `<Story Self="${id}" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="${x(name)}" AppliedNamedGrid="n"><StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection"/>${body}</Story>`)]); };
     const range = (style, content, attr = '', br = false, chars = '', props = '') => `<ParagraphStyleRange AppliedParagraphStyle="${style}"${attr}><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"${chars}>${props}${content ? `<Content>${content}</Content>` : ''}${br ? '<Br/>' : ''}</CharacterStyleRange></ParagraphStyleRange>`;
     /* 글상자. x, y, fw, fh는 쪽 안의 mm, side는 어느 쪽에 놓이는지, first는 첫 밑줄까지의 pt */
-    const frame = ({ id, st, side, f, prev = 'n', next = 'n', first, name = '' }) => {
+    const frame = ({ id, st, side, f, pad = 0, prev = 'n', next = 'n', first, name = '' }) => {
       const x0 = (side === 'L' ? -W : 0) + f.x * MM, y0 = f.y * MM - H / 2, x1 = x0 + f.w * MM, y1 = y0 + f.h * MM;
-      return `<TextFrame Self="${id}" ParentStory="${st}" PreviousTextFrame="${prev}" NextTextFrame="${next}" ContentType="TextType" AppliedObjectStyle="ObjectStyle/$ID/[None]" ItemLayer="hkLayer" Name="${x(name)}" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>${[[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(p => { const q = `${n(p[0])} ${n(p[1])}`; return `<PathPointType Anchor="${q}" LeftDirection="${q}" RightDirection="${q}"/>`; }).join('')}</PathPointArray></GeometryPathType></PathGeometry></Properties><TextFramePreference TextColumnCount="1" FirstBaselineOffset="FixedHeight" MinimumFirstBaselineOffset="${n(first)}" VerticalJustification="TopAlign" AutoSizingType="Off"><Properties><InsetSpacing type="list">${'<ListItem type="unit">0</ListItem>'.repeat(4)}</InsetSpacing></Properties></TextFramePreference></TextFrame>`;
+      return `<TextFrame Self="${id}" ParentStory="${st}" PreviousTextFrame="${prev}" NextTextFrame="${next}" ContentType="TextType" AppliedObjectStyle="ObjectStyle/$ID/[None]" ItemLayer="hkLayer" Name="${x(name)}" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>${[[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(p => { const q = `${n(p[0])} ${n(p[1])}`; return `<PathPointType Anchor="${q}" LeftDirection="${q}" RightDirection="${q}"/>`; }).join('')}</PathPointArray></GeometryPathType></PathGeometry></Properties><TextFramePreference TextColumnCount="1" FirstBaselineOffset="FixedHeight" MinimumFirstBaselineOffset="${n(first)}" VerticalJustification="TopAlign" AutoSizingType="Off"><Properties><InsetSpacing type="list">${`<ListItem type="unit">${n(pad * MM)}</ListItem>`.repeat(4)}</InsetSpacing></Properties></TextFramePreference></TextFrame>`;
     };
     const page = (id, name, side, m, master, color) => { const q = m?.m || { t: 0, b: 0, i: 0, o: 0, c: 1, g: 0 }, left = side === 'L';
       return `<Page Self="${id}" Name="${x(name)}" AppliedMaster="${master}" OverrideList="" MasterPageTransform="1 0 0 1 0 0" TabOrder="" GridStartingPoint="TopOutside" UseMasterGrid="true" GeometricBounds="0 0 ${n(H)} ${n(W)}" ItemTransform="1 0 0 1 ${n(left ? -W : 0)} ${n(-H / 2)}">${color ? `<Properties><PageColor type="enumeration">${color}</PageColor></Properties>` : ''}<MarginPreference ColumnCount="${q.c || 1}" ColumnGutter="${n((q.g || 0) * MM)}" Top="${n(q.t * MM)}" Bottom="${n(q.b * MM)}" Left="${n(q.i * MM)}" Right="${n(q.o * MM)}" ColumnDirection="Horizontal"/></Page>`; };
@@ -59,7 +59,7 @@
       const full = kinds.get(`${m.id}-${+(m.folio !== 'none')}${+(m.folio !== 'none' && m.head !== 'none')}`).id === id, name = m.name + (full ? '' : num ? ' (면주 없음)' : head ? ' (쪽번호 없음)' : ' (쪽번호와 면주 없음)');
       let body = '';
       for (const side of ['L', 'R']) {
-        T.frames(m, side, w).forEach((f, i) => { const st = `${id}s${side}${i}`; story(st, '', range(sty(m), '')); body += frame({ id: `${id}f${side}${i}`, st, side, f, first: m.size * ASC }); });
+        T.frames(m, side, w).forEach((f, i) => { const st = `${id}s${side}${i}`; story(st, '', range(sty(m), '')); body += frame({ id: `${id}f${side}${i}`, st, side, f, pad: m.pad, first: m.size * ASC }); });
         if (m.folio === 'none') continue;
         const mark = { label: num ? '0'.repeat(longest) : '', head: head ? '면주' : '', side };
         for (const q of T.folio(m, mark, w, h)) {
@@ -80,7 +80,7 @@
       for (const k of [...byK.keys()].sort((a, b) => a - b)) { const i = byK.get(k), p = d.pages[i]; T.frames(p.master, p.side, w).forEach((f, a) => chain.push({ i, f, side: p.side, first: (it.tops?.get(`${k}:${a}`) || p.master.size) * ASC, m: p.master })); }
       if (!chain.length) return;
       const st = `hkS${q}`, id = a => a < 0 || a >= chain.length ? 'n' : `${st}f${a}`, list = paras(it.text || '', it.ps);
-      chain.forEach((c, a) => { on[c.i] += frame({ id: id(a), st, side: c.side, f: c.f, prev: id(a - 1), next: id(a + 1), first: c.first, name: a ? '' : it.name }); });
+      chain.forEach((c, a) => { on[c.i] += frame({ id: id(a), st, side: c.side, f: c.f, pad: c.m.pad, prev: id(a - 1), next: id(a + 1), first: c.first, name: a ? '' : it.name }); });
       const mOf = k => d.pages[byK.get(k)]?.master || chain[0].m; let k = 0;
       story(st, it.name, list.map((p, a) => { k = it.starts?.[p.at] ?? k; const m = mOf(k);
         const jump = p.jump ? ' StartParagraph="NextPage"' : '', br = a < list.length - 1; if (!p.t) return range(sty(m), '', jump + ' SpaceBefore="0" SpaceAfter="0"', br);

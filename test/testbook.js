@@ -59,8 +59,8 @@ const old=JSON.parse(JSON.stringify(mk()));old.stages.forEach((x,i)=>{delete x.s
   as.deepEqual(book(148, 210, b => { b.masters[0].size = 11; }), [1, 2, 2]); // 고친 마스터는 그대로
   as.deepEqual(book(148, 210, b => { b.masters[1].R[0].y += 5; }), [2, 1, 2]);
   as.deepEqual(book(148, 210, b => { b.parts[1].items[1].text = '내가 쓴 글'; }), [1, 1, 1]); // 제 글이 있는 책은 그대로
-  for (const [, w, h] of K.SIZES) for (const t in K.LOOKS) for (const m of K.masters(w, h, t)) if (m.R[0]) { const g = T.grid(m, m.R[0]), used = ((g.rows - 1) * m.lead + m.size) * 25.4 / 72; if (m.auto.includes('text')) { as.ok(m.R[0].h - used < .2 && m.R[0].h >= used - 1e-6, `${w}x${h}`); as.ok(m.m.b > 0); } }
-  const m = K.masters(148, 210)[0], G = T.grid(m, m.R[0]); as.ok(G.cols >= 32 && G.cols <= 35 && G.rows === 27, JSON.stringify(G)); console.log('기본 조판 ok', G);
+  for (const [, w, h] of K.SIZES) for (const t in K.LOOKS) for (const m of K.masters(w, h, t)) if (m.R[0]) { const g = T.grid(m, T.area(m, m.R[0])), used = ((g.rows - 1) * m.lead + m.size) * 25.4 / 72; if (m.auto.includes('text')) { as.ok(T.area(m, m.R[0]).h - used < .2 && T.area(m, m.R[0]).h >= used - 1e-6, `${w}x${h}`); as.ok(m.m.b > 0); } }
+  const m = K.masters(148, 210)[0], G = T.grid(m, T.area(m, m.R[0])); as.ok(G.cols >= 32 && G.cols <= 35 && G.rows === 27, JSON.stringify(G)); console.log('기본 조판 ok', G);
 }
 
 /* ---------- 시작 템플릿 ---------- */

@@ -74,6 +74,7 @@
     if (b.example) { b.title = swap(b.title); for (const p of b.parts) for (const it of p.items) { it.name = swap(it.name); if (it.text) it.text = swap(it.text); } if (untouched(b)) b.parts = sample(); }
     // 기본 조판이 바뀌었다. 아직 제 글을 넣지 않은 책에서, 손대지 않은 마스터만 새 값으로 바꾼다
     if (!b.parts.some(p => p.items.some(i => i.text && i.text !== FILL && !OPENER.test(i.text)))) for (const m of oldMasters(b)) resetMaster(b, m);
+    for (const m of b.masters) if (m.pad === undefined) padOut(m, b.w, b.h);
     return b;
   }
   /* 예시 책의 차례. 이름은 모두 자리 표시이다 */
@@ -100,6 +101,13 @@
     const { t, b, i, o, c, g } = m, cw = (w - i - o - (c - 1) * g) / c, fh = h - t - b; if (cw < 2 || fh < 2) return [];
     return Array.from({ length: c }, (_, k) => ({ x: Math.round((i + k * (cw + g)) * 100) / 100, y: t, w: Math.round(cw * 100) / 100, h: fh }));
   }
+  /* 글 상자 안쪽 여백. 글은 제자리에 둔 채 상자와 쪽 여백 선만 바깥으로 넓힌다. 상자끼리 겹치거나 쪽 끝에 닿으면 그만큼 덜 넓힌다 */
+  function padOut(m, w, h, want = 4) {
+    const r = v => Math.round(v * 100) / 100, all = [m.R, m.mirror ? [] : m.L]; let p = want;
+    for (const l of all) l.forEach((f, i) => { p = Math.min(p, f.x - 1, f.y - 1, w - f.x - f.w - 1, h - f.y - f.h - 1); for (const q of l.slice(i + 1)) p = Math.min(p, (Math.max(q.x - f.x - f.w, f.x - q.x - q.w, q.y - f.y - f.h, f.y - q.y - q.h) - .5) / 2); });
+    p = Math.min(p, m.m.t, m.m.b, m.m.i, m.m.o); if (m.m.c > 1) p = Math.min(p, (m.m.g - .5) / 2); p = Math.max(0, Math.floor(p * 2) / 2); m.pad = p; if (!p) return m;
+    const f = q => ({ x: r(q.x - p), y: r(q.y - p), w: r(q.w + 2 * p), h: r(q.h + 2 * p) }); m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: r(m.m.t - p), b: r(m.m.b - p), i: r(m.m.i - p), o: r(m.m.o - p), ...(m.m.c > 1 ? { g: r(m.m.g - 2 * p) } : {}) }; return m;
+  }
   /* 시작 템플릿. 새 책의 처음 값만 정하고, 그 뒤로는 모두 고칠 수 있다. base는 이 값들을 맞춰 본 판형이고 다른 판형에서는 비례로 옮긴다.
      단행본: 얇은 고딕을 왼끝에 맞추고 들여쓰지 않으며, 좁은 여백에 넉넉한 행간, 바깥 아래에 크고 얇은 쪽번호 */
   const LOOKS = {
@@ -113,7 +121,7 @@
   function master(name, w, h, more = {}, tpl = 'book') {
     const L = LOOKS[tpl] || LOOKS.book, kx = w / L.size[0], ky = h / L.size[1], k = Math.min(kx, ky), [s0, l0] = k < .92 ? L.small : L.text, size = more.size ?? s0, lead = more.lead ?? l0, t = more.m?.t ?? half(L.m.t * ky), rows = Math.max(1, Math.floor((h - t - L.m.b * ky - size * PT) / (lead * PT) + 1e-6) + 1);
     const m = { t, b: Math.floor((h - t - ((rows - 1) * lead + size) * PT) * 10) / 10, i: half(L.m.i * kx), o: half(L.m.o * kx), c: L.m.c || 1, g: L.m.g || 5, ...more.m };
-    return { v: 2, id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: L.font, track: L.track, indent: L.indent, gap: 0, after: 0, hs: L.hs, left: 0, right: 0, styles: {}, align: L.align, brk: L.brk, ink: L.ink || 'k', folio: 'outer', head: L.head || 'none', ff: L.ff, fi: L.fi, fs: Math.max(5, half(L.fs * (L.fs > 12 ? Math.min(1.3, k) : 1))), fx: half(L.fx * kx), fy: half(L.fy * ky), ...more, size, lead, m };
+    return padOut({ v: 2, id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], gd: [], font: L.font, track: L.track, indent: L.indent, gap: 0, after: 0, hs: L.hs, left: 0, right: 0, styles: {}, align: L.align, brk: L.brk, ink: L.ink || 'k', folio: 'outer', head: L.head || 'none', ff: L.ff, fi: L.fi, fs: Math.max(5, half(L.fs * (L.fs > 12 ? Math.min(1.3, k) : 1))), fx: half(L.fx * kx), fy: half(L.fy * ky), ...more, size, lead, m }, w, h);
   }
   const TITLE = { book: [15, 26, 0], zine: [40, 46, 0], mag: [34, 42, .08], photo: [15, 26, .62] };
   function chapter(w, h, tpl = 'book') {
@@ -142,7 +150,7 @@
   /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
   function resize(b, w, h) {
     const kx = w / b.w, ky = h / b.h, half = v => Math.round(v * 10) / 10, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
-    for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); m.gd = (m.gd || []).map(g => ({ ...g, v: half(g.v * (g.a === 'x' ? kx : ky)) })); }
+    for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.pad = half((m.pad || 0) * Math.min(kx, ky)); m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); m.gd = (m.gd || []).map(g => ({ ...g, v: half(g.v * (g.a === 'x' ? kx : ky)) })); }
     b.w = w; b.h = h;
   }
   const masterOf = (b, it, k = 0) => b.masters.find(m => m.id === it.pm[k]) || b.masters.find(m => m.id === it.master) || b.masters.find(m => m.auto.includes(it.type)) || b.masters[0];
@@ -316,7 +324,7 @@
     const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
     const paraOf = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^\d{1,7}$/.test(k)).map(([k, v]) => [k, { ...(sids.includes(v?.s) ? { s: v.s } : {}), ...own(v) }]).filter(q => Object.keys(q[1]).length));
     const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ v: m?.v === 2 ? 2 : 1, id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
-      m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L), gd: (Array.isArray(m?.gd) ? m.gd : []).slice(0, 100).map(g => ({ a: g?.a === 'x' ? 'x' : 'y', v: num(g?.v, 0, 0, 2000), s: g?.s === 'L' ? 'L' : 'R' })),
+      m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L), ...(Number.isFinite(m?.pad) ? { pad: num(m.pad, 0, 0, 100) } : {}), gd: (Array.isArray(m?.gd) ? m.gd : []).slice(0, 100).map(g => ({ a: g?.a === 'x' ? 'x' : 'y', v: num(g?.v, 0, 0, 2000), s: g?.s === 'L' ? 'L' : 'R' })),
       font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
       folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), ink: one(m?.ink, INKS), ff: s(m?.ff), fi: one(m?.fi, INKS), fs: num(m?.fs, 8, 3, 200), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};

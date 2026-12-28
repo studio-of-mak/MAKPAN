@@ -306,7 +306,7 @@
   async function write(PDFLib, srcDoc, src, list, o, pl, name, onProgress) {
     const { PDFDocument, PDFName, PDFObjectCopier, StandardFonts } = PDFLib;
     const out = await PDFDocument.create(), pages = srcDoc.getPages(), ctx = out.context;
-    out.setTitle(`${name} 하리꼬미`); out.setCreator('하리꼬미');
+    out.setTitle(`${name} 하리꼬미`); out.setCreator('막판');
     const used = [...new Set(list.filter(Boolean).map(i => src[i - 1].no))].filter(i => pages[i - 1].node.Contents()), forms = new Map();
     if (used.length) {
       const P = 20 * MM;

@@ -2,11 +2,13 @@
 // 지우는 것은 이 앱이 만든 이름의 파일뿐이다.
 const fs = require('fs/promises'), path = require('path');
 const safe = s => String(s).replace(/[\/\\:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 60) || '책';
-const two = n => String(n).padStart(2, '0'), OURS = / (\d{4}-\d\d-\d\d) (\d\d\.\d\d\.\d\d)\.harikomi$/;
+const two = n => String(n).padStart(2, '0'), OURS = / (\d{4}-\d\d-\d\d) (\d\d\.\d\d\.\d\d)\.(?:makpan|harikomi)$/;
 
 module.exports = ({ data, home }) => {
   const noteFile = path.join(data, 'backup.json'); let note = null, line = Promise.resolve();
-  const load = async () => { if (note) return note; try { note = JSON.parse(await fs.readFile(noteFile, 'utf8')); } catch {} if (!note || typeof note !== 'object') note = {}; note.dir = typeof note.dir === 'string' && note.dir ? note.dir : path.join(home, '하리꼬미 백업'); note.books = note.books && typeof note.books === 'object' ? note.books : {}; return note; };
+  // 이름을 바꾸기 전에 만든 폴더가 있으면 그대로 이어서 쓴다
+  const old = p => fs.access(p).then(() => p, () => '');
+  const load = async () => { if (note) return note; try { note = JSON.parse(await fs.readFile(noteFile, 'utf8')); } catch {} if (!note || typeof note !== 'object') note = {}; note.dir = typeof note.dir === 'string' && note.dir ? note.dir : await old(path.join(home, '하리꼬미 백업')) || path.join(home, '막판 백업'); note.books = note.books && typeof note.books === 'object' ? note.books : {}; return note; };
   const store = async () => { await fs.writeFile(noteFile + '.tmp', JSON.stringify(note)); await fs.rename(noteFile + '.tmp', noteFile); };
   async function place(id, title) {
     const tail = ` ${id.slice(0, 6)}`, here = (await fs.readdir(note.dir, { withFileTypes: true }).catch(() => [])).find(d => d.isDirectory() && d.name.normalize('NFC').endsWith(tail));
@@ -22,7 +24,7 @@ module.exports = ({ data, home }) => {
     write(id, title, bytes, now = Date.now()) {
       if (!/^[a-z0-9]{1,24}$/i.test(id) || !(bytes instanceof Uint8Array) || !bytes.length) return Promise.reject(new Error('bad'));
       return line = line.catch(() => {}).then(async () => {
-        await load(); const dir = await place(id, title), d = new Date(now), name = `${safe(title)} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.harikomi`, to = path.join(dir, name);
+        await load(); const dir = await place(id, title), d = new Date(now), name = `${safe(title)} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.makpan`, to = path.join(dir, name);
         await fs.writeFile(to + '.tmp', bytes); await fs.rename(to + '.tmp', to); note.books[id] = now; await store(); await prune(dir, now).catch(e => console.error('prune', e.message)); return { at: now, path: to };
       });
     },

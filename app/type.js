@@ -57,17 +57,19 @@
   const HASH = /^#{1,3}\s+/, nameOf = (raw, p) => p?.s || (HASH.test(raw) ? 'head' : 'body');
 
   const frames = (m, side, w) => side === 'R' ? m.R : m.mirror ? m.R.map(f => ({ ...f, x: w - f.x - f.w })) : m.L;
+  /* 글 상자에서 안쪽 여백(m.pad)을 뺀, 글이 실제로 앉는 자리 */
+  const area = (m, f) => { const p = m.pad || 0; return p ? { x: f.x + p, y: f.y + p, w: Math.max(0, f.w - 2 * p), h: Math.max(0, f.h - 2 * p) } : f; }, areas = (m, side, w) => frames(m, side, w).map(f => area(m, f));
   const grid = (m, f) => ({ rows: Math.max(0, Math.floor((f.h - m.size * PT) / (m.lead * PT) + 1e-6) + 1), cols: Math.max(0, Math.floor(f.w / (m.size * PT * (1 + m.track / 100)) + 1e-6)) });
 
   /* text를 쪽마다 앉힌다. masterAt(k): k번째 쪽의 마스터, sideAt(k): 'L'|'R', face(m): 글꼴
      줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다 */
   function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {} }) {
     const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
-    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = frames(m, sideAt(0), w), dead = 0, over = false; const starts = [];
+    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false; const starts = [];
     const page = () => {
       dead = pages[k].lines.length ? 0 : dead + 1;
       if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
-      k++; fi = 0; y = 0; m = masterAt(k); fr = frames(m, sideAt(k), w); pages.push({ lines: [] }); return true;
+      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); pages.push({ lines: [] }); return true;
     };
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
     const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h + 1e-6) return f; if (f && fi + 1 < fr.length) { fi++; y = 0; } else if (!page()) return null; } };
@@ -133,7 +135,7 @@
       const text = (font, size, tc, x, y, t, hs = 100) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${hs === 100 ? '' : `${F(hs)} Tz `}${at(x, y)} Td <${u.enc(t)}> Tj ${hs === 100 ? '' : '100 Tz '}ET`); };
       if (p.lines?.length) {
         const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
-        const fr = frames(m, p.side, w);
+        const fr = areas(m, p.side, w);
         for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); }
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
         for (const q of line || []) { need(q); paint(q.ink); const A = used.get(q.font).A, wd = [...q.t].reduce((a, c) => a + A.adv(c), 0) * q.size * PT; text(q.font, q.size, 0, q.x - (q.a === 'r' ? wd : q.a === 'c' ? wd / 2 : 0), q.y, q.t); }
@@ -233,6 +235,6 @@
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   }
 
-  const api = { unzip, MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
+  const api = { unzip, MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, area, areas, grid, compose, draw, folio, manuscript };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
 })(typeof self !== 'undefined' ? self : this);

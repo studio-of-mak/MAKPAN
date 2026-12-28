@@ -292,6 +292,7 @@ function update() {
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
   drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'spread') drawSpreads();
+  if (st.tab === 'riso') riso.draw();
 }
 
 function coverNotes(say, p, per) {
@@ -1787,8 +1788,9 @@ function drawAll() {
   document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = !['body', 'cover', 'master'].includes(st.tab); widen();
   drawList(); drawOver(); drawChips();
 }
+const risoCoverOn = tab => tab === 'cover' || (tab === 'riso' && riso.cover);
 function go2(tab, focus) {
-  if (tab !== 'plan') closePop(); st.tab = tab; J = tab === 'cover' ? jobs.cover : jobs.body; update();
+  if (tab !== 'plan') closePop(); st.tab = tab; J = risoCoverOn(tab) ? jobs.cover : jobs.body; update();
   if (tab === 'text') { drawText(); if (focus) openItem(focus); } if (tab === 'plan') drawPlan();
   if (tab === 'master') drawMaster();
   if (tab === 'body' && hasBook()) showSpread();
@@ -1804,7 +1806,7 @@ async function refresh(all) {
     const s = b.isSample ? B : H.splitSpreads(H.readSource(b.doc, null), st.shape, false).src[0], kc = `${s.w}/${s.h}`;
     if (c.isSample && c.key !== kc) { const d = await H.sampleCover(PDFLib, s.w, s.h); if (my !== turnNo || jobs !== now) return; await load(d, '', c, kc, () => my === turnNo); if (my !== turnNo) return; }
   } catch (e) { console.error(e); return; }
-  const want = st.tab === 'cover' ? c : b;
+  const want = risoCoverOn(st.tab) ? c : b;
   if (want === c) { J = b; update(); } // 표지의 책등은 본문 쪽수를 보고 정한다
   J = want; update(); if (all === 'text') drawText(); if (writing && st.tab === 'text') { drawPages(); if (!$('pside').contains(document.activeElement)) drawProps(); }
   if (st.tab === 'text' && !writing) patchText();
@@ -2007,6 +2009,7 @@ $('outkinds').addEventListener('change', e => { e.stopPropagation(); out.kind = 
 $('outset').addEventListener('change', e => { e.stopPropagation(); const k = e.target.dataset.o; out[k] = k === 'bleed' || k === 'ink' ? !!e.target.value : k === 'sheets' ? +e.target.value : e.target.value; drawOut(); });
 document.addEventListener('click', e => { if (e.target.closest?.('.idml')) toInDesign(); });
 $('save').onclick = async () => {
+  if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
   const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중';
   try {
@@ -2216,6 +2219,11 @@ if (window.harikomiApp) {
   document.documentElement.classList.add('app');
   harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') $('save').click(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
 }
+
+/* ---------- 리소 ----------
+   계산과 화면은 riso.js에 있고, 여기서는 지금 책과 판을 넘겨준다 */
+const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get o() { return o; }, get grid() { return grid; }, get spots() { return spots; }, H, K, PDFLib, pdfjs: pdfjsLib, thumb, esc, opt, hint, update, saveFile, isCover, rgb, zip: HKIdml.zip, spine: drawSpine, stamp: stampAt, runs: rangeText,
+  name: k => isCover() ? SLOTS.find(s => s[0] === k)?.[1] || k : pageName(k), file: fileName, paper: () => paperOf().name, setPaper: id => { st[paperKey()] = id; J.cur = 0; update(); }, go: go2 });
 
 const embedded = $('pdf-worker');
 pdfjsLib.GlobalWorkerOptions.workerSrc = embedded ? URL.createObjectURL(new Blob([embedded.textContent], { type: 'text/javascript' })) : 'vendor/pdf.worker.min.js';

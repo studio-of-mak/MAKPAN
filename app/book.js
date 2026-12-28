@@ -3,6 +3,7 @@
 (function (root) {
   const Board = typeof module !== 'undefined' && module.exports ? require('./board.js') : root.HKBoard;
   const Rich = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich;
+  const Riso = typeof module !== 'undefined' && module.exports ? require('./riso.js') : root.HKRiso;
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
   const TYPES = { front: [0, '앞붙이'], title: [1, '장 시작'], text: [2, '본문'], plate: [3, '도판'], image: [4, '사진'], back: [5, '뒤붙이'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
@@ -24,7 +25,7 @@
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', start: '', step: 0, color: '', done: false }));
   /* 별색과 후가공. marks의 t는 원고 쪽 이름표, 넣은 PDF의 쪽번호, 표지의 자리('cover:front') 가운데 하나 */
   const SORTS = ['잉크', '표면', '따내기', '접기', '종이', '기타'];
-  const KINDS = [['별색', 0, 'pink'], ['형광 잉크', 0, 'yellow'], ['백색 잉크', 0, 'white'], ['박', 1, 'orange'], ['형압', 1, 'purple'], ['부분 UV', 1, 'blue'], ['도무송', 2, 'red'], ['타공', 2, 'gray'], ['레이저 커팅', 2, 'brown'], ['접어 넣기', 3, 'green'], ['다른 종이', 4, '']];
+  const KINDS = [['별색', 0, 'pink'], ['형광 잉크', 0, 'yellow'], ['백색 잉크', 0, 'white'], ['박', 1, 'orange'], ['형압', 1, 'purple'], ['부분 UV', 1, 'blue'], ['도무송', 2, 'red'], ['타공', 2, 'gray'], ['레이저 커팅', 2, 'brown'], ['접어 넣기', 3, 'green'], ['다른 종이', 4, ''], ['리소', 0, '#1700f2']];
   const kinds = () => KINDS.map(([name, s, color]) => ({ id: id(), name, sort: SORTS[s], color }));
   /* 삽지. t쪽에서 d쪽 더 간 자리의 뒤에 들어간다. t가 비면 책 맨 앞에서 센다 */
   const HOWS = [['tip', '낱장 붙이기'], ['between', '대와 대 사이에 넣기'], ['center', '접지 한가운데 끼우기'], ['loose', '붙이지 않고 끼우기']];
@@ -41,7 +42,7 @@
   }
   function newBook(title, w, h, due = '', set = {}, tpl = 'book') {
     if (!Object.hasOwn(LOOKS, tpl)) tpl = 'book';
-    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
+    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], riso: null, masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
   }
   /* 템플릿마다 처음 놓아 두는 차례 */
   const OPEN = {
@@ -197,7 +198,7 @@
   /* 원고의 쪽 번호가 바뀌면 그 쪽에 붙인 가공과 삽지도 따라간다. to(k)가 null이면 없어진 쪽 */
   function carry(b, it, to) {
     const go = t => { if (typeof t !== 'string' || t.startsWith('cover:') || split(t)[0] !== it) return t; const k = to(split(t)[1]); return k === null ? null : `${it}:${k}`; };
-    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; });
+    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; }); if (b.riso) b.riso.pages = b.riso.pages.flatMap(p => { const t = go(p.t); return t === null ? [] : [{ ...p, t }]; });
     for (const s of b.inserts) if (s.t) { let t = go(s.t); if (t === null) { let k = split(s.t)[1]; while (k-- > 0 && (t = go(`${it}:${k}`)) === null); s.d = 0; } if (t !== null) s.t = t; }
   }
   /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
@@ -336,11 +337,12 @@
     const ks = Array.isArray(x.kinds) ? x.kinds.slice(0, 100).map(k => ({ id: okId(k?.id), name: s(k?.name) || '이름 없음', sort: one(k?.sort, SORTS), color: hue(k?.color) })) : kinds();
     // 1.5.0에서는 처음 색이 겹쳤다. 그때 색 그대로인 종류만 새 처음 색으로 옮긴다
     if (x.hue !== 2) for (const [name, was, now] of [['백색 잉크', 'gray', 'white'], ['타공', 'red', 'gray'], ['레이저 커팅', 'red', 'brown'], ['다른 종이', 'brown', '']]) for (const k of ks) if (k.name === name && k.color === was) k.color = now;
+    if (!('riso' in x) && !ks.some(k => k.name === '리소') && ks.length < 100) ks.push({ id: id(), name: '리소', sort: '잉크', color: '#1700f2' }); // 리소가 없던 때의 책
     const at = t => isNo(t) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t));
     return refill({ masters: ms, styles: ss, ...Rich.cleanBook(x), flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), hue: 2, tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ ...Object.fromEntries(['bx', 'by'].map(k => [k, Number.isFinite(p?.bx) && Number.isFinite(p?.by) ? Math.max(-1e5, Math.min(1e5, p[k])) : ''])), id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, plan: long(p?.plan), memo: long(p?.memo), aim: opt(p?.aim) === '' ? '' : Math.min(5000, Math.round(opt(p.aim))) || '', items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), ...Rich.cleanItem(i, x), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
-      board: Board.clean(x.board), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
+      board: Board.clean(x.board), riso: Riso.clean(x.riso), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }

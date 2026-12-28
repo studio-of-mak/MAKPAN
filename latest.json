@@ -1,9 +1,9 @@
 {
- "version": "2.3.0",
+ "version": "2.4.0",
  "shell": "1.1.0",
- "notes": "글자 스타일: 원고에서 고른 낱말만 굵게, 색, 방점. 이름 붙인 스타일로 한꺼번에 고치기. 펼침 배열표 PDF에서 글자가 빠지던 문제를 고쳤습니다",
+ "notes": "리소: 쪽이나 대마다 잉크를 고르고 겹친 모습과 판별 모습 보기, 잉크마다 그레이스케일 PDF로 저장",
  "files": {
-  "index.html": "83b28487ea28ac5faad6cac6939578b6c4f51b4934bae742ec3073bea11ce2a8",
+  "index.html": "d87d4401fdeaf8a69f1dcbde590298886526ff6e7518efe948ab7b60123ed441",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

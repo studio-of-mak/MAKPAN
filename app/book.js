@@ -17,11 +17,11 @@
   // [단계, 걸리는 작업일]. 책과 업체에 따라 달라지는 어림값이라 화면에서 고칠 수 있다
   const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
 
-  const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', status: 0, text: '', master: '', pm: {}, n: 0, ...more });
+  const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', status: 0, text: '', master: '', pm: {}, ps: {}, n: 0, ...more });
   const part = (name, items) => ({ id: id(), name, items });
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', done: false }));
   function newBook(title, w, h, due = '', set = {}) {
-    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
+    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
       part('앞부속', [item('front', '속표지', 2), item('front', '차례', 2)]),
       part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
       part('뒷부속', [item('back', '판권', 1)])] };
@@ -68,6 +68,22 @@
     b.w = w; b.h = h;
   }
   const masterOf = (b, it, k = 0) => b.masters.find(m => m.id === it.pm[k]) || b.masters.find(m => m.id === it.master) || b.masters.find(m => m.auto.includes(it.type)) || b.masters[0];
+  /* 단락 스타일의 이름. 스타일은 모든 마스터에 같은 이름으로 있고 값만 마스터마다 다르다 */
+  const STYLES = [['body', '본문'], ['head', '소제목'], ['quote', '인용문'], ['note', '캡션']];
+  const LIM = { size: [3, 200], lead: [3, 400], track: [-30, 100], hs: [30, 300], indent: [0, 20], left: [0, 900], right: [0, 900], gap: [0, 200], after: [0, 200] };
+  const styles = b => [...STYLES, ...b.styles.map(s => [s.id, s.name])], hasStyle = (b, i) => styles(b).some(s => s[0] === i);
+  function addStyle(b, name, valueOf) { const i = id(); b.styles.push({ id: i, name }); for (const m of b.masters) (m.styles = m.styles || {})[i] = valueOf(m); return i; }
+  function dropStyle(b, i) { b.styles = b.styles.filter(s => s.id !== i); for (const m of b.masters) if (m.styles) delete m.styles[i]; for (const p of b.parts) for (const it of p.items) for (const k in it.ps) if (it.ps[k].s === i) { delete it.ps[k].s; if (!Object.keys(it.ps[k]).length) delete it.ps[k]; } }
+  /* 글을 고치면 문단마다 준 스타일도 줄을 따라 옮긴다. 앞뒤로 같은 줄은 그대로 두고 바뀐 줄은 있던 자리의 것을 물려받는다 */
+  function shift(ps, was, now) {
+    if (!Object.keys(ps).length) return ps;
+    const a = was.split('\n'), b = now.split('\n'); let p = 0, q = 0; const most = Math.min(a.length, b.length);
+    while (p < most && a[p] === b[p]) p++; while (q < most - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+    const mid = a.length - q - p, out = {}, put = (i, v) => { if (v) out[i] = { ...v }; };
+    for (const k in ps) { if (+k < p) put(k, ps[k]); else if (+k >= a.length - q) put(+k + b.length - a.length, ps[k]); }
+    for (let i = p; i < b.length - q; i++) { const from = mid ? ps[p + Math.min(i - p, mid - 1)] : ps[p - 1]; if (mid || !['head', 'note'].includes(from?.s)) put(i, from); }
+    return out;
+  }
   const letter = (b, m) => { const i = b.masters.indexOf(m); return i < 26 ? String.fromCharCode(65 + i) : String(i + 1); };
 
   /* ---------- 쪽 배열 ----------
@@ -191,17 +207,21 @@
     if (!x || typeof x !== 'object' || !Array.isArray(x.parts)) throw new Error('책 파일이 아닙니다');
     const s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
     const F = l => (Array.isArray(l) ? l : []).slice(0, 60).map(f => ({ x: num(f?.x, 0, -50, 3000), y: num(f?.y, 0, -50, 3000), w: num(f?.w, 10, 1, 3000), h: num(f?.h, 10, 1, 3000) })), one = (v, l) => l.includes(v) ? v : l[0];
+    const own = o => { const r = {}; if (o && typeof o === 'object') { for (const k in LIM) if (Number.isFinite(o[k])) r[k] = num(o[k], 0, ...LIM[k]); if (s(o.font)) r.font = s(o.font); if (['justify', 'left', 'center', 'right'].includes(o.align)) r.align = o.align; if (['char', 'word'].includes(o.brk)) r.brk = o.brk; } return r; };
+    const ss = (Array.isArray(x.styles) ? x.styles : []).slice(0, 100).filter(q => /^[a-z0-9]{1,12}$/.test(q?.id) && !STYLES.some(t => t[0] === q.id)).map(q => ({ id: q.id, name: s(q.name) || '스타일' })), sids = [...STYLES.map(q => q[0]), ...ss.map(q => q.id)];
+    const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
+    const paraOf = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^\d{1,7}$/.test(k)).map(([k, v]) => [k, { ...(sids.includes(v?.s) ? { s: v.s } : {}), ...own(v) }]).filter(q => Object.keys(q[1]).length));
     const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
       m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L),
-      font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), align: one(m?.align, ['justify', 'left', 'center']), brk: one(m?.brk, ['char', 'word']),
+      font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
       folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), fs: num(m?.fs, 8, 3, 72), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
-    return refill({ masters: ms, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
+    return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
-      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), status: num(Math.round(i?.status), 0, 0, 3) })) })),
+      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), status: num(Math.round(i?.status), 0, 0, 3) })) })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), done: !!t?.done })) : stages() });
   }
 
-  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
+  const api = { byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

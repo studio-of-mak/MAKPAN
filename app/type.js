@@ -29,14 +29,31 @@
     return out;
   }
 
+  /* 단락 스타일. 본문은 마스터에 적은 값 그대로이고, 나머지는 본문에서 끌어낸 값 위에 그 마스터에서 고친 값(m.styles)을 얹는다.
+     그래서 본문 글꼴을 바꾸면 따로 고치지 않은 소제목도 함께 바뀐다. more는 문단 하나에만 준 속성 */
+  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk'];
+  const FROM = {
+    head: m => ({ size: m.size * 1.25, lead: m.lead * 1.25, gap: m.lead * .5, after: m.lead * .15, indent: 0, align: m.align === 'center' ? 'center' : 'left', keep: true }),
+    quote: m => ({ size: m.size * .92, lead: m.lead * .92, gap: m.lead * .5, after: m.lead * .5, indent: 0, left: m.size * 2 * PT }),
+    note: m => ({ size: m.size * .8, lead: m.lead * .8, gap: m.lead * .25, after: m.lead * .25, indent: 0, align: 'left' }),
+  };
+  function styleOf(m, id = 'body', more) {
+    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
+    if (id !== 'body') Object.assign(s, FROM[id]?.(m), m.styles?.[id]);
+    if (more) for (const k of PROPS) if (more[k] !== undefined) s[k] = more[k];
+    return s;
+  }
+  /* 원고의 한 줄이 쓰는 스타일 이름. 고른 스타일이 없으면 '# '로 시작하는 줄은 소제목 */
+  const HASH = /^#{1,3}\s+/, nameOf = (raw, p) => p?.s || (HASH.test(raw) ? 'head' : 'body');
+
   const frames = (m, side, w) => side === 'R' ? m.R : m.mirror ? m.R.map(f => ({ ...f, x: w - f.x - f.w })) : m.L;
   const grid = (m, f) => ({ rows: Math.max(0, Math.floor((f.h - m.size * PT) / (m.lead * PT) + 1e-6) + 1), cols: Math.max(0, Math.floor(f.w / (m.size * PT * (1 + m.track / 100)) + 1e-6)) });
 
   /* text를 쪽마다 앉힌다. masterAt(k): k번째 쪽의 마스터, sideAt(k): 'L'|'R', face(m): 글꼴
      줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다 */
-  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity }) {
+  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {} }) {
     const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
-    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = frames(m, sideAt(0), w), dead = 0, over = false;
+    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = frames(m, sideAt(0), w), dead = 0, over = false; const starts = [];
     const page = () => {
       dead = pages[k].lines.length ? 0 : dead + 1;
       if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
@@ -44,16 +61,18 @@
     };
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
     const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h + 1e-6) return f; if (f && fi + 1 < fr.length) { fi++; y = 0; } else if (!page()) return null; } };
-    for (let raw of paras) {
+    for (let at = 0; at < paras.length; at++) {
+      let raw = paras[at]; const own = ps[at];
       if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
-      const head = /^#{1,3}\s+/.test(raw); raw = raw.replace(/^#{1,3}\s+/, '');
-      if (!raw.trim()) { if (y > 0) y += m.lead * PT; continue; }
-      let us = units(raw, m.brk === 'word'), i = 0, first = true;
-      if (head && y > 0) y += m.lead * PT * .5; else if (y > 0 && !head) y += m.gap * PT;
+      const sid = nameOf(raw, own); raw = raw.replace(HASH, '');
+      if (!raw.trim()) { starts[at] = k; if (y > 0) y += m.lead * PT; continue; }
+      let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word');
+      if (y > 0) y += S.gap * PT;
       while (i < us.length) {
-        const s = head ? 1.25 : 1, f = room(m.size * s, head && first ? m.lead * PT * 1.4 : 0); if (!f) break;
-        const size = m.size * s, em = size * PT, tr = m.track / 100, A = faceOf(m), wd = t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em; }, spw = (A.adv(' ') + tr) * em;
-        const ind = first && !head && m.align !== 'center' ? m.indent * em : 0, W = f.w - ind;
+        const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0); if (!f) break;
+        if (m !== was) { S = styleOf(m, sid, own); was = m; } if (first) starts[at] = k;
+        const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), wd = t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em * hs; }, spw = (A.adv(' ') + tr) * em * hs;
+        const ind = S.left + (first && (S.align === 'justify' || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right);
         const run = []; let x = 0, j = i;
         while (j < us.length) {
           const uw = wd(us[j].t), gap = run.length ? run[run.length - 1].sp * spw : 0;
@@ -65,26 +84,26 @@
           if (n < cs.length) us.splice(j, 1, { t: cs.slice(0, n).join(''), sp: 0 }, { t: cs.slice(n).join(''), sp: us[j].sp });
           run.push({ t: us[j].t, sp: us[j].sp, x: 0, w: v }); x = v; j++;
         }
-        x -= tr * em; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
+        x -= tr * em * hs; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
         // 양끝 맞추기: 낱말 사이를 먼저 벌리고, 반 글자를 넘는 몫은 자간으로 나눈다
         let extra = W - x, char = 0, space = 0; const segs = [];
-        const justify = !head && m.align === 'justify' && j < us.length && extra > 0;
+        const justify = S.align === 'justify' && j < us.length && extra > 0;
         if (justify) {
           let sp = 0, n = 0; run.forEach((r, q) => { n += [...r.t].length; if (q < run.length - 1) sp += r.sp; }); n += sp;
           space = sp ? Math.min(extra / sp, em * .5) : 0; if (n > 1) char = Math.max(0, extra - space * sp) / (n - 1);
         }
-        let px = ind + (m.align === 'center' ? extra / 2 : 0), t = '', sx = px;
+        let px = ind + (S.align === 'center' ? extra / 2 : S.align === 'right' ? extra : 0), t = '', sx = px;
         run.forEach((r, q) => {
           t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push({ t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM, segs, font: m.font });
-        y += (head ? m.lead * 1.25 : m.lead) * PT; i = j; first = false;
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs, font: S.font });
+        y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
-      if (head) y += m.lead * PT * .15;
+      y += S.after * PT;
     }
-    return { pages, over, empty: over && dead > 40 };
+    return { pages, over, empty: over && dead > 40, starts };
   }
 
   /* 쪽 목록 → PDF. page: { lines, master, side, label, head, num }
@@ -101,11 +120,11 @@
       const pg = d.addPage([(w + 2 * b) * MM, (h + 2 * b) * MM]), ops = [], m = p.master, Fs = {};
       pg.setTrimBox(b * MM, b * MM, w * MM, h * MM); pg.setBleedBox(0, 0, (w + 2 * b) * MM, (h + 2 * b) * MM);
       const at = (x, y) => `${F((x + b) * MM)} ${F((h - y + b) * MM)}`;
-      const text = (font, size, tc, x, y, t) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${at(x, y)} Td <${u.enc(t)}> Tj ET`); };
+      const text = (font, size, tc, x, y, t, hs = 100) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${hs === 100 ? '' : `${F(hs)} Tz `}${at(x, y)} Td <${u.enc(t)}> Tj ${hs === 100 ? '' : '100 Tz '}ET`); };
       if (p.lines?.length) {
         ops.push('0 0 0 1 k');
         const fr = frames(m, p.side, w);
-        for (const l of p.lines) { need(l); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t); }
+        for (const l of p.lines) { need(l); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); }
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
         if (line) { need(m); const A = used.get(m.font).A, wd = t => [...t].reduce((a, c) => a + A.adv(c), 0) * m.fs * PT; for (const q of line) text(m.font, m.fs, 0, q.x - (q.a === 'r' ? wd(q.t) : q.a === 'c' ? wd(q.t) / 2 : 0), q.y, q.t); }
       } else if (p.num) {
@@ -204,6 +223,6 @@
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   }
 
-  const api = { MM, PT, face, units, frames, grid, compose, draw, folio, manuscript };
+  const api = { MM, PT, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
 })(typeof self !== 'undefined' ? self : this);

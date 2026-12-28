@@ -228,7 +228,7 @@ function update() {
   const own = isCover() ? st.cBleedIn : st.srcBleed;
   J.src = H.readSource(J.doc, own === '' ? null : Math.max(0, +own || 0));
   let shape = null;
-  if (!isCover() && st.binding !== 'nup') { shape = H.splitSpreads(J.src, st.shape, st.direction === 'rtl'); J.src = shape.src; }
+  if (!isCover() && !J.isSample && st.binding !== 'nup') { shape = H.splitSpreads(J.src, st.shape, st.direction === 'rtl'); J.src = shape.src; }
   let blanks = 0, where = '';
   if (isCover()) J.list = J.src.map((_, i) => i + 1);
   else {
@@ -254,7 +254,7 @@ function update() {
   if (!J.pl.ok) {
     const q = smallest();
     $('sum').textContent = `${p.name}에는 들어가지 않습니다.`;
-    say(`이 설정에는 적어도 ${Math.ceil(J.pl.need[0])}×${Math.ceil(J.pl.need[1])}mm가 필요합니다.${q ? '' : ' 준비된 용지 중에는 맞는 것이 없습니다. 직접 고친 설정을 자동으로 되돌리거나 용지 크기를 직접 입력해 보세요.'}`, q && [`${q.name}로 바꾸기`, () => { st[paperKey()] = q.id; update(); }]);
+    say(`이 설정에는 적어도 ${Math.ceil(J.pl.need[0])}×${Math.ceil(J.pl.need[1])}mm가 필요합니다.${q ? '' : ' 준비된 용지 중에는 맞는 것이 없습니다. 판 크기대로 종이를 쓰거나 용지 크기를 직접 입력해 보세요.'}`, [q ? `${q.name}로 바꾸기` : '판 크기 종이로 바꾸기', () => { st[paperKey()] = q ? q.id : 'none'; update(); }]);
   } else {
     const per = s0.up * (o.turn ? 2 : 1), cnt = J.pl.sheets.length;
     if (isCover()) coverNotes(say, p, per);
@@ -850,8 +850,14 @@ $('stages').addEventListener('click', e => {
 });
 
 /* ---------- 판형 ---------- */
-$('size').innerHTML = opt([...K.SIZES.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), ['', '직접 입력']], '');
-function drawTrim() { const v = `${B.w}x${B.h}`; $('size').value = K.SIZES.some(s => `${s[1]}x${s[2]}` === v) ? v : ''; $('tw').value = B.w; $('th').value = B.h; }
+const sizeOpts = v => K.SIZE_GROUPS.map(([g, l]) => `<optgroup label="${g}">${opt(l.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), v)}</optgroup>`).join('');
+$('size').innerHTML = `<option value="">직접 입력</option>${sizeOpts('')}`;
+/* 목록은 세로로 세운 크기이고, 가로로 눕힌 판형도 같은 이름으로 알아본다 */
+function drawTrim() {
+  const v = `${Math.min(B.w, B.h)}x${Math.max(B.w, B.h)}`, wide = B.w > B.h; $('size').value = K.SIZES.some(s => `${s[1]}x${s[2]}` === v) ? v : ''; $('tw').value = B.w; $('th').value = B.h;
+  $('turn').textContent = wide ? '가로' : '세로'; $('turn').title = wide ? '세로로 세우기' : '가로로 눕히기'; $('turn').setAttribute('aria-label', `지금 ${wide ? '가로' : '세로'} 방향, ${$('turn').title}`); $('turn').disabled = B.w === B.h;
+}
+$('turn').onclick = () => { K.resize(B, B.h, B.w); drawTrim(); refresh(); };
 
 /* ---------- 화면 전환 ---------- */
 let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); hintT = setTimeout(() => { if ($('state').textContent === t) $('state').textContent = ''; }, 6000); };
@@ -974,7 +980,7 @@ async function bring(f) {
   catch (e) { console.error(e); $('shelf').hidden = true; hint('하리꼬미에서 내보낸 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
-$('nsize').innerHTML = opt(K.SIZES.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), '148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
+$('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
 $('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
@@ -984,7 +990,7 @@ document.addEventListener('change', e => {
   else if (t.name === 'view') st.view = t.value;
   else if (t.id === 'title') { B.title = t.value.trim() || '이름 없는 책'; t.blur(); }
   else if (t.id === 'perPage') { B.perPage = Math.max(1, Math.round(+t.value) || 600); drawText(); return void refresh(); }
-  else if (t.id === 'size') { if (t.value) { K.resize(B, ...t.value.split('x').map(Number)); return void refresh(); } $('tw').focus(); return; }
+  else if (t.id === 'size') { if (t.value) { const q = t.value.split('x').map(Number); if (B.w > B.h) q.reverse(); K.resize(B, ...q); return void refresh(); } $('tw').focus(); return; }
   else if (t.id === 'tw' || t.id === 'th') { const v = t.value ? Math.min(2000, Math.max(20, +t.value)) : 0; if (v) K.resize(B, t.id === 'tw' ? v : B.w, t.id === 'th' ? v : B.h); return void refresh(); }
   else if (t.id === 'others') { if (!t.value) return; st[paperKey()] = t.value; J.cur = 0; }
   else if (t.name === 'binding' || t.name === 'paper') { st[t.name === 'paper' ? paperKey() : 'binding'] = t.value; J.cur = 0; }

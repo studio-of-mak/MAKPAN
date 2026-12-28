@@ -4,7 +4,16 @@
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
   const TYPES = { front: ['‹', '앞부속'], title: ['§', '장 표제'], text: ['¶', '본문'], plate: ['■', '도판'], image: ['▨', '이미지'], back: ['›', '뒷부속'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
-  const SIZES = [['46판', 128, 188], ['A5(국판)', 148, 210], ['신국판', 152, 225], ['B6', 128, 182], ['크라운판', 176, 248], ['B5', 182, 257], ['46배판', 188, 257], ['A4(국배판)', 210, 297]];
+  // 판형(세로로 세운 크기). 국내 프린터와 복사기의 B 규격은 JIS이고, ISO B는 해외 인쇄물에 쓴다
+  const SIZE_GROUPS = [
+    ['A 규격', [['A0', 841, 1189], ['A1', 594, 841], ['A2', 420, 594], ['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210], ['A6', 105, 148], ['A7', 74, 105], ['A8', 52, 74], ['A9', 37, 52], ['A10', 26, 37]]],
+    ['B 규격 (국내 프린터, JIS)', [['B0', 1030, 1456], ['B1', 728, 1030], ['B2', 515, 728], ['B3', 364, 515], ['B4', 257, 364], ['B5', 182, 257], ['B6', 128, 182], ['B7', 91, 128], ['B8', 64, 91], ['B9', 45, 64], ['B10', 32, 45]]],
+    ['B 규격 (국제, ISO)', [['ISO B0', 1000, 1414], ['ISO B1', 707, 1000], ['ISO B2', 500, 707], ['ISO B3', 353, 500], ['ISO B4', 250, 353], ['ISO B5', 176, 250], ['ISO B6', 125, 176], ['ISO B7', 88, 125], ['ISO B8', 62, 88], ['ISO B9', 44, 62], ['ISO B10', 31, 44]]],
+    ['북미 프린터', [['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8], ['Executive', 184.2, 266.7], ['Half Letter', 139.7, 215.9]]],
+    ['엽서와 사진', [['엽서', 100, 148], ['4×6인치', 101.6, 152.4], ['5×7인치', 127, 177.8], ['8×10인치', 203.2, 254]]],
+    ['단행본', [['46판', 128, 188], ['신국판', 152, 225], ['크라운판', 176, 248], ['46배판', 188, 257]]],
+  ];
+  const SIZES = SIZE_GROUPS.flatMap(g => g[1]);
   // [단계, 걸리는 작업일]. 책과 업체에 따라 달라지는 어림값이라 화면에서 고칠 수 있다
   const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
 
@@ -54,7 +63,7 @@
     master('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', R: [] })];
   /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
   function resize(b, w, h) {
-    const kx = w / b.w, ky = h / b.h, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
+    const kx = w / b.w, ky = h / b.h, half = v => Math.round(v * 10) / 10, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
     for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); }
     b.w = w; b.h = h;
   }
@@ -193,6 +202,6 @@
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), done: !!t?.done })) : stages() });
   }
 
-  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
+  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

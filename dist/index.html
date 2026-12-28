@@ -128,6 +128,8 @@ tr.on td{background:#ffffff0f}tr.here td{box-shadow:inset 0 2px #fff}.tb.here{bo
 .offs{display:flex;align-items:center;gap:10px;margin-top:12px!important;padding:0 4px;color:var(--mute);font-size:13px}#off{flex:1}
 
 @media (max-width:1560px){#newver:not([hidden])+#chips{display:none}}
+@media (max-width:1300px){#trim .ctl{gap:3px}#tw,#th{width:52px!important;padding-inline:4px}#turn{padding:0 6px!important}}
+#turn{flex:none;height:30px;padding:0 9px;border-radius:8px;background:var(--on);font-size:13px}#turn:hover{background:#5d5d63}
 #newver{flex:none;height:36px;padding:0 14px;border-radius:99px;background:var(--on);box-shadow:inset 0 0 0 1px #8b8b90;white-space:nowrap}#newver:hover{background:#5d5d63}
 #state{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:30;max-width:min(90vw,560px);padding:10px 18px;border-radius:99px;background:var(--ink);color:#111;font-weight:500;box-shadow:0 6px 30px #000a}#state:empty{display:none}
 #shelf{position:fixed;inset:0;z-index:10;overflow:auto;background:var(--bg);padding:0 28px 40px}#shelf>*{max-width:1180px;margin-inline:auto}.app #shelf .sh{-webkit-app-region:drag}.app #shelf .sh :is(button,label){-webkit-app-region:no-drag}.app:not(.full) #shelf .sh{padding-left:70px}
@@ -176,7 +178,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:20px;backgro
   <h3>원본 PDF</h3>
   <label id="drop"><input class="vh" type="file" id="file" accept="application/pdf,.pdf"><b id="fname">PDF를 끌어다 놓거나 눌러서 고르기</b><span id="finfo">파일은 이 컴퓨터 안에서만 처리됩니다.</span></label>
   <button type="button" class="link" id="dropout" hidden>PDF 빼고 원고 목록으로 보기</button>
-  <div class="card" id="trim" style="margin-top:8px"><label class="row"><span>판형</span><span class="ctl" style="max-width:190px"><select id="size"></select></span></label><div class="row"><span>크기</span><span class="ctl" style="max-width:190px"><input id="tw" type="number" min="20" aria-label="판형 가로" style="width:62px"><em>×</em><input id="th" type="number" min="20" aria-label="판형 세로" style="width:62px"><em>mm</em></span></div></div>
+  <div class="card" id="trim" style="margin-top:8px"><label class="row"><span>판형</span><span class="ctl" style="max-width:190px"><select id="size"></select></span></label><div class="row"><span>크기</span><span class="ctl" style="max-width:236px"><button type="button" id="turn"></button><input id="tw" type="number" min="20" aria-label="판형 가로" style="width:62px"><em>×</em><input id="th" type="number" min="20" aria-label="판형 세로" style="width:62px"><em>mm</em></span></div></div>
   <div id="bodybox"><h3>쪽 배열과 쪽번호</h3><div id="flowbox"></div><h3 id="hb">제본 방식</h3><div class="opts" id="binding" role="radiogroup" aria-labelledby="hb"></div></div>
   <h3 id="hp">인쇄 용지</h3><div id="paper" role="radiogroup" aria-labelledby="hp"></div>
   <div id="custom" hidden><div id="sheet"></div>
@@ -662,7 +664,16 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:20px;backgro
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
   const TYPES = { front: ['‹', '앞부속'], title: ['§', '장 표제'], text: ['¶', '본문'], plate: ['■', '도판'], image: ['▨', '이미지'], back: ['›', '뒷부속'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
-  const SIZES = [['46판', 128, 188], ['A5(국판)', 148, 210], ['신국판', 152, 225], ['B6', 128, 182], ['크라운판', 176, 248], ['B5', 182, 257], ['46배판', 188, 257], ['A4(국배판)', 210, 297]];
+  // 판형(세로로 세운 크기). 국내 프린터와 복사기의 B 규격은 JIS이고, ISO B는 해외 인쇄물에 쓴다
+  const SIZE_GROUPS = [
+    ['A 규격', [['A0', 841, 1189], ['A1', 594, 841], ['A2', 420, 594], ['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210], ['A6', 105, 148], ['A7', 74, 105], ['A8', 52, 74], ['A9', 37, 52], ['A10', 26, 37]]],
+    ['B 규격 (국내 프린터, JIS)', [['B0', 1030, 1456], ['B1', 728, 1030], ['B2', 515, 728], ['B3', 364, 515], ['B4', 257, 364], ['B5', 182, 257], ['B6', 128, 182], ['B7', 91, 128], ['B8', 64, 91], ['B9', 45, 64], ['B10', 32, 45]]],
+    ['B 규격 (국제, ISO)', [['ISO B0', 1000, 1414], ['ISO B1', 707, 1000], ['ISO B2', 500, 707], ['ISO B3', 353, 500], ['ISO B4', 250, 353], ['ISO B5', 176, 250], ['ISO B6', 125, 176], ['ISO B7', 88, 125], ['ISO B8', 62, 88], ['ISO B9', 44, 62], ['ISO B10', 31, 44]]],
+    ['북미 프린터', [['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8], ['Executive', 184.2, 266.7], ['Half Letter', 139.7, 215.9]]],
+    ['엽서와 사진', [['엽서', 100, 148], ['4×6인치', 101.6, 152.4], ['5×7인치', 127, 177.8], ['8×10인치', 203.2, 254]]],
+    ['단행본', [['46판', 128, 188], ['신국판', 152, 225], ['크라운판', 176, 248], ['46배판', 188, 257]]],
+  ];
+  const SIZES = SIZE_GROUPS.flatMap(g => g[1]);
   // [단계, 걸리는 작업일]. 책과 업체에 따라 달라지는 어림값이라 화면에서 고칠 수 있다
   const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
 
@@ -712,7 +723,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:20px;backgro
     master('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', R: [] })];
   /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
   function resize(b, w, h) {
-    const kx = w / b.w, ky = h / b.h, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
+    const kx = w / b.w, ky = h / b.h, half = v => Math.round(v * 10) / 10, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
     for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); }
     b.w = w; b.h = h;
   }
@@ -851,7 +862,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:20px;backgro
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), done: !!t?.done })) : stages() });
   }
 
-  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
+  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);
 </script>
@@ -1317,7 +1328,7 @@ function update() {
   const own = isCover() ? st.cBleedIn : st.srcBleed;
   J.src = H.readSource(J.doc, own === '' ? null : Math.max(0, +own || 0));
   let shape = null;
-  if (!isCover() && st.binding !== 'nup') { shape = H.splitSpreads(J.src, st.shape, st.direction === 'rtl'); J.src = shape.src; }
+  if (!isCover() && !J.isSample && st.binding !== 'nup') { shape = H.splitSpreads(J.src, st.shape, st.direction === 'rtl'); J.src = shape.src; }
   let blanks = 0, where = '';
   if (isCover()) J.list = J.src.map((_, i) => i + 1);
   else {
@@ -1343,7 +1354,7 @@ function update() {
   if (!J.pl.ok) {
     const q = smallest();
     $('sum').textContent = `${p.name}에는 들어가지 않습니다.`;
-    say(`이 설정에는 적어도 ${Math.ceil(J.pl.need[0])}×${Math.ceil(J.pl.need[1])}mm가 필요합니다.${q ? '' : ' 준비된 용지 중에는 맞는 것이 없습니다. 직접 고친 설정을 자동으로 되돌리거나 용지 크기를 직접 입력해 보세요.'}`, q && [`${q.name}로 바꾸기`, () => { st[paperKey()] = q.id; update(); }]);
+    say(`이 설정에는 적어도 ${Math.ceil(J.pl.need[0])}×${Math.ceil(J.pl.need[1])}mm가 필요합니다.${q ? '' : ' 준비된 용지 중에는 맞는 것이 없습니다. 판 크기대로 종이를 쓰거나 용지 크기를 직접 입력해 보세요.'}`, [q ? `${q.name}로 바꾸기` : '판 크기 종이로 바꾸기', () => { st[paperKey()] = q ? q.id : 'none'; update(); }]);
   } else {
     const per = s0.up * (o.turn ? 2 : 1), cnt = J.pl.sheets.length;
     if (isCover()) coverNotes(say, p, per);
@@ -1939,8 +1950,14 @@ $('stages').addEventListener('click', e => {
 });
 
 /* ---------- 판형 ---------- */
-$('size').innerHTML = opt([...K.SIZES.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), ['', '직접 입력']], '');
-function drawTrim() { const v = `${B.w}x${B.h}`; $('size').value = K.SIZES.some(s => `${s[1]}x${s[2]}` === v) ? v : ''; $('tw').value = B.w; $('th').value = B.h; }
+const sizeOpts = v => K.SIZE_GROUPS.map(([g, l]) => `<optgroup label="${g}">${opt(l.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), v)}</optgroup>`).join('');
+$('size').innerHTML = `<option value="">직접 입력</option>${sizeOpts('')}`;
+/* 목록은 세로로 세운 크기이고, 가로로 눕힌 판형도 같은 이름으로 알아본다 */
+function drawTrim() {
+  const v = `${Math.min(B.w, B.h)}x${Math.max(B.w, B.h)}`, wide = B.w > B.h; $('size').value = K.SIZES.some(s => `${s[1]}x${s[2]}` === v) ? v : ''; $('tw').value = B.w; $('th').value = B.h;
+  $('turn').textContent = wide ? '가로' : '세로'; $('turn').title = wide ? '세로로 세우기' : '가로로 눕히기'; $('turn').setAttribute('aria-label', `지금 ${wide ? '가로' : '세로'} 방향, ${$('turn').title}`); $('turn').disabled = B.w === B.h;
+}
+$('turn').onclick = () => { K.resize(B, B.h, B.w); drawTrim(); refresh(); };
 
 /* ---------- 화면 전환 ---------- */
 let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); hintT = setTimeout(() => { if ($('state').textContent === t) $('state').textContent = ''; }, 6000); };
@@ -2063,7 +2080,7 @@ async function bring(f) {
   catch (e) { console.error(e); $('shelf').hidden = true; hint('하리꼬미에서 내보낸 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
-$('nsize').innerHTML = opt(K.SIZES.map(([n, w, h]) => [`${w}x${h}`, `${n} ${w}×${h}`]), '148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
+$('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
 $('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
@@ -2073,7 +2090,7 @@ document.addEventListener('change', e => {
   else if (t.name === 'view') st.view = t.value;
   else if (t.id === 'title') { B.title = t.value.trim() || '이름 없는 책'; t.blur(); }
   else if (t.id === 'perPage') { B.perPage = Math.max(1, Math.round(+t.value) || 600); drawText(); return void refresh(); }
-  else if (t.id === 'size') { if (t.value) { K.resize(B, ...t.value.split('x').map(Number)); return void refresh(); } $('tw').focus(); return; }
+  else if (t.id === 'size') { if (t.value) { const q = t.value.split('x').map(Number); if (B.w > B.h) q.reverse(); K.resize(B, ...q); return void refresh(); } $('tw').focus(); return; }
   else if (t.id === 'tw' || t.id === 'th') { const v = t.value ? Math.min(2000, Math.max(20, +t.value)) : 0; if (v) K.resize(B, t.id === 'tw' ? v : B.w, t.id === 'th' ? v : B.h); return void refresh(); }
   else if (t.id === 'others') { if (!t.value) return; st[paperKey()] = t.value; J.cur = 0; }
   else if (t.name === 'binding' || t.name === 'paper') { st[t.name === 'paper' ? paperKey() : 'binding'] = t.value; J.cur = 0; }

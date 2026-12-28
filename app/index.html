@@ -128,6 +128,8 @@ tr.on td{background:#ffffff0f}tr.here td{box-shadow:inset 0 2px #fff}.tb.here{bo
 .offs{display:flex;align-items:center;gap:10px;margin-top:12px!important;padding:0 4px;color:var(--mute);font-size:13px}#off{flex:1}
 
 @media (max-width:1560px){#newver:not([hidden])+#chips{display:none}}
+@media (max-width:1300px){#trim .ctl{gap:3px}#tw,#th{width:52px!important;padding-inline:4px}#turn{padding:0 6px!important}}
+#turn{flex:none;height:30px;padding:0 9px;border-radius:8px;background:var(--on);font-size:13px}#turn:hover{background:#5d5d63}
 #newver{flex:none;height:36px;padding:0 14px;border-radius:99px;background:var(--on);box-shadow:inset 0 0 0 1px #8b8b90;white-space:nowrap}#newver:hover{background:#5d5d63}
 #state{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:30;max-width:min(90vw,560px);padding:10px 18px;border-radius:99px;background:var(--ink);color:#111;font-weight:500;box-shadow:0 6px 30px #000a}#state:empty{display:none}
 #shelf{position:fixed;inset:0;z-index:10;overflow:auto;background:var(--bg);padding:0 28px 40px}#shelf>*{max-width:1180px;margin-inline:auto}.app #shelf .sh{-webkit-app-region:drag}.app #shelf .sh :is(button,label){-webkit-app-region:no-drag}.app:not(.full) #shelf .sh{padding-left:70px}
@@ -176,7 +178,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:20px;backgro
   <h3>원본 PDF</h3>
   <label id="drop"><input class="vh" type="file" id="file" accept="application/pdf,.pdf"><b id="fname">PDF를 끌어다 놓거나 눌러서 고르기</b><span id="finfo">파일은 이 컴퓨터 안에서만 처리됩니다.</span></label>
   <button type="button" class="link" id="dropout" hidden>PDF 빼고 원고 목록으로 보기</button>
-  <div class="card" id="trim" style="margin-top:8px"><label class="row"><span>판형</span><span class="ctl" style="max-width:190px"><select id="size"></select></span></label><div class="row"><span>크기</span><span class="ctl" style="max-width:190px"><input id="tw" type="number" min="20" aria-label="판형 가로" style="width:62px"><em>×</em><input id="th" type="number" min="20" aria-label="판형 세로" style="width:62px"><em>mm</em></span></div></div>
+  <div class="card" id="trim" style="margin-top:8px"><label class="row"><span>판형</span><span class="ctl" style="max-width:190px"><select id="size"></select></span></label><div class="row"><span>크기</span><span class="ctl" style="max-width:236px"><button type="button" id="turn"></button><input id="tw" type="number" min="20" aria-label="판형 가로" style="width:62px"><em>×</em><input id="th" type="number" min="20" aria-label="판형 세로" style="width:62px"><em>mm</em></span></div></div>
   <div id="bodybox"><h3>쪽 배열과 쪽번호</h3><div id="flowbox"></div><h3 id="hb">제본 방식</h3><div class="opts" id="binding" role="radiogroup" aria-labelledby="hb"></div></div>
   <h3 id="hp">인쇄 용지</h3><div id="paper" role="radiogroup" aria-labelledby="hp"></div>
   <div id="custom" hidden><div id="sheet"></div>

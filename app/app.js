@@ -1814,6 +1814,8 @@ function drawTrim() {
 $('turn').onclick = () => { K.resize(B, B.h, B.w); drawTrim(); refresh(); };
 
 /* ---------- 화면 전환 ---------- */
+/* 글꼴에 없어 비어 나온 글자가 있으면 저장할 때도 알린다 */
+const blanks = () => { if (!jobs.body.isSample) return ''; const l = [...new Set([...faces.values()].flatMap(f => [...f.missing]))]; return l.length ? ` 글꼴에 없는 글자 ${l.length}개(${l.slice(0, 5).join(' ')}${l.length > 5 ? ' …' : ''})는 비어 나옵니다. 점검 탭에서 자리를 볼 수 있습니다.` : ''; };
 let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); hintT = setTimeout(() => { if ($('state').textContent === t) $('state').textContent = ''; }, 6000); };
 function drawAll() {
   if (document.activeElement !== $('title')) $('title').value = B.title;
@@ -2034,7 +2036,7 @@ async function runOut() {
         ok = list.length === 1 ? await saveFile(`${name}_${tail}${what}${k === 'map' ? '' : '_' + (S[0].cells[0].i + 1)}.${type}`, list[0][1], mime[type]) : await saveFile(`${name}_${tail}${what}_${img}.zip`, HKIdml.zip(list), 'application/zip');
       }
     }
-    say(ok ? '저장했습니다.' : '저장하지 않았습니다.');
+    say(ok ? '저장했습니다.' + blanks() : '저장하지 않았습니다.');
   } catch (e) { console.error(e); say(e.message === 'big' ? '이미지가 너무 커서 만들지 못했습니다. 해상도를 낮춰 주세요.' : '저장하지 못했습니다. 다시 눌러 주세요.'); }
   $('outgo').disabled = $('outprint').disabled = false;
 }
@@ -2060,7 +2062,7 @@ $('save').onclick = async () => {
   try {
     const plates = J.pl.plates, base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), data = await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; });
     const ok = await saveFile(`${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`, data, 'application/pdf');
-    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.`);
+    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
   b.disabled = !J.pl?.ok;
 };

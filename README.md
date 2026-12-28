@@ -28,4 +28,4 @@
 
 ## 함께 쓴 것
 
-pdf-lib(MIT), @pdf-lib/fontkit(MIT), pdf.js(Apache 2.0), three.js(MIT, `app/vendor/three-LICENSE.txt`), 나눔명조·나눔고딕(SIL OFL 1.1, `app/vendor/Nanum-OFL.txt`), IBM Plex Sans KR(SIL OFL 1.1, `app/vendor/IBMPlex-OFL.txt`)
+pdf-lib(MIT), @pdf-lib/fontkit(MIT), pdf.js(Apache 2.0), Liberation Sans에서 고른 라틴 글자(SIL OFL 1.1, `app/vendor/Liberation-OFL.txt`), three.js(MIT, `app/vendor/three-LICENSE.txt`), 나눔명조·나눔고딕(SIL OFL 1.1, `app/vendor/Nanum-OFL.txt`), IBM Plex Sans KR(SIL OFL 1.1, `app/vendor/IBMPlex-OFL.txt`)

@@ -253,7 +253,7 @@
           c.width = c.height = 0; pg.cleanup(); const inked = on.filter(i => out.get(i.id).some(v => v)); if (!inked.length) continue; // 아무것도 찍히지 않는 판은 뺀다
           const m = marksOf(sh, side), dark = inked.reduce((a, b) => grayOf(rgbOf(b.hex)) < grayOf(rgbOf(a.hex)) ? b : a);
           for (const i of inked) {
-            const key = `${i.id}/${side.name}`; if (!files.has(key)) { const d = await A.PDFLib.PDFDocument.create(); d.setTitle(`${B.title} ${i.name} ${side.name}`); d.setCreator('막판'); files.set(key, { i, side: side.name, d, font: await d.embedFont(A.PDFLib.StandardFonts.Helvetica), sheets: [] }); }
+            const key = `${i.id}/${side.name}`; if (!files.has(key)) { const d = await A.PDFLib.PDFDocument.create(); d.setTitle(`${B.title} ${i.name} ${side.name}`); d.setCreator('막판'); files.set(key, { i, side: side.name, d, font: await (typeof module !== 'undefined' && module.exports ? require('./latin.js') : root.HKLatin).embed(A.PDFLib, d), sheets: [] }); }
             const f = files.get(key), name = i.name.replace(/[^ -~]/g, '').trim() || `INK ${r.inks.findIndex(q => q.id === i.id) + 1}`; await addPlate(A.PDFLib, f.d, f.font, { plane: out.get(i.id), w: W, h, sh, side, marks: m, bars: i === dark, label: `${cov ? 'COVER' : `SIG ${sh.sig} SHEET ${sh.sub || 1}`}  ${side.key}  ${name}` }); f.sheets.push(sh.label);
           }
         }

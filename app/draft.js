@@ -39,12 +39,14 @@ body:not([data-tab=draft]) #drpane,[data-tab=draft] :is(#stagebox,#right){displa
     if (a === 'new') { const it = c.add(''); c.refresh(); draw(); reveal(it.id, true); }
   });
   $('drfile').addEventListener('change', e => { e.stopPropagation(); const l = [...e.target.files], id = into; into = ''; e.target.value = ''; if (l.length) bring(l, id); });
+  /* 새 책의 첫 글: 글이 하나도 없고 빈 본문 자리가 하나뿐이면 그 자리에 넣고 이름을 파일에 맞춘다 */
+  const spare = name => { const l = items(), e = l.filter(i => i.type === 'text' && !i.toc); if (e.length !== 1 || l.some(i => i.text && !i.toc)) return null; e[0].name = name; return e[0]; };
   /* 파일마다 원고 하나. 이름이 같은 빈 원고가 있으면 그 자리에 넣는다 */
   async function bring(l, id = '') {
     let last = null, sum = 0, bad = [], kind = false; flush();
     for (const f of l) {
       const name = f.name.replace(/\.[^.]+$/, '').normalize('NFC').trim();
-      try { const t = await T.manuscript(f.name, new Uint8Array(await f.arrayBuffer())); if (!t.trim()) throw new Error('none'); let it = (id && c.item(id)) || items().find(i => !i.text && !i.toc && i.name.normalize('NFC').trim() === name) || c.add(name); id = ''; if (!it.name) it.name = name; it.text = t; it.ps = {}; c.HKRich.strip(it); it.pages = ''; last = it; sum += t.length; c.select(it.id); }
+      try { const t = await T.manuscript(f.name, new Uint8Array(await f.arrayBuffer())); if (!t.trim()) throw new Error('none'); let it = (id && c.item(id)) || items().find(i => !i.text && !i.toc && i.name.normalize('NFC').trim() === name) || spare(name) || c.add(name); id = ''; if (!it.name) it.name = name; it.text = t; it.ps = {}; c.HKRich.strip(it); it.pages = ''; last = it; sum += t.length; c.select(it.id); }
       catch (e) { console.warn(f.name, e); bad.push(f.name.normalize('NFC')); kind ||= e.message === 'kind'; }
     }
     if (last) { await c.refresh(); draw(); reveal(last.id); }

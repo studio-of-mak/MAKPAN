@@ -1,7 +1,7 @@
 /* 하리꼬미(터잡기) 계산과 PDF 쓰기. 화면 코드와 분리되어 있어 Node에서도 그대로 돈다.
    단위는 mm, 원점은 전지 왼쪽 아래. */
 (function (root) {
-  const MM = 72 / 25.4;
+  const MM = 72 / 25.4, Latin = () => typeof module !== 'undefined' && module.exports ? require('./latin.js') : root.HKLatin; // 숫자와 라틴 글자를 심는다
 
   // 오프셋은 국전지를 절수로 나눠 쓰고, 프린터와 디지털 인쇄는 재단된 낱장을 쓴다
   const GROUPS = [
@@ -304,7 +304,7 @@
 
   /* ---------- PDF 쓰기 ---------- */
   async function write(PDFLib, srcDoc, src, list, o, pl, name, onProgress) {
-    const { PDFDocument, PDFName, PDFObjectCopier, StandardFonts } = PDFLib;
+    const { PDFDocument, PDFName, PDFObjectCopier } = PDFLib;
     const out = await PDFDocument.create(), pages = srcDoc.getPages(), ctx = out.context;
     out.setTitle(`${name} 하리꼬미`); out.setCreator('막판');
     const used = [...new Set(list.filter(Boolean).map(i => src[i - 1].no))].filter(i => pages[i - 1].node.Contents()), forms = new Map();
@@ -322,7 +322,7 @@
         if (g) ctx.lookup(emb[k].ref).dict.set(PDFName.of('Group'), copier.copy(g));
       });
     }
-    const font = await out.embedFont(StandardFonts.Helvetica); await out.flush();
+    const font = await Latin().embed(PDFLib, out); await out.flush();
     const tint = ctx.register(ctx.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [1, 1, 1, 1], N: 1 }));
     const all = ctx.register(ctx.obj(['Separation', 'All', 'DeviceCMYK', tint]));
     const F = v => (Math.round(v * 1e5) / 1e5).toString(), pt = v => F(v * MM);
@@ -380,7 +380,7 @@
   /* 처음 열었을 때 보여 줄 견본: A5, 도련 3mm, TrimBox 포함 */
   /* 원고가 아직 없을 때 쓰는 빈 책. 쪽번호만 찍혀 있어 그대로 뽑아 접으면 가제본이 된다 */
   async function sample(PDFLib, n = 16, tw = 148, th = 210) {
-    const { PDFDocument, StandardFonts, cmyk } = PDFLib, d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica);
+    const { PDFDocument, cmyk } = PDFLib, d = await PDFDocument.create(), f = await Latin().embed(PDFLib, d);
     const b = 3 * MM, w = tw * MM, h = th * MM, z = Math.min(w, h) * .3;
     for (let i = 1; i <= n; i++) {
       const p = d.addPage([w + 2 * b, h + 2 * b]), s = String(i);
@@ -392,7 +392,7 @@
 
   /* 표지 견본: 앞표지와 뒤표지 두 쪽 */
   async function sampleCover(PDFLib, tw = 148, th = 210) {
-    const { PDFDocument, StandardFonts, cmyk } = PDFLib, d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.HelveticaBold);
+    const { PDFDocument, cmyk } = PDFLib, d = await PDFDocument.create(), f = await Latin().embed(PDFLib, d);
     const b = 3 * MM, w = tw * MM, h = th * MM;
     ['FRONT', 'BACK'].forEach((t, i) => {
       const p = d.addPage([w + 2 * b, h + 2 * b]); p.setTrimBox(b, b, w, h); p.setBleedBox(0, 0, w + 2 * b, h + 2 * b);

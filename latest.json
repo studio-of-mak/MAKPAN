@@ -1,9 +1,9 @@
 {
- "version": "3.0.1",
+ "version": "3.0.2",
  "shell": "1.1.0",
- "notes": "설치 파일에 담긴 견본을 종이·별색에서 바로 고를 수 있습니다.",
+ "notes": "저장한 PDF에 숫자까지 모든 글꼴이 담깁니다. 글꼴에 없는 글자가 있으면 저장할 때 알려 주고, 새 책에 넣은 첫 글은 빈 본문 자리에 들어갑니다.",
  "files": {
-  "index.html": "9e6e6ec25223865080d90067eeba7e2c1e556903801b23ed2331353eb65e74f6",
+  "index.html": "0f72dde665f1c2ed1fceaf933e2c3cfd375195f88193bd4f90873c4bdac8787b",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

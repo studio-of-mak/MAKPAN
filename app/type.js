@@ -141,8 +141,8 @@
      pics는 [이미지, 캡션]들이고 photo(d, 파일 이름)이 그림을 넣고 이름표를 돌려준다.
      num은 글이 없는 쪽 한가운데에 찍는 가제본용 쪽번호 */
   async function draw(PDFLib, faceOf, pages, w, h, photo) {
-    const { PDFDocument, PDFName, StandardFonts } = PDFLib, d = await PDFDocument.create(), ctx = d.context, b = 3;
-    const helv = await d.embedFont(StandardFonts.Helvetica), used = new Map(), F = v => (Math.round(v * 1e4) / 1e4).toString();
+    const { PDFDocument, PDFName } = PDFLib, d = await PDFDocument.create(), ctx = d.context, b = 3;
+    const helv = await (typeof module !== 'undefined' && module.exports ? require('./latin.js') : root.HKLatin).embed(PDFLib, d), used = new Map(), F = v => (Math.round(v * 1e4) / 1e4).toString();
     const need = m => {
       if (used.has(m.font)) return; const A = faceOf(m), chars = new Map();
       used.set(m.font, { ref: ctx.nextRef(), A, chars, enc: t => { let s = ''; for (const c of t) { let q = chars.get(c); if (!q) { const gid = A.font.glyphForCodePoint(c.codePointAt(0)).id; chars.set(c, q = { gid, cid: A.cid(gid), w: A.adv(c) }); q.hex = q.cid.toString(16).padStart(4, '0'); } s += q.hex; } return s; } });

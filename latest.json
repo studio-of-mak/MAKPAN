@@ -1,9 +1,9 @@
 {
- "version": "1.7.0",
+ "version": "1.7.1",
  "shell": "1.1.0",
- "notes": "페이지네이션 화면 전체가 그림판이 됐습니다. 내보내기 창(PDF, 이미지, 워드, 전자책)과 한 장에 모아 인쇄하기",
+ "notes": "일정 막대를 얇은 알약 모양으로 줄이고, 막대 글자를 검정으로 고쳤습니다.",
  "files": {
-  "index.html": "ab473a3ad85384324ebeb4740abcd7bf28c19f176faafcddb72d112dfb1ec9a2",
+  "index.html": "55fa37eb4c0f90b437d96a92105675fcd84589a52a96de7b093796a53ac13604",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

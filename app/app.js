@@ -10,7 +10,7 @@ const BIND = [
   ['nup', '낱장', '명함·엽서', '<path d="M5 3h15v11H5zM24 3h15v11H24zM5 17h15v11H5zM24 17h15v11H24z"/>'],
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
-  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
+  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
   cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true };
 
 
@@ -30,7 +30,7 @@ const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in
 function bind(b) { B = b; st = B.set = settings(B.set); store.cur = B.id; }
 bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 // 보기 상태(탭, 크기)는 되돌리기에 넣지 않는다
-const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'numbers'];
+const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze();
@@ -41,6 +41,8 @@ function keep() {
 function goBack() {
   if (!undo.length) return;
   const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(undo.pop());
+  // 조판해서 센 쪽수(n)는 되돌리기에 담지 않으니 지금 값을 물려준다. 글이 달라졌으면 다시 조판하면서 고쳐진다
+  const n = new Map(B.parts.flatMap(p => p.items).map(i => [i.id, i.n])); for (const i of b.parts.flatMap(p => p.items)) i.n = n.get(i.id) ?? null;
   store.books[store.books.indexOf(B)] = b; snap = ''; picks.clear(); b.set = { ...b.set, ...look }; bind(b); snap = freeze(); refresh(true);
 }
 
@@ -918,28 +920,116 @@ $('text').addEventListener('drop', e => {
 function drawPlan() {
   const sc = K.schedule(B), t = today();
   $('due').value = B.due; $('off').value = B.off;
-  if (!sc.length) { $('gantt').innerHTML = '<p class="empty">납품일을 정하면 단계별 마감이 채워집니다.</p>'; $('stages').innerHTML = ''; return; }
+  if (!sc.length) { $('gantt').innerHTML = '<p class="empty">납품일을 정하면 단계별 일정이 타임라인에 놓입니다.</p>'; $('stages').innerHTML = ''; $('bystages').hidden = true; closePop(); return; }
+  $('bystages').hidden = false;
   const dues = B.parts.flatMap(p => p.items).filter(i => K.valid(i.due)).sort((a, b) => a.due < b.due ? -1 : 1);
-  const lo = K.add([t, sc[0].start, dues[0]?.due || t].sort()[0], -2), hi = K.add([B.due, t, dues.at(-1)?.due || t].sort().at(-1), 3), W = K.diff(lo, hi), x = d => K.diff(lo, d) / W * 100;
-  const step = W > 420 ? 91 : W > 150 ? 28 : W > 70 ? 14 : 7, ticks = []; for (let d = lo; d < hi; d = K.add(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() === 1 && (!ticks.length || K.diff(ticks.at(-1), d) >= step)) ticks.push(d);
-  $('gantt').innerHTML = `<div class="gx">${ticks.map(d => `<span style="left:${x(d)}%">${+d.slice(5, 7)}/${+d.slice(8)}</span>`).join('')}</div><div class="gb">${ticks.map(d => `<i class="tick" style="left:${x(d)}%"></i>`).join('')}<i class="now" style="left:${x(t)}%"><em>오늘</em></i>${sc.map((s, i) => { const r = x(K.add(s.end, 1)); return `<div class="gr"><span class="bar${s.stage.done ? ' done' : ''}${i === sc.length - 1 ? ' last' : ''}" style="left:${x(s.start)}%;width:${Math.max(.6, r - x(s.start))}%"></span><small style="${r < 72 ? `left:${r}%` : `right:${100 - x(s.start)}%`}">${esc(s.stage.name)}</small></div>`; }).join('')}${dues.length ? `<div class="gr">${dues.map(d => `<i class="pin s${d.status}" style="left:${x(d.due)}%" title="${esc(`${d.name} 원고 마감 ${K.short(d.due)}`)}"></i>`).join('')}<small style="left:${x(dues.at(-1).due) + 1.5}%">원고별 마감</small></div>` : ''}</div>`;
+  drawTime(sc, dues, t);
   $('stages').innerHTML = `<table><thead><tr><th class="cc">끝</th><th>단계</th><th class="cn">작업일</th><th class="cd">마감</th><th class="cn">남은 날</th><th class="cx"></th></tr></thead><tbody>${sc.map((s, i) => { const last = i === sc.length - 1; return `<tr data-t="${s.stage.id}" class="${s.stage.done ? 'dn' : s.end < t ? 'late' : ''}">
     <td><input type="checkbox" data-f="done"${s.stage.done ? ' checked' : ''} aria-label="${esc(s.stage.name)} 끝냄"></td><td><input data-f="name" value="${esc(s.stage.name)}" aria-label="단계 이름"></td><td><input data-f="days" type="number" min="0" inputmode="numeric" value="${s.days}" aria-label="작업일"></td>
-    <td>${last ? `<span class="fx">${K.short(s.end)}</span>` : `<input data-f="date" type="date" value="${s.end}" aria-label="마감"${s.pinned ? ' class="pinned"' : ''}>${s.pinned ? '<button type="button" class="back" data-do="auto">자동으로</button>' : ''}`}</td><td class="r">${s.stage.done ? '끝' : K.dday(t, s.end)}</td><td class="mv">${last ? '' : '<button type="button" data-do="ins" aria-label="아래에 단계 추가">+</button><button type="button" data-do="del" aria-label="단계 지우기">×</button>'}</td></tr>`; }).join('')}</tbody></table>`
-    + (dues.length ? `<h3>원고별 마감</h3><div class="card">${dues.map(d => `<div class="kv"><span><i class="step s${d.status}"></i>${esc(d.name || '이름 없음')}${d.who ? ` <small>${esc(d.who)}</small>` : ''}</span><b>${K.short(d.due)}<small>${d.status === 3 ? '완료' : K.dday(t, d.due)}</small></b></div>`).join('')}</div>` : '');
+    <td>${last ? `<span class="fx">${K.short(s.end)}</span>` : `<input data-f="date" type="date" value="${s.end}" aria-label="마감"${s.pinned ? ' class="pinned"' : ''}>${s.pinned ? '<button type="button" class="back" data-do="auto">자동으로</button>' : ''}`}</td><td class="r">${s.stage.done ? '끝' : K.dday(t, s.end)}</td><td class="mv">${last ? '' : '<button type="button" data-do="ins" aria-label="아래에 단계 추가">+</button><button type="button" data-do="del" aria-label="단계 지우기">×</button>'}</td></tr>`; }).join('')}</tbody></table>`;
 }
+/* ---------- 타임라인 ----------
+   하루가 한 칸인 가로 달력. 막대를 끌면 날짜가 옮겨 가고, 양 끝을 끌면 시작일과 마감일이 바뀐다 */
+const SPANS = { week: ['주', 64], month: ['월', 34], quarter: ['분기', 12] };
+let tl = null, slide = null, popped = null; // tl: 그려 둔 달력 { lo, n, dw, rows }, slide: 끄는 중인 막대, popped: 열어 둔 일정
+const dayAt = x => K.add(tl.lo, Math.floor(x / tl.dw)), midDay = () => tl ? dayAt($('tl').scrollLeft + $('tl').clientWidth / 2) : today();
+function showDay(d, at = .12, smooth) { if (!tl) return; $('tl').scrollTo({ left: (K.diff(tl.lo, d) + .5) * tl.dw - $('tl').clientWidth * at, behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'instant' }); }
+const ring = v => `<i class="ring" style="--p:${v * 25}%"></i>`, stepOf = r => r.stage ? r.stage.step : r.item.status + 1, STEPS = ['시작 전', '1/4', '2/4', '3/4', '완료'];
+function drawTime(sc, dues, t) {
+  const rows = [...sc.map((s, i) => ({ id: s.stage.id, stage: s.stage, name: s.stage.name, color: s.stage.color, start: s.start, end: s.end, pinned: s.pinned, last: i === sc.length - 1 })),
+    ...dues.map(i => ({ id: i.id, item: i, name: i.name || '이름 없음', color: i.color, start: K.valid(i.from) && i.from <= i.due ? i.from : i.due, end: i.due }))];
+  const dw = SPANS[st.span]?.[1] || 34, all = [t, ...rows.flatMap(r => [r.start, r.end])].sort(), first = !tl || tl.book !== B.id, old = first ? 0 : K.diff(tl.lo, t) * tl.dw - $('tl').scrollLeft;
+  const lo = K.add(all[0], -45).slice(0, 8) + '01', n = K.diff(lo, all.at(-1)) + 90, off = K.extra(B.off), W = n * dw, days = Array.from({ length: n }, (_, i) => K.add(lo, i)), x = d => K.diff(lo, d) * dw;
+  tl = { lo, n, dw, rows, book: B.id };
+  const months = days.filter((d, i) => !i || d.endsWith('-01')), every = st.span === 'quarter' ? 7 : 1, mon = d => new Date(d + 'T00:00:00Z').getUTCDay() === 1;
+  const bar = r => { const v = stepOf(r), w = (K.diff(r.start, r.end) + 1) * dw, say = `${r.name}, ${K.short(r.start)}부터 ${K.short(r.end)}까지, ${STEPS[v]}`;
+    return `<div class="tr" data-r="${r.id}"><div class="tb0 c-${r.color || 'none'}${v === 4 ? ' done' : ''}${w < 30 ? ' thin' : ''}" data-bar="${r.id}" style="left:${x(r.start)}px;width:${w}px" role="group" aria-label="${esc(say)}"><i class="eg l" data-edge="l"></i><span class="tn"><button type="button" class="rb" data-step="${r.id}" title="진행: ${STEPS[v]}. 누르면 한 칸씩 채웁니다" aria-label="${esc(r.name)} 진행 ${STEPS[v]}">${ring(v)}</button><button type="button" class="nm" data-open="${r.id}">${esc(r.name)}</button></span><i class="eg r" data-edge="r"></i></div><button type="button" class="jump" data-jump="${r.id}" hidden></button></div>`; };
+  $('gantt').innerHTML = `<div class="tbar"><b id="tmon"></b><label class="tgl"><input type="checkbox" id="together"${st.together ? ' checked' : ''}>앞 단계도 함께 옮기기</label>${sc.some(s => s.pinned) ? '<button type="button" class="chip" data-tl="auto">모두 자동 날짜로</button>' : ''}<select id="span" aria-label="타임라인 간격">${opt(Object.entries(SPANS).map(([k, [n]]) => [k, n]), st.span)}</select><button type="button" class="round" data-tl="prev" aria-label="앞으로 넘기기">‹</button><button type="button" class="chip" data-tl="today">오늘</button><button type="button" class="round" data-tl="next" aria-label="뒤로 넘기기">›</button></div>
+  <div id="tl" tabindex="-1"><div class="tw ${st.span}" style="width:${W}px;--dw:${dw}px"><div class="thd"><div class="tm">${months.map((d, i) => `<span style="left:${x(d)}px;width:${(months[i + 1] ? x(months[i + 1]) : W) - x(d)}px"><em>${+d.slice(5, 7) === 1 || !i ? `${d.slice(0, 4)}년 ` : ''}${+d.slice(5, 7)}월</em></span>`).join('')}</div><div class="td">${days.map((d, i) => every === 1 || mon(d) ? `<span class="${d === t ? 'now' : K.works(d, off) ? '' : 'off'}" style="left:${i * dw}px">${+d.slice(8)}</span>` : '').join('')}</div></div>
+  <div class="tg">${days.map((d, i) => K.works(d, off) ? '' : `<i class="off" style="left:${i * dw}px"></i>`).join('')}${months.slice(1).map(d => `<i class="ml" style="left:${x(d)}px"></i>`).join('')}<i class="nl" style="left:${x(t) + dw / 2}px"></i>${rows.map(r => (r.item === dues[0] && dues.length ? '<div class="tr tt0"><span>원고 마감</span></div>' : '') + bar(r)).join('')}<div class="tr"><button type="button" class="tadd" data-tl="add">+ 새 일정</button></div></div></div></div>`;
+  if (!$('tl').clientWidth) { tl.book = ''; return; } // 다른 탭에 있을 때는 자리를 잡을 수 없으니 열릴 때 다시
+  $('tl').onscroll = follow; if (first) showDay(t); else $('tl').scrollLeft = K.diff(lo, t) * dw - old; follow();
+}
+/* 화면 밖에 있는 막대는 그쪽 끝에 이름을 띄워 누르면 찾아가게 한다 */
+function follow() {
+  const T0 = $('tl'); if (!T0 || !tl) return; const a = T0.scrollLeft, b = a + T0.clientWidth, d = dayAt(a + tl.dw / 2); $('tmon').textContent = `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월`;
+  for (const r of tl.rows) { const el = T0.querySelector(`[data-jump="${r.id}"]`), l = K.diff(tl.lo, r.start) * tl.dw, e = (K.diff(tl.lo, r.end) + 1) * tl.dw, left = e < a + 24, right = l > b - 24; el.hidden = !left && !right; if (el.hidden) continue;
+    el.textContent = left ? `← ${r.name}` : `${r.name} →`; el.className = `jump ${left ? 'l' : 'r'}`; el.style.left = left ? `${a + 8}px` : `${b - 8}px`; }
+}
+const rowOf = i => tl?.rows.find(r => r.id === i);
+/* 새 날짜를 책에 적는다 */
+function putDates(r, start, end) { if (r.stage) K.place(B, r.stage, start, end, st.together); else { r.item.from = start === end ? '' : start; r.item.due = end; } drawPlan(); refresh(); if (popped) openPop(popped); }
+function cycle(r, v) { if (r.stage) K.setStep(r.stage, v ?? (r.stage.step + 1) % 5); else r.item.status = v === undefined ? (r.item.status + 1) % 4 : v - 1; drawPlan(); refresh(); if (popped) openPop(popped); }
+function moved(g, dx) { const { r, edge } = g, by = Math.round(dx / tl.dw); let a = edge === 'r' ? r.start : K.add(r.start, by), b = edge === 'l' ? r.end : K.add(r.end, by); if (a > b) { if (edge === 'l') a = b; else b = a; } return [a, b]; }
+function slideTo() {
+  const g = slide, dx = g.px + $('tl').scrollLeft - g.x; if (!g.on && Math.abs(dx) < 4) return; g.on = true; closePop(); [g.a, g.b] = moved(g, dx);
+  g.el.classList.add('drag'); g.el.style.left = `${K.diff(tl.lo, g.a) * tl.dw}px`; g.el.style.width = `${(K.diff(g.a, g.b) + 1) * tl.dw}px`; g.el.dataset.when = g.a === g.b ? K.short(g.a) : `${K.short(g.a)} – ${K.short(g.b)}`;
+}
+function endSlide(ok) { const g = slide; if (!g) return; slide = null; clearInterval(g.t); if (!g.on) return; justSlid = true; setTimeout(() => { justSlid = false; }); if (ok && (g.a !== g.r.start || g.b !== g.r.end)) putDates(g.r, g.a, g.b); else drawPlan(); }
+let justSlid = false;
+$('gantt').addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-bar]'); if (!el || e.button) return; const r = rowOf(el.dataset.bar);
+  slide = { r, el, edge: e.target.dataset.edge || '', px: e.clientX, x: e.clientX + $('tl').scrollLeft, a: r.start, b: r.end, id: e.pointerId };
+  // 끝에 닿으면 달력이 저절로 넘어간다
+  slide.t = setInterval(() => { const g = slide, q = $('tl').getBoundingClientRect(); if (!g?.on) return; const v = g.px < q.left + 36 ? -1 : g.px > q.right - 36 ? 1 : 0; if (v) { $('tl').scrollLeft += v * 9; slideTo(); } }, 16);
+});
+addEventListener('pointermove', e => { if (!slide || e.pointerId !== slide.id) return; slide.px = e.clientX; slideTo(); });
+addEventListener('pointerup', () => endSlide(true)); addEventListener('pointercancel', () => endSlide(false));
+$('gantt').addEventListener('click', e => {
+  if (justSlid) return; const b = e.target.closest('button'), d = b?.dataset || {};
+  if (d.step) return cycle(rowOf(d.step)); if (d.jump) { const r = rowOf(d.jump); return showDay(r.start, .3, true); }
+  if (d.tl === 'today') return showDay(today(), .12, true); if (d.tl === 'prev' || d.tl === 'next') return $('tl').scrollBy({ left: (d.tl === 'prev' ? -1 : 1) * $('tl').clientWidth * .7, behavior: 'smooth' });
+  if (d.tl === 'auto') { K.autoDates(B.stages); drawPlan(); refresh(); return hint('납품일에서 거꾸로 센 날짜로 되돌렸습니다.'); }
+  if (d.tl === 'add') { const a = dayAt($('tl').scrollLeft + $('tl').clientWidth * .3), t = K.addStage(B, '새 일정', a, K.add(a, 4)); drawPlan(); refresh(); openPop(t.id); $('pop').querySelector('.pn').select(); return; }
+  const bar = e.target.closest('[data-bar]'); if (bar) openPop(bar.dataset.bar);
+});
+$('gantt').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && slide) { e.stopPropagation(); return endSlide(false); } const i = e.target.dataset?.open, v = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!i || !v) return; e.preventDefault(); e.stopPropagation();
+  const r = rowOf(i), end = K.add(r.end, v); if (e.shiftKey && end < r.start) return; putDates(r, e.shiftKey ? r.start : K.add(r.start, v), end); document.querySelector(`[data-open="${i}"]`)?.focus();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && slide) endSlide(false); else if (e.key === 'Escape' && popped) { const i = popped; closePop(); document.querySelector(`[data-open="${i}"]`)?.focus(); } });
+/* 막대를 누르면 나오는 작은 창: 이름, 진행, 색, 날짜 */
+function closePop() { popped = null; $('pop').hidden = true; }
+function openPop(i) {
+  const r = rowOf(i); if (!r) return closePop(); const same = popped === i, focus = same && document.activeElement?.dataset?.p; popped = i; const v = stepOf(r);
+  $('pop').innerHTML = `<input class="pn" data-p="name" maxlength="100" value="${esc(r.name)}" aria-label="일정 이름"><div class="ps" role="group" aria-label="진행">${STEPS.map((n, k) => r.item && !k ? '' : `<button type="button" data-p="s${k}" aria-pressed="${k === v}">${ring(k)}${r.item ? K.STATUS[k - 1] : n}</button>`).join('')}</div>
+  <div class="pc" role="group" aria-label="색">${K.COLORS.map(([c, n]) => `<button type="button" data-p="c${c}" class="c-${c || 'none'}" aria-pressed="${c === (r.color || '')}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+  <div class="pd"><label>시작<input type="date" data-p="start" value="${r.start}"></label><label>마감<input type="date" data-p="end" value="${r.end}"></label></div><p class="note">${v === 4 ? '끝난 일정입니다.' : `마감까지 ${K.dday(today(), r.end)}`.replace('마감까지 오늘', '오늘 마감입니다').replace(/마감까지 (\d+)일 지남/, '마감이 $1일 지났습니다')}</p>
+  <div class="pe">${r.stage ? `${r.pinned ? '<button type="button" class="link" data-p="auto">자동 날짜로</button>' : ''}${r.last ? '' : '<button type="button" class="link" data-p="del">일정 지우기</button>'}` : '<button type="button" class="link" data-p="nodate">원고 마감 비우기</button>'}<button type="button" class="chip" data-p="close">닫기</button></div>`;
+  $('pop').hidden = false; const q = document.querySelector(`[data-bar="${i}"]`).getBoundingClientRect(), w = $('tl').getBoundingClientRect(), P = $('pop');
+  P.style.left = `${Math.max(8, Math.min(innerWidth - P.offsetWidth - 8, Math.max(q.left, w.left + 8)))}px`; P.style.top = `${q.bottom + 8 + P.offsetHeight > innerHeight - 8 ? Math.max(8, q.top - P.offsetHeight - 8) : q.bottom + 8}px`;
+  if (focus) P.querySelector(`[data-p="${focus}"]`)?.focus();
+}
+$('pop').addEventListener('click', e => {
+  const p = e.target.closest('button')?.dataset.p, r = rowOf(popped); if (!p || !r) return;
+  if (p === 'close') return closePop(); if (/^s\d$/.test(p)) return cycle(r, +p[1]);
+  if (p[0] === 'c') (r.stage || r.item).color = p.slice(1);
+  if (p === 'auto') K.autoDates([r.stage]);
+  if (p === 'nodate') { r.item.due = r.item.from = ''; closePop(); }
+  if (p === 'del') { const keepAt = tl.rows.filter(q => q.stage && q !== r); B.stages.splice(B.stages.indexOf(r.stage), 1); for (const q of keepAt.reverse()) { const n = K.schedule(B).find(o => o.stage === q.stage); if (n.start !== q.start || n.end !== q.end) { q.stage.start = q.start; if (!q.last) q.stage.date = q.end; } } closePop(); hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); }
+  drawPlan(); refresh(); if (popped) openPop(popped);
+});
+$('pop').addEventListener('change', e => {
+  e.stopPropagation(); const p = e.target.dataset.p, v = e.target.value, r = rowOf(popped); if (!r) return;
+  if (p === 'name') { (r.stage || r.item).name = v.trim() || '이름 없음'; drawPlan(); refresh(); return openPop(popped); }
+  if (!K.valid(v)) return openPop(popped); putDates(r, p === 'start' ? v : v < r.start ? v : r.start, p === 'end' ? v : v > r.end ? v : r.end);
+});
+document.addEventListener('pointerdown', e => { if (popped && !e.target.closest('#pop,#gantt [data-bar]')) { if ($('pop').contains(document.activeElement)) document.activeElement.blur(); closePop(); } });
+
 /* 다시 그린 뒤에도 같은 칸에 초점이 남게 */
 function redrawPlan() { const a = document.activeElement, id = a?.closest?.('tr[data-t]')?.dataset.t, f = a?.dataset?.f; drawPlan(); if (id && f) document.querySelector(`#stages tr[data-t="${id}"] [data-f=${f}]`)?.focus(); }
 $('plan').addEventListener('change', e => {
   const t = e.target, f = t.dataset.f; e.stopPropagation();
-  if (t.id === 'due') B.due = t.value; else if (t.id === 'off') B.off = t.value;
-  else if (f) { const s = B.stages.find(s => s.id === t.closest('tr').dataset.t); s[f] = f === 'done' ? t.checked : f === 'days' ? Math.min(999, Math.max(0, Math.round(+t.value) || 0)) : t.value; }
+  if (t.id === 'together') { st.together = t.checked; return keep(); }
+  if (t.id === 'span') { const d = midDay(); st.span = t.value; keep(); drawPlan(); return showDay(d, .5); }
+  if (t.id === 'due') { B.due = t.value; if (B.stages.length) B.stages.at(-1).start = ''; } else if (t.id === 'off') B.off = t.value;
+  else if (f) { const s = B.stages.find(s => s.id === t.closest('tr').dataset.t); if (f === 'done') K.setStep(s, t.checked ? 4 : 0); else if (f === 'days') { s.days = Math.min(999, Math.max(0, Math.round(+t.value) || 0)); s.start = ''; } else { s[f] = t.value; if (f === 'date') s.start = ''; } }
   setTimeout(() => { redrawPlan(); refresh(); });
 });
 $('stages').addEventListener('click', e => {
   const act = e.target.dataset?.do; if (!act) return;
   const k = B.stages.findIndex(s => s.id === e.target.closest('tr').dataset.t);
-  if (act === 'auto') B.stages[k].date = ''; else if (act === 'del') { B.stages.splice(k, 1); hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); } else B.stages.splice(k + 1, 0, { id: K.id(), name: '새 단계', days: 3, date: '', done: false });
+  if (act === 'auto') K.autoDates([B.stages[k]]); else if (act === 'del') { B.stages.splice(k, 1); hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); } else B.stages.splice(k + 1, 0, { id: K.id(), name: '새 단계', days: 3, date: '', start: '', step: 0, color: '', done: false });
   drawPlan(); refresh();
 });
 
@@ -962,7 +1052,7 @@ function drawAll() {
   drawList(); drawOver(); drawChips();
 }
 function go2(tab, focus) {
-  st.tab = tab; J = tab === 'cover' ? jobs.cover : jobs.body; update();
+  if (tab !== 'plan') closePop(); st.tab = tab; J = tab === 'cover' ? jobs.cover : jobs.body; update();
   if (tab === 'text') { drawText(); if (focus) openItem(focus); } if (tab === 'plan') drawPlan();
   if (tab === 'master') drawMaster();
   if (tab === 'body' && hasBook()) showSpread();

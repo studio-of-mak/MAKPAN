@@ -24,3 +24,12 @@ let [o,k]=B.toOdd(n,n.map(x=>B.owner(b,x)));A.equal(k,0);[o,k]=B.toOdd([0,...n],
 A.deepEqual(B.reconcile([3,0,1,2],[1,2,3,4],[2]),[3,4,0,1]);A.deepEqual(B.reconcile(null,[1,2,3],[2]),[1,3]);
 b.folio={from:5,start:1,before:'roman'};A.deepEqual([1,4,5,6].map(p=>B.folio(b,p)),['i','iv','1','2']);
 B.resize(b,188,257);A.equal(b.w,188);A(b.masters[0].R[0].w>111);console.log('배열 ok')}
+// 타임라인: 끈 막대만 움직이고 나머지는 보이던 자리에 남는다
+{const at=b=>B.schedule(b).map(o=>[o.stage.name,o.start,o.end].join()),mk=()=>B.exampleBook('2026-12-28');
+for(const k of[0,1,3,6,7,8])for(const[da,dz]of[[3,3],[-9,-9],[-2,0],[0,4],[40,40]]){const b=mk(),was=B.schedule(b),old=at(b),o=was[k];const a=B.add(o.start,da),z=B.add(o.end,dz);if(a>z)continue;B.place(b,o.stage,a,z,false);
+ const now=at(b);A.equal(now[k],[o.stage.name,a,z].join());now.forEach((x,i)=>i!==k&&A.equal(x,old[i],k+' '+da+' '+i));A.deepEqual(at(B.clean(JSON.parse(JSON.stringify(b)))),now)}
+const b=mk(),was=B.schedule(b);B.place(b,b.stages[4],B.add(was[4].start,5),B.add(was[4].end,5),true);B.schedule(b).forEach((o,i)=>{const d=i<=4?5:0;A.equal(o.start,B.add(was[i].start,d));A.equal(o.end,B.add(was[i].end,d))});
+B.autoDates(b.stages);A.deepEqual(at(b).at(-1),[was.at(-1).stage.name,was.at(-1).start,was.at(-1).end].join());
+const c=mk(),o0=at(c),t=B.addStage(c,'새',B.add(B.schedule(c)[3].end,1),B.add(B.schedule(c)[3].end,2));A(c.stages.includes(t)&&c.stages.at(-1)!==t);A.deepEqual(at(c).filter(x=>!x.startsWith('새,')),o0);
+B.setStep(t,3);A(!t.done);B.setStep(t,4);A(t.done);t.color='blue';const j=B.clean(JSON.parse(JSON.stringify(c)));A.equal(j.stages.find(x=>x.name==='새').color,'blue');
+const old=JSON.parse(JSON.stringify(mk()));old.stages.forEach((x,i)=>{delete x.start;delete x.step;delete x.color;x.done=i===0;x.color='<b>'});const m=B.clean(old);A.equal(m.stages[0].step,4);A.equal(m.stages[1].step,0);A.equal(m.stages[0].color,'');A.deepEqual(at(m),at(mk()));console.log('타임라인 ok')}

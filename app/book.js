@@ -17,9 +17,9 @@
   // [단계, 걸리는 작업일]. 책과 업체에 따라 달라지는 어림값이라 화면에서 고칠 수 있다
   const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
 
-  const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', status: 0, text: '', master: '', pm: {}, ps: {}, n: 0, ...more });
+  const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', from: '', color: '', status: 0, text: '', master: '', pm: {}, ps: {}, n: 0, ...more });
   const part = (name, items) => ({ id: id(), name, items });
-  const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', done: false }));
+  const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', start: '', step: 0, color: '', done: false }));
   function newBook(title, w, h, due = '', set = {}) {
     return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
       part('앞붙이', [item('front', '속표지', 2), item('front', '차례', 2)]),
@@ -184,12 +184,29 @@
     const off = extra(b.off), n = b.stages.length, out = Array(n);
     for (let i = n - 1; i >= 0; i--) {
       const s = b.stages[i], next = out[i + 1], days = Math.max(0, Math.round(+s.days) || 0);
-      const auto = next ? workBefore(next.end, next.days, off) : b.due, end = next && valid(s.date) ? s.date : auto;
-      out[i] = { stage: s, days, end, auto, pinned: !!next && valid(s.date), tight: !!next && end > auto };
+      const auto = next ? next.begin ? workBefore(next.begin, 1, off) : workBefore(next.end, next.days, off) : b.due, end = next && valid(s.date) ? s.date : auto;
+      out[i] = { stage: s, days, end, auto, begin: valid(s.start) && s.start <= end ? s.start : '', pinned: (!!next && valid(s.date)) || valid(s.start), tight: !!next && end > auto };
     }
-    out.forEach((o, i) => { o.start = i ? (o.days ? nextWork(out[i - 1].end, off) : o.end) : workBefore(o.end, o.days, off); if (o.start > o.end) o.start = o.end; });
+    out.forEach((o, i) => { if (o.begin) { o.start = o.begin; return; } o.start = i ? (o.days ? nextWork(out[i - 1].end, off) : o.end) : workBefore(o.end, o.days, off); if (o.start > o.end) o.start = o.end; });
     return out;
   }
+  /* 타임라인에서 끌어 놓은 자리로 옮긴다. 다른 단계는 보이던 자리에 그대로 두고, together이면 앞 단계들을 같은 날수만큼 함께 옮긴다 */
+  function place(b, stage, start, end, together) {
+    const was = schedule(b), k = b.stages.indexOf(stage), last = b.stages.length - 1, by = together ? diff(was[k].start, start) : 0; if (k < 0 || !was.length) return;
+    if (k === last) b.due = end; stage.date = k === last ? '' : end; stage.start = start; stage.days = workDays(add(start, -1), end, extra(b.off));
+    for (let i = last; i >= 0; i--) {
+      if (i === k) continue; const d = i < k ? by : 0, from = add(was[i].start, d), to = add(was[i].end, d), now = schedule(b)[i];
+      if (now.start !== from || now.end !== to) { b.stages[i].start = from; if (i < last) b.stages[i].date = to; }
+    }
+  }
+  const setStep = (t, v) => { t.step = v; t.done = v === 4; };
+  /* 새 일정은 끝나는 날 순서에 맞는 자리에 끼운다. 마지막 단계(납품)는 늘 맨 뒤 */
+  function addStage(b, name, start, end) {
+    const was = schedule(b), t = { id: id(), name, days: 1, date: end, start, step: 0, color: '', done: false }; let at = was.findIndex(o => o.end > end); if (at < 0) at = b.stages.length - 1;
+    was.forEach((o, i) => { o.stage.start = o.start; if (i < was.length - 1) o.stage.date = o.end; }); b.stages.splice(at, 0, t); place(b, t, start, end); return t;
+  }
+  const autoDates = l => l.forEach(t => { t.start = t.date = ''; });
+  const COLORS = [['', '기본'], ['gray', '회색'], ['brown', '갈색'], ['orange', '주황'], ['yellow', '노랑'], ['green', '초록'], ['blue', '파랑'], ['purple', '보라'], ['pink', '분홍'], ['red', '빨강']];
   function nextWork(d, off) { do d = add(d, 1); while (!works(d, off)); return d; }
   const dday = (today, d) => { const n = diff(today, d); return n === 0 ? '오늘' : n > 0 ? `${n}일 남음` : `${-n}일 지남`; };
   const short = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${'일월화수목금토'[dow(d)]})`;
@@ -204,7 +221,7 @@
     if (sc.length) {
       const over = items.filter(i => i.status < 3 && valid(i.due) && i.due > sc[0].end); if (over.length) out.push(`${names(over)}의 마감이 ‘${sc[0].stage.name}’(${short(sc[0].end)})보다 늦습니다.`);
       sc.filter(s => !s.stage.done && s.end < today).forEach(s => out.push(`‘${s.stage.name}’ 날짜(${short(s.end)})가 지났습니다.`));
-      sc.forEach((s, i) => { if (s.tight) out.push(`‘${s.stage.name}’ 날짜 다음에 ‘${sc[i + 1].stage.name}’을 할 작업일이 모자랍니다. 늦어도 ${short(s.auto)}까지 끝내야 합니다.`); });
+      sc.forEach((s, i) => { if (s.tight && sc[i + 1].begin) out.push(`‘${s.stage.name}’와 ‘${sc[i + 1].stage.name}’ 일정이 겹칩니다.`); else if (s.tight) out.push(`‘${s.stage.name}’ 날짜 다음에 ‘${sc[i + 1].stage.name}’을 할 작업일이 모자랍니다. 늦어도 ${short(s.auto)}까지 끝내야 합니다.`); });
     }
     return out;
   }
@@ -214,6 +231,7 @@
     if (!x || typeof x !== 'object' || !Array.isArray(x.parts)) throw new Error('책 파일이 아닙니다');
     const s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
     const F = l => (Array.isArray(l) ? l : []).slice(0, 60).map(f => ({ x: num(f?.x, 0, -50, 3000), y: num(f?.y, 0, -50, 3000), w: num(f?.w, 10, 1, 3000), h: num(f?.h, 10, 1, 3000) })), one = (v, l) => l.includes(v) ? v : l[0];
+    const hue = v => COLORS.some(c => c[0] === v) ? v : '', stepOf = t => Math.round(num(t?.step, t?.done ? 4 : 0, 0, 4));
     const own = o => { const r = {}; if (o && typeof o === 'object') { for (const k in LIM) if (Number.isFinite(o[k])) r[k] = num(o[k], 0, ...LIM[k]); if (s(o.font)) r.font = s(o.font); if (['justify', 'left', 'center', 'right'].includes(o.align)) r.align = o.align; if (['char', 'word'].includes(o.brk)) r.brk = o.brk; } return r; };
     const ss = (Array.isArray(x.styles) ? x.styles : []).slice(0, 100).filter(q => /^[a-z0-9]{1,12}$/.test(q?.id) && !STYLES.some(t => t[0] === q.id)).map(q => ({ id: q.id, name: s(q.name) || '스타일' })), sids = [...STYLES.map(q => q[0]), ...ss.map(q => q.id)];
     const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
@@ -225,10 +243,10 @@
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
     return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
-      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), status: num(Math.round(i?.status), 0, 0, 3) })) })),
-      stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), done: !!t?.done })) : stages() });
+      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
+      stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
+  const api = { byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

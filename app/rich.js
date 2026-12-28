@@ -6,6 +6,7 @@
   /* 굵은 짝이 있는 글꼴은 그 글꼴로, 없는 글꼴은 같은 글자에 얇은 테두리를 둘러 굵게 한다. FAT는 이미 굵은 글꼴 */
   const BOLD = { nm: 'nmb', pl: 'plb', plt: 'plb' }, FAT = ['nmb', 'plb'], HEAVY = .035;
   const DOTS = { dot: '점', ring: '고리' }, INKS = ['k', 'k3', 'navy', 'green', 'blue', 'pink', 'red', 'white'], KEYS = ['s', 'b', 'ink', 'dot'];
+  const AUTO = ['toc', 'toc2']; // 저절로 쓰는 단락 스타일
   const LETTER = /[\p{L}\p{N}]/u;
 
   /* ---------- 고른 자리 ---------- */
@@ -43,18 +44,19 @@
   function dropStyle(B, id) { B.cstyles = B.cstyles.filter(s => s.id !== id); if (!B.cstyles.length) delete B.cstyles; for (const p of B.parts) for (const it of p.items) if (it.cs) put(it, norm(it.cs.map(([a, b, o]) => { const { s, ...r } = o; return [a, b, s === id ? r : o]; }))); }
   const put = (it, cs) => { if (cs.length) it.cs = cs; else delete it.cs; };
   /* 원고의 글을 통째로 바꿀 때 글에 딸린 값을 버린다 */
-  const strip = it => { delete it.cs; };
+  const strip = it => { delete it.cs; delete it.toc; };
 
   /* ---------- 조판 ---------- */
   /* compose와 IDML에 넘길 값. 글자에 준 것이 없는 원고는 빈 값이라 예전과 똑같이 앉는다 */
-  const opts = (B, it) => it?.cs?.length ? { rich: { cs: it.cs, styles: B.cstyles || [] } } : {};
+  const opts = (B, it) => it?.cs?.length || it?.toc ? { rich: { cs: it.cs, styles: B.cstyles || [], toc: it.toc } } : {};
   const begin = rich => rich && { ...rich, i: 0, looks: new Map() };
-  /* 문단 하나. raw는 소제목 표시를 뗀 글, base는 원고 안에서 그 글이 시작하는 자리. 줄 것이 없으면 null */
-  function para(X, raw, base) {
+  /* 문단 하나. s는 단락 스타일, raw는 소제목 표시를 뗀 글, base는 원고 안에서 그 글이 시작하는 자리. 줄 것이 없으면 null */
+  function para(X, raw, base, s) {
+    let tail; if (X.toc && AUTO.includes(s) && raw.includes('\t')) { const i = raw.lastIndexOf('\t'); tail = raw.slice(i + 1).trim(); raw = raw.slice(0, i); }
     const end = base + raw.length, cs = X.cs || []; while (X.i < cs.length && cs[X.i][1] <= base) X.i++;
     const looks = Array(raw.length).fill(null); let any = false;
     for (let i = X.i; i < cs.length && cs[i][0] < end; i++) { let L = X.looks.get(cs[i]); if (!L) X.looks.set(cs[i], L = look(cs[i][2], X.styles)); for (let k = Math.max(0, cs[i][0] - base); k < Math.min(raw.length, cs[i][1] - base); k++) { looks[k] = L; any = true; } }
-    return any ? { text: raw, looks } : null;
+    return any || tail !== undefined ? { text: raw, looks, tail, dots: X.toc?.dots } : null;
   }
   /* 한 스타일로 앉히는 동안의 글자 재기와, 한 줄의 조각을 모양이 바뀌는 자리에서 나누기 */
   function pen(R, S, faceOf) {
@@ -74,7 +76,13 @@
       }
       return out;
     }
-    return { wd, cut: (segs, char) => segs.flatMap(s => cut(s, char)) };
+    /* 차례의 쪽번호. 폭만큼 비워 두었다가 마지막 줄의 오른쪽 끝(right)에 놓고, 원하면 사이를 점으로 잇는다 */
+    const tw = R.tail ? [...R.tail].reduce((a, ch) => a + base.adv(ch), 0) * em * hs : 0;
+    function tail(segs, end, right) {
+      const x = right - tw, step = em * .5, n = R.dots ? Math.floor((x - em * .4 - end - em * .4) / step) : 0, w = base.adv('.') * em * hs;
+      return [...segs, ...(n > 1 ? [{ t: '.'.repeat(n), x: x - em * .4 - n * step + (step - w), tc: (step - w) * MM / hs }] : []), { t: R.tail, x, tc: 0 }];
+    }
+    return { wd, room: tw ? tw + em : 0, tail, cut: (segs, char) => segs.flatMap(s => cut(s, char)) };
   }
 
   /* ---------- 그리기 ---------- */
@@ -95,7 +103,8 @@
   const KENTEN = { dot: 'KentenSmallBlackCircle', ring: 'KentenSmallWhiteCircle' };
   function idml(R, q) {
     const { x, flat, fontProps, colorOf, font } = q.h, runs = []; let i = q.trim, L, on;
-    for (const ch of q.t) { const l = R.looks[i] || null, letter = !l?.dot || LETTER.test(ch); if (!runs.length || l !== L || letter !== on) { L = l; on = letter; runs.push({ t: '', l, letter }); } runs[runs.length - 1].t += ch; i += ch.length; }
+    for (const ch of R.tail === undefined ? q.t : q.t.slice(0, R.text.trimEnd().length - q.trim)) { const l = R.looks[i] || null, letter = !l?.dot || LETTER.test(ch); if (!runs.length || l !== L || letter !== on) { L = l; on = letter; runs.push({ t: '', l, letter }); } runs[runs.length - 1].t += ch; i += ch.length; }
+    if (R.tail) runs.push({ t: '\t' + R.tail });
     return runs.map((r, k) => {
       const a = { ...q.chars }, l = r.l || {}; let fam = q.font;
       if (l.b) { const f = BOLD[q.S.font] && font(BOLD[q.S.font]); if (f) { a.FontStyle = f.style; fam = f.family; } else if (!FAT.includes(q.S.font)) { a.StrokeWeight = F(HEAVY * q.S.size); a.StrokeColor = colorOf(l.ink || q.S.ink); } }
@@ -103,6 +112,8 @@
       return `<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/${l.s ? `hk-c-${l.s}` : '$ID/[No character style]'}"${flat(a)}>${fontProps(fam, q.lead)}<Content>${x(r.t)}</Content>${q.br && k === runs.length - 1 ? '<Br/>' : ''}</CharacterStyleRange>`;
     }).join('');
   }
+  /* 차례 줄의 오른쪽 탭. w는 글 영역의 폭(pt) */
+  const tabs = (R, w) => R.tail ? `<Properties><TabList type="list"><ListItem type="record"><Alignment type="enumeration">RightAlign</Alignment><AlignmentCharacter type="string">.</AlignmentCharacter><Leader type="string">${R.dots ? '.' : ''}</Leader><Position type="unit">${F(w)}</Position></ListItem></TabList></Properties>` : '';
   const idmlStyles = (styles, h) => (styles || []).map(s => `<CharacterStyle Self="CharacterStyle/hk-c-${s.id}" Imported="false" Name="${h.x(s.name)}"${h.flat({ ...(s.ink ? { FillColor: h.colorOf(s.ink) } : {}), ...(s.dot ? { KentenKind: KENTEN[s.dot], KentenAlignment: 'AlignKentenCenter', KentenPosition: 'AboveRight' } : {}) })}/>`).join('');
 
   /* ---------- 저장한 값 ----------
@@ -118,6 +129,6 @@
     put(it, norm(cs)); return it;
   }
 
-  const api = { BOLD, DOTS, INKS, norm, edit, wipe, spans, shift, look, fonts, dropStyle, put, strip, opts, begin, para, pen, dotOps, dotSvg, idml, idmlStyles, cleanBook, cleanItem };
+  const api = { AUTO, tabs, BOLD, DOTS, INKS, norm, edit, wipe, spans, shift, look, fonts, dropStyle, put, strip, opts, begin, para, pen, dotOps, dotSvg, idml, idmlStyles, cleanBook, cleanItem };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HKRich = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -86,7 +86,7 @@
       story(st, it.name, list.map((p, a) => { k = it.starts?.[p.at] ?? k; const m = mOf(k);
         const jump = p.jump ? ' StartParagraph="NextPage"' : '', br = a < list.length - 1; if (!p.t) return range(sty(m), '', jump + ' SpaceBefore="0" SpaceAfter="0"', br);
         const base = T.styleOf(m, p.s), s = T.styleOf(m, p.s, p.own), A = attrs(m, base, face(base)), Z = attrs(m, s, face(s)), R = Q && X.para(Q, p.bare, p.base, p.s);
-        if (R) return `<ParagraphStyleRange AppliedParagraphStyle="${sty(m, p.s)}"${jump}${flat(differ(Z.p, A.p))}>${X.idml(R, { t: p.t, trim: p.bare.length - p.bare.trimStart().length, chars: differ(Z.c, A.c), S: s, font: Z.font === A.font ? undefined : Z.font, lead: Z.lead === A.lead ? undefined : Z.lead, h: help, br })}</ParagraphStyleRange>`;
+        if (R) return `<ParagraphStyleRange AppliedParagraphStyle="${sty(m, p.s)}"${jump}${flat(differ(Z.p, A.p))}>${X.tabs(R, (T.areas(m, 'R', w)[0].w - s.right) * MM)}${X.idml(R, { t: p.t, trim: p.bare.length - p.bare.trimStart().length, chars: differ(Z.c, A.c), S: s, font: Z.font === A.font ? undefined : Z.font, lead: Z.lead === A.lead ? undefined : Z.lead, h: help, br })}</ParagraphStyleRange>`;
         return range(sty(m, p.s), x(p.t), jump + flat(differ(Z.p, A.p)), br, flat(differ(Z.c, A.c)), fontProps(Z.font === A.font ? undefined : Z.font, Z.lead === A.lead ? undefined : Z.lead)); }).join('\n'));
     });
 

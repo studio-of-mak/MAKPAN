@@ -470,7 +470,7 @@ async function loadFace(id) {
   try { faces.set(id, T.face(fontkit, bytes)); return true; } catch (e) { console.error(e); return false; }
 }
 const faceOf = m => faces.get(m.font) || faces.get('nm');
-const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, i.text, i.master, i.pm, i.ps, i.cs])])]);
+const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, HKToc.auto(i) ? '' : i.text, i.master, i.pm, HKToc.auto(i) ? '' : i.ps, i.cs, i.toc])])]);
 
 /* 지금 배열과, 4의 배수로 맞추려고 끼운 빈 쪽. idx는 자리마다 seq의 몇 번째(1부터)인지이고 0은 맞춤 빈 쪽 */
 function arrange(mine = jobs.body.isSample) {
@@ -498,15 +498,15 @@ async function flowText(still, mine) {
   await loadFace('nm'); for (const [f, m] of usedFonts()) if (!await loadFace(f)) lost.push([f, m]);
   if (!still()) return null;
   for (const f of faces.values()) f.missing.clear();
-  const both = B.masters.some(m => !m.mirror); let sides = new Map(), comps, A;
-  for (let round = 0; round < (both ? 5 : 1); round++) { // 좌우가 다른 마스터는 앞 원고가 늘고 주는 데 따라 면이 바뀌므로 자리가 굳을 때까지 다시 앉힌다
-    comps = new Map();
+  const both = B.masters.some(m => !m.mirror), tocs = HKToc.list(B).length; let sides = new Map(), comps, A;
+  for (let round = 0; round < (both || tocs ? 6 : 1); round++) { // 차례가 있으면 쪽번호가 굳을 때까지. 좌우가 다른 마스터는 앞 원고가 늘고 주는 데 따라 면이 바뀌므로 자리가 굳을 때까지 다시 앉힌다
+    const was = comps; comps = new Map();
     for (const it of items) if (it.text) {
-      const c = T.compose(it.text, { ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: it.pages === '' ? Infinity : Math.max(1, +it.pages) });
+      const c = was && !both && !it.toc && was.get(it.id) || T.compose(it.text, { ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: it.pages === '' ? Infinity : Math.max(1, +it.pages) });
       comps.set(it.id, c); laid.set(it.id, c); it.n = c.pages.length;
     }
     A = arrange(mine); const next = new Map(); A.idx.forEach((q, i) => { if (q && A.seq[q - 1]) next.set(A.seq[q - 1], sideOf(i)); });
-    const calm = [...next].every(([t, s]) => sides.get(t) === s); sides = next; if (calm) break;
+    const calm = [...next].every(([t, s]) => sides.get(t) === s); sides = next; if (!(tocs && round < 5 && HKToc.fill(B, comps, A.idx.map(q => q && A.seq[q - 1]))) && (calm || !both)) break;
   }
   return { items, lost, comps, A };
 }
@@ -630,7 +630,7 @@ $('flowbox').addEventListener('click', async e => {
 let msid = 'body'; // 마스터 탭에서 보고 있는 스타일
 const plain = s => Object.fromEntries(T.PROPS.map(k => [k, typeof s[k] === 'number' ? r2(s[k]) : s[k]]));
 const newName = () => { for (let i = 1; ; i++) { const n = `새 스타일 ${i}`; if (!B.styles.some(s => s.name === n)) return n; } };
-const styleChips = (on, key) => `<div class="stl">${K.styles(B).map(([i, n]) => `<button type="button" data-${key}="${i}" aria-pressed="${i === on}">${esc(n)}</button>`).join('')}<button type="button" data-${key}="+" title="지금 모양으로 새 스타일 만들기">+ 새 스타일</button></div>`;
+const styleChips = (on, key) => `<div class="stl">${K.styles(B).filter(([i]) => key !== 'ps' || i === on || !HKRich.AUTO.includes(i)).map(([i, n]) => `<button type="button" data-${key}="${i}" aria-pressed="${i === on}">${esc(n)}</button>`).join('')}<button type="button" data-${key}="+" title="지금 모양으로 새 스타일 만들기">+ 새 스타일</button></div>`;
 const INKLIST = K.INKS.map(i => [i, T.INK[i][0]]), fontList = () => [...BUILTIN, ...myFonts.map(n => ['u:' + esc(n), esc(n)])];
 function propRows(px, s, mine = {}) {
   const lab = (k, n) => k in mine ? `<b class="ov" title="이 문단에만 준 값">${n}</b>` : n, num = (k, n, u) => { const [lo] = K.LIM[k]; return `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><input id="${px}-${k}" type="number" step="any" min="${lo}" inputmode="decimal" value="${r2(s[k])}"><em>${u}</em></span></label>`; }, pick = (k, n, l) => `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><select id="${px}-${k}">${opt(l, s[k])}</select></span></label>`;
@@ -692,18 +692,18 @@ $('pside').addEventListener('click', e => {
   saveParas();
 });
 document.addEventListener('selectionchange', () => { if (!writing || document.activeElement !== $('wtext')) return; cancelAnimationFrame(drawProps.t); drawProps.t = requestAnimationFrame(() => { if (!writing) return; const { out, first, all } = pickedParas(); if ($('pside').dataset.at !== `${first}/${out.length}/${T.nameOf(all[first] || '', wps[first])}`) drawProps(); }); });
-const RU = HKRichUI({ $, esc, K, T, hint: t => hint(t), book: () => B, item: () => itemOf(writing), itemAt: ta => ta === $('mtext') ? itemOf(srcOf(nowM())) : itemOf(writing), flush: () => flushText(), refresh: () => refresh(), drawProps: () => drawProps(), drawSpread: () => drawSpread() }); // 글자 스타일
+const RU = HKRichUI({ $, esc, K, T, hint: t => hint(t), book: () => B, item: () => itemOf(writing), itemAt: ta => ta === $('mtext') ? itemOf(srcOf(nowM())) : itemOf(writing), flush: () => flushText(), refresh: () => refresh(), drawProps: () => drawProps(), drawSpread: () => drawSpread(), openWriter: i => openWriter(i) }); // 글자 스타일
 function openWriter(id) { flushText(); writing = id; sel = id; drawList(); drawText(); $('wtext').scrollTop = 0; $('wtext').focus({ preventScroll: true }); $('wtext').setSelectionRange(0, 0); }
 function drawWriter() {
   const it = itemOf(writing); if (!it) { writing = null; return drawText(); }
   $('wname').textContent = it.name || '이름 없음'; if ($('wtext').value !== it.text) $('wtext').value = it.text;
-  wps = { ...it.ps }; wwas = $('wtext').value; RU.open(it);
+  wps = { ...it.ps }; wwas = $('wtext').value; RU.open(it); if (HKToc.auto(it)) pmode = 'style';
   $('wmaster').innerHTML = `<option value="">자동 (${esc(K.masterOf(B, { ...it, master: '', pm: {} }).name)})</option>` + B.masters.map(m => `<option value="${m.id}"${m.id === it.master ? ' selected' : ''}>${K.letter(B, m)} ${esc(m.name)}</option>`).join('');
   drawPages(); drawProps();
 }
 async function drawPages() {
   const it = itemOf(writing); if (!it) return;
-  $('wcount').textContent = `${it.text.length.toLocaleString()}자, ${K.pagesOf(B, it)}쪽`;
+  RU.sync(it); $('wcount').textContent = `${it.text.length.toLocaleString()}자, ${K.pagesOf(B, it)}쪽`;
   const mine = grid.map((g, i) => [g, i]).filter(([g]) => g.own?.item === it), id = writing;
   if (!J.isSample) { $('wpages').innerHTML = '<p class="note">지금은 넣은 PDF로 책을 보여 주고 있습니다. 앉힌 글을 보려면 인쇄판 탭에서 PDF를 빼 주세요.</p>'; return; }
   $('wpages').innerHTML = mine.length ? mine.map(([g, i]) => `<button type="button" data-p="${i}" class="wp ${sideOf(i)}" style="--r0:${B.h / B.w * 100}%"><span class="im"></span><b>${g.label || i + 1}</b></button>`).join('') : '<p class="note">글을 넣으면 앉힌 쪽이 여기에 나옵니다.</p>';
@@ -790,7 +790,7 @@ function drawMbar(lay) {
   if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label><button type="button" class="chip" data-mb="write" aria-pressed="${mopen}">${lay?.it ? '글 고치기' : '글 넣기'}</button>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 간격'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
 }
 function drawMtext() {
-  $('mwrite').hidden = !mopen; if (!mopen) return; const src = srcOf(nowM()), it = itemOf(src), ta = $('mtext'); if (ta.value !== (it?.text || '')) ta.value = it?.text || '';
+  $('mwrite').hidden = !mopen; if (!mopen) return; const src = srcOf(nowM()), it = itemOf(src), ta = $('mtext'); ta.readOnly = HKToc.auto(it); if (ta.value !== (it?.text || '')) ta.value = it?.text || '';
   $('mnote').innerHTML = it ? `이 글은 원고 ‘${esc(it.name || '이름 없음')}’입니다. 여기서 고치면 책에도 바로 들어갑니다.` : '여기에 쓰거나 붙여 넣으면 새 원고가 되어 이 마스터로 앉습니다.'; $('mgo').hidden = !it;
 }
 $('mbar').addEventListener('change', e => { e.stopPropagation(); if (e.target.id === 'mgrid' || e.target.id === 'mstep') { const v = +e.target.value; if (e.target.id === 'mgrid') st.mgrid = e.target.value; else st.mstep = Math.min(100, Math.max(1, v || 5)); e.target.blur(); drawMaster(); return keep(); } if (e.target.id !== 'msrc') return; msrc.set(nowM().id, e.target.value); mat.set(nowM().id, 0); e.target.blur(); drawMaster(); });
@@ -1803,7 +1803,7 @@ async function refresh(all) {
   if (all) { drawText(); drawPlan(); drawMaster(); }
   const now = jobs, b = now.body, c = now.cover, kb = planKey();
   try {
-    if (b.isSample && b.key !== kb) { const d = await typeset(() => my === turnNo && jobs === now); if (!d) return; await load(d.bytes, '', b, kb, () => my === turnNo); if (my !== turnNo) return; b.sigs = d.sigs; b.full = d.full; b.draft = d.draft; setNotes = d.notes; drawAll(); }
+    if (b.isSample && b.key !== kb) { const d = await typeset(() => my === turnNo && jobs === now); if (!d) return; await load(d.bytes, '', b, kb, () => my === turnNo); if (my !== turnNo) return; b.sigs = d.sigs; b.full = d.full; b.draft = d.draft; setNotes = d.notes; if (HKToc.list(B).length) snap = freeze(); /* 저절로 바뀐 차례는 되돌리기에 따로 넣지 않는다 */ drawAll(); }
     const s = b.isSample ? B : H.splitSpreads(H.readSource(b.doc, null), st.shape, false).src[0], kc = `${s.w}/${s.h}`;
     if (c.isSample && c.key !== kc) { const d = await H.sampleCover(PDFLib, s.w, s.h); if (my !== turnNo || jobs !== now) return; await load(d, '', c, kc, () => my === turnNo); if (my !== turnNo) return; }
   } catch (e) { console.error(e); return; }

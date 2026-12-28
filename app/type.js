@@ -46,6 +46,12 @@
     quote: m => ({ font: OTHER[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead, after: m.lead, indent: 0, left: Math.round((m.R?.[0]?.w || 80) * .23 * 2) / 2 }),
     note: m => ({ font: m.font === 'nm' ? 'pl' : m.font, size: Math.round(m.size * 7.6) / 10, lead: m.lead * .75, gap: m.lead * .25, after: 0, indent: 0, align: 'left' }),
   };
+  /* 자동 차례의 두 단계 */
+  const MORE = {
+    toc: m => ({ font: BOLD[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead * .5, after: 0, indent: 0, align: 'left', brk: 'word' }),
+    toc2: m => ({ size: m.size, lead: m.lead, gap: 0, after: 0, indent: 0, left: Math.round(m.size * PT * 12) / 10, align: 'left', brk: 'word' }),
+  };
+  Object.assign(FROM, MORE); Object.assign(FROM2, MORE);
   /* 글자에 쓸 수 있는 잉크: [이름, 화면 색, CMYK] */
   const INK = { k: ['먹', '#1a1a1c', [0, 0, 0, 100]], k3: ['옅은 먹', '#bdbdc2', [0, 0, 0, 30]], navy: ['남색', '#22349b', [100, 90, 0, 0]], green: ['네온그린', '#39e01c', [65, 0, 100, 0]], blue: ['네온블루', '#12a5f5', [75, 15, 0, 0]], pink: ['분홍', '#f43fb0', [0, 85, 0, 0]], red: ['빨강', '#f03a37', [0, 92, 85, 0]], white: ['흰색', '#ffffff', [0, 0, 0, 0]] };
   const inkCss = i => (INK[i] || INK.k)[1], inkCmyk = i => (INK[i] || INK.k)[2];
@@ -86,7 +92,7 @@
         const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0); if (!f) break;
         if (m !== was) { S = styleOf(m, sid, own); was = m; } if (first) starts[at] = k;
         const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), pen = R && X.pen(R, S, faceOf), wd = pen ? pen.wd : t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em * hs; }, spw = (A.adv(' ') + tr) * em * hs;
-        const ind = S.left + (first && (S.align === 'justify' || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right);
+        const ind = S.left + (first && (S.align === 'justify' || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right - (pen ? pen.room : 0));
         const run = []; let x = 0, j = i;
         while (j < us.length) {
           const uw = wd(us[j].t, us[j].at), gap = run.length ? run[run.length - 1].sp * spw : 0;
@@ -111,7 +117,7 @@
           if (!t) sa = r.at; t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push(pen ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: pen ? pen.cut(segs, char) : segs, font: S.font, ink: S.ink });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink });
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
@@ -138,7 +144,7 @@
       if (p.lines?.length) {
         const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
         const fr = areas(m, p.side, w);
-        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } }
+        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, l.size, s.tc ?? l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } }
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
         for (const q of line || []) { need(q); paint(q.ink); const A = used.get(q.font).A, wd = [...q.t].reduce((a, c) => a + A.adv(c), 0) * q.size * PT; text(q.font, q.size, 0, q.x - (q.a === 'r' ? wd : q.a === 'c' ? wd / 2 : 0), q.y, q.t); }
       } else if (p.num) {

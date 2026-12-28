@@ -23,12 +23,14 @@ function HKRichUI(c) {
   const bold = () => { const on = now().b; give('b', on ? 0 : 1); };
 
   function draw() {
+    const it = c.item(); $('pside').classList.toggle('rtauto', HKToc.auto(it));
+    if (HKToc.auto(it)) { bar.innerHTML = '<p>제목을 모아 저절로 만드는 차례입니다. 제목이나 쪽수가 바뀌면 함께 바뀝니다.</p>'; return; }
     const n = now(), dis = c.item()?.text ? '' : ' disabled';
     bar.innerHTML = `<button type="button" class="chip rtb" data-r="b" aria-pressed="${n.b}" title="굵게 (⌘B)"${dis}>굵게</button>
       <span class="rtg" role="group" aria-label="글자 색">${R.INKS.map(i => `<button type="button" class="rtc" data-r="ink" data-v="${i}" aria-pressed="${n.ink === i}" title="${T.INK[i][0]}" aria-label="${T.INK[i][0]}" style="--c:${T.INK[i][1]}"${dis}></button>`).join('')}</span>
       <span class="rtg" role="group" aria-label="방점">${Object.entries(R.DOTS).map(([k, t]) => `<button type="button" class="chip" data-r="dot" data-v="${k}" aria-pressed="${n.dot === k}" title="글자 위에 ${t} 찍기"${dis}>방점 ${k === 'dot' ? '●' : '○'}</button>`).join('')}</span>
       <span class="rtg rts" role="group" aria-label="글자 스타일">${styles().map(s => `<button type="button" class="chip" data-r="s" data-v="${s.id}" aria-pressed="${n.s === s.id}"${dis}>${esc(s.name)}</button>`).join('')}<button type="button" class="chip" data-r="new" title="고른 글자의 모양을 이름 붙여 저장하기"${dis}>+ 글자 스타일</button></span>
-      <button type="button" class="link" data-r="clear"${n.any ? '' : ' disabled'}>글자 모양 지우기</button>`;
+      <button type="button" class="link" data-r="clear"${n.any ? '' : ' disabled'}>글자 모양 지우기</button>${it && !it.text ? '<button type="button" class="chip" data-r="toc">자동 차례로 만들기</button>' : ''}`;
   }
   bar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // 글에서 고른 자리를 잃지 않게
   bar.addEventListener('click', e => {
@@ -39,6 +41,7 @@ function HKRichUI(c) {
     if (d.r === 's') set(() => on ? {} : { s: d.v });
     if (d.r === 'clear') set(() => ({}));
     if (d.r === 'new') make();
+    if (d.r === 'toc') toToc(c.item());
   });
   function make() {
     const [a, b] = pick(); if (b <= a) return c.hint('먼저 글에서 낱말을 끌어 골라 주세요.');
@@ -47,9 +50,20 @@ function HKRichUI(c) {
     set(() => ({ s: id })); const i = $('pside').querySelector('.rtname'); i?.focus(); i?.select();
   }
 
+  /* ---------- 자동 차례 ---------- */
+  function toToc(it) { const B = c.book(); c.flush(); it = HKToc.put(B, it); c.openWriter(it.id); c.refresh(); }
+  { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = 'rttoc'; b.textContent = '자동 차례 넣기'; b.onclick = () => toToc(); $('listview').querySelector('.ph .idml').before(b); }
+  function tocCard() {
+    const it = c.item(), o = it?.toc; if (!o) return ''; const n = HKToc.heads(c.book(), o).length, ck = (k, t) => `<label class="check"><input type="checkbox" data-rt="${k}"${o[k] ? ' checked' : ''}>${t}</label>`;
+    if (o.fix) return `<h3>차례</h3><p class="note">글로 바꾼 차례입니다. 제목과 쪽번호 사이는 탭입니다. 쪽수가 바뀌어도 따라 바뀌지 않습니다.</p><div class="card">${ck('dots', '쪽번호까지 점으로 잇기')}</div><div class="links"><button type="button" class="link" data-rfix="0">다시 자동으로 맞추기</button></div>`;
+    return `<h3>자동 차례<small>${n ? `${n}줄` : ''}</small></h3><div class="card"><label class="row"><span>맨 위에 적을 말</span><span class="ctl long"><input data-rt="t" type="text" maxlength="200" value="${esc(o.t)}"></span></label>${ck('ch', '장 제목')}${ck('nm', '원고 이름')}${ck('hd', '소제목')}${ck('dots', '쪽번호까지 점으로 잇기')}</div><p class="note" style="margin-top:8px">${n ? '줄을 누르면 아래에 그 줄의 단락 스타일이 나옵니다.' : '모을 제목이 없습니다. 장 시작 원고를 만들거나 본문에 소제목을 넣어 주세요.'}</p><div class="links"><button type="button" class="link" data-rfix="1">글로 바꿔 직접 고치기</button></div>`;
+  }
+  $('pside').addEventListener('change', e => { const k = e.target.dataset.rt, it = c.item(); if (!k || !it?.toc) return; it.toc[k] = k === 't' ? e.target.value.trim() : e.target.checked ? 1 : 0; c.refresh(); });
+  $('pside').addEventListener('click', e => { const f = e.target.dataset?.rfix, it = c.item(); if (f === undefined || !it?.toc) return; if (f === '1') it.toc.fix = 1; else { delete it.toc.fix; delete it.cs; } c.openWriter(it.id); c.refresh(); });
+
   /* ---------- 오른쪽 칸 ---------- */
   function side() {
-    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = styleCard(); $('pside').prepend(box);
+    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = tocCard() + (HKToc.auto(c.item()) ? '' : styleCard()); $('pside').prepend(box);
   }
   function styleCard() {
     const s = styles().find(q => q.id === now().s); if (!s) return '';
@@ -76,7 +90,9 @@ function HKRichUI(c) {
   document.addEventListener('selectionchange', () => { if (document.activeElement !== ta) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!c.item()) return; draw(); const id = now().s || ''; if (($('rtside')?.querySelector('[data-sid]')?.dataset.sid || '') !== (styles().some(q => q.id === id) ? id : '')) c.drawProps(); }); });
 
   return {
-    open(it) { cs = [...it.cs || []]; draw(); paint(); },
+    /* 저절로 바뀐 차례를 글 칸에도 */
+    sync(it) { if (!HKToc.auto(it)) return; if (ta.value !== it.text) ta.value = it.text; const n = $('rtside')?.querySelector('h3 small'), k = HKToc.heads(c.book(), it.toc).length; if (n) n.textContent = k ? `${k}줄` : ''; },
+    open(it) { ta.readOnly = HKToc.auto(it); cs = [...it.cs || []]; draw(); paint(); },
     typed(was, v) { cs = R.shift(cs, was, v); paint(); },
     flush(it) { R.put(it, cs); draw(); },
     /* 붙여 넣은 글은 글자 모양도 받지 않고 마스터 설정대로 앉는다 */

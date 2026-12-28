@@ -309,7 +309,7 @@ function update() {
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   if (st.tab === 'stock') queueMicrotask(stock.draw);
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
-  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'spread') drawSpreads();
+  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'view3d') show3d(); if (st.tab === 'spread') drawSpreads();
   if (st.tab === 'riso') riso.draw();
   SL.papers(isCover() ? [] : paperRows(), st.tab === 'body' && !isCover()); SL.redraw();
   HKPlug.draw(st.tab);
@@ -2086,8 +2086,10 @@ if (vault) {
 
 /* ---------- 넓은 화면 ----------
    책의 옆 칸 없이 화면 전체를 쓰는 탭. 여는 함수와 닫는 함수를 적어 둔다 */
-const WIDE = { graphic: { open: openGraphic }, maker: { open: () => { maker ||= HKMaker.start($('balls')); }, shut: () => { maker?.stop(); maker = null; } } };
-let maker = null, wideNow = '';
+const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: { open: () => { maker ||= HKMaker.start($('balls')); }, shut: () => { maker?.stop(); maker = null; } } };
+let maker = null, wideNow = '', v3 = null;
+/* 3D로 보기. 책이 바뀔 때마다 update()가 부른다. 책을 읽는 일은 view3d.js가 한다 */
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name } })); }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }

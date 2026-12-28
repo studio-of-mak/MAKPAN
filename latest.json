@@ -1,9 +1,9 @@
 {
- "version": "2.5.0",
+ "version": "2.6.0",
  "shell": "1.1.0",
- "notes": "자동 차례와 각주, 인쇄 전 점검, 인쇄소 사양과 견적 메일 초안, 교정 메모, 리소 알아보기",
+ "notes": "쪽과 마스터에 이미지를 놓고 자르고 캡션을 달 수 있습니다. 종이·별색 탭에서 종이와 형광 인쇄로 찍은 모습을 미리 봅니다.",
  "files": {
-  "index.html": "d262c84cc81cd756e4b26b2a389744abbba6a95f7a17b76fa2f5e55f2160fda3",
+  "index.html": "6e83683927ebb4ee1d7d5d44c286f4a56836166e95c1c4220e05c027849a92f3",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

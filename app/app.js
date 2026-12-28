@@ -290,6 +290,7 @@ function update() {
   $('save').disabled = !J.pl.ok;
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
+  if (st.tab === 'stock') queueMicrotask(stock.draw);
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
   drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'spread') drawSpreads();
   if (st.tab === 'riso') riso.draw();
@@ -1857,6 +1858,7 @@ async function take(f) {
   if (photo.isImage(f)) return photo.take([f]);
   if (/\.json$/i.test(f.name)) return bring(f);
   if (/\.(ttf|otf|ttc|woff2?)$/i.test(f.name)) return addFont(f);
+  if (/\.(ase|acb|aco|gpl)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
   if (/\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name)) return bringText(f);
   if (!$('shelf').hidden) $('shelf').hidden = true;
   const W = st.tab === 'cover' ? jobs.cover : jobs.body, mine = jobs, id = B.id;
@@ -2236,6 +2238,13 @@ function offerUpdate(u) {
   $('newver').hidden = false; $('newver').textContent = u.state === 'shell' ? '새 앱 받기' : `${u.version} 업데이트`; $('newver').title = u.notes || '';
   $('newver').onclick = () => { flushText(); if (document.activeElement !== document.body) document.activeElement.blur(); setTimeout(async () => { await keep(); harikomiApp.apply(); }, 200); };
 }
+/* ---------- 종이와 별색 ----------
+   계산과 화면은 stock.js에 있고, 여기서는 지금 책의 쪽을 넘겨준다. 표지 쪽은 본문을 보던 중에도 꺼낼 수 있게 J를 잠깐만 바꾼다 */
+const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
+const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
+  book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px)),
+  cover: () => { const c = jobs.cover; if (c.isSample || !c.doc) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); } });
+
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
   harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') $('save').click(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });

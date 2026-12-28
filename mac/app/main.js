@@ -75,6 +75,8 @@ serve('backup-move', async () => { const r = await dialog.showOpenDialog(win, { 
 const graphic = require('./graphic.js')({ data: app.getPath('userData'), out: ['하리꼬미 그래픽', '막판 그래픽'].map(n => path.join(process.env.HARIKOMI_BACKUP || app.getPath('pictures'), n)).find((p, i) => i || require('fs').existsSync(p)), lock: safeStorage, fetch: (...a) => net.fetch(...a), ...(!app.isPackaged && process.env.HARIKOMI_API ? { base: process.env.HARIKOMI_API, every: 100 } : {}) });
 for (const k of ['state', 'setKey', 'clearKey', 'estimate', 'run', 'resume']) serve('graphic-' + k, graphic[k]);
 serve('graphic-open', async () => { const { value } = await graphic.state(); await fs.mkdir(value.out, { recursive: true }); return shell.openPath(value.out); });
+const fonts = require('./fontdir.js')({ home: app.getPath('home'), ...(!app.isPackaged && process.env.HARIKOMI_FONTS ? { dirs: [process.env.HARIKOMI_FONTS] } : {}) });
+serve('fonts-list', () => fonts.list()); serve('font-read', id => fonts.read(String(id)));
 const LINKS = /^(https:\/\/((www\.)?instagram\.com|([a-z0-9-]+\.)?higgsfield\.ai|github\.com\/studio-of-mak|(www\.|m\.)?doosungpaper\.co\.kr|(www\.)?vineextracolor\.com)(\/|$)|mailto:)/;
 serve('link', url => { if (typeof url !== 'string' || url.length > 20000 || !LINKS.test(url)) return false; return shell.openExternal(url).then(() => true); });
 

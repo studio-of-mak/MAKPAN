@@ -2153,10 +2153,16 @@ $('gkeyform').onsubmit = async e => {
 
 /* ---------- 책장 ---------- */
 let armed = '';
-function drawShelf() {
-  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"><b>${esc(b.title)}</b></span></button><h3>${esc(b.title)}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('');
+/* 표지 템플릿을 쓰는 책은 그 앞표지를, 비운 책은 흰 종이에 제목을. 글꼴이 아직이면 불러온 뒤 다시 그린다 */
+function shelfArt(b, x) {
+  const t = HKCovers.list.find(q => q.id === x.cvId); if (!t || !t.need.every(f => faces.has(f))) return `><b>${esc(b.title)}</b>`;
+  return ` class="art">${HKCovers.svg(t.id, { w: b.w, h: b.h, spine: 0, flap: 0, direction: x.direction, title: b.title, author: x.cvAuthor, publisher: x.cvPub, colors: cvInk(x), look: x.cvLook, part: 'front' })}`;
 }
-$('shelfbtn').onclick = () => { armed = ''; keep(); drawShelf(); drawVault(); $('shelf').hidden = false; $('closeshelf').focus(); };
+async function shelfFaces() { const need = new Set(store.books.flatMap(b => HKCovers.list.find(q => q.id === settings(b.set).cvId)?.need || [])); let got = false; for (const f of need) if (!faces.has(f)) { await loadFace(f); got = true; } if (got && !$('shelf').hidden) drawShelf(); }
+function drawShelf() {
+  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"${shelfArt(b, x)}</span></button><h3>${esc(b.title)}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('');
+}
+$('shelfbtn').onclick = () => { armed = ''; keep(); drawShelf(); drawVault(); $('shelf').hidden = false; $('closeshelf').focus(); shelfFaces(); };
 $('closeshelf').onclick = () => { $('shelf').hidden = true; $('shelfbtn').focus(); };
 $('books').onclick = async e => {
   const act = e.target.closest('[data-do]')?.dataset.do, b = store.books.find(b => b.id === e.target.closest('.bk')?.dataset.b); if (!act || !b) return;
@@ -2180,14 +2186,8 @@ async function bring(f) {
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
 $('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
-/* 템플릿 고르기. 그림은 그 템플릿의 실제 마스터를 줄여 그린다 */
-function tplArt(k) {
-  const L = K.LOOKS[k], [w, h] = L.size, ms = K.masters(w, h, k), a = k === 'mag' || k === 'photo' ? ms[2] : ms[1], b = ms[0], css = T.inkCss, bars = (m, side, from, to) => T.areas(m, side, w).map(f => { const n = T.grid(m, f).rows, c = css(m.ink); let o = ''; for (let i = from; i < Math.min(n, to); i++) o += `<rect x="${f.x}" y="${f.y + i * m.lead * T.PT}" width="${m.align === 'left' ? f.w * (.72 + (i * 37 % 28) / 100) : f.w}" height="${m.size * T.PT * .55}" fill="${c}"/>`; return o; }).join('');
-  const no = (m, side) => m.folio === 'none' ? '' : T.folio(m, { side, label: side === 'L' ? '12' : '13' }, w, h).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}" font-weight="${q.size > 12 ? 200 : 400}" text-anchor="${q.a === 'r' ? 'end' : 'start'}" fill="${css(q.ink)}">${q.t}</text>`).join('');
-  const left = k === 'photo' ? `<rect x="${w * .1}" y="${h * .09}" width="${w * .8}" height="${h * .7}" fill="#c9c9ce"/>` : k === 'mag' ? `<rect width="${w}" height="${h}" fill="#c9c9ce"/>` : '';
-  return `<svg viewBox="0 0 ${2 * w} ${h}" aria-hidden="true"><rect width="${2 * w}" height="${h}" fill="#fff"/>${left}${k === 'mag' ? '' : bars(a, 'L', 0, k === 'photo' ? 2 : 2)}${no(a, 'L')}<g transform="translate(${w} 0)">${bars(b, 'R', 0, 99)}${no(b, 'R')}</g><path d="M${w} 0v${h}" stroke="#b9b9be" stroke-width="${w / 200}"/></svg>`;
-}
-$('ntpl').innerHTML = Object.entries(K.LOOKS).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span>${tplArt(k)}</span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
+/* 템플릿 고르기. 그림은 samples.js */
+$('ntpl').innerHTML = Object.entries(K.LOOKS).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span><img src="${HKSamples[k]}" alt="" width="640" height="427"></span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
 $('ntpl').addEventListener('change', e => { e.stopPropagation(); const L = K.LOOKS[e.target.value]; $('nsize').value = L.size.join('x'); $('nbind').value = L.binding; });
 $('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, $('newform').elements.tpl.value); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
 

@@ -190,6 +190,10 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:26px;backgro
 #oldapp{color:var(--pt);box-shadow:inset 0 0 0 1px #39ff1480}#oldbox ol{margin:4px 0 14px;padding-left:20px;line-height:1.8}
 /* 책 띠에서 다른 종이인 쪽 */
 .pap{position:absolute;inset:0;pointer-events:none;overflow:hidden;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--c) 62%,#0000) 0 3px,color-mix(in srgb,var(--c) 24%,#0000) 3px 8px)}.pap b{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:10.5px;line-height:1.2;font-weight:700;color:#000;white-space:nowrap;-webkit-text-stroke:2.5px #fff;paint-order:stroke}
+/* 표지 템플릿 */
+.cvlist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 9px;margin:8px 0 12px}.cvlist button{display:grid;gap:6px;align-content:start;font-size:12px;color:var(--mute);text-align:center}.cvlist i{display:block;border-radius:3px;overflow:hidden}.cvlist svg{display:block;width:100%;height:100%}.cvlist button:hover,.cvlist [aria-checked=true]{color:var(--ink)}.cvlist [aria-checked=true] i{outline:2px solid var(--pt);outline-offset:2px}.cvlist .cvnone{box-shadow:inset 0 0 0 1px #ffffff40}
+.cvinks{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.cvown{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}.cvseg{display:flex;gap:14px}.cvseg button{min-height:28px;padding:0;color:var(--mute);border-bottom:2px solid transparent}.cvseg [aria-pressed=true]{color:#fff;font-weight:600;border-color:var(--pt)}
+.cvinks [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
 #intro{position:fixed;z-index:99;inset:0;width:100vw;height:100vh;background:#000;cursor:pointer}
 /* 메뉴 묶음과 넓은 화면 */
 #rail{overflow:hidden auto;scrollbar-width:none}
@@ -314,6 +318,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <h3>원본 PDF</h3>
   <label id="drop"><input class="vh" type="file" id="file" accept="application/pdf,.pdf"><b id="fname">PDF를 끌어다 놓거나 눌러서 고르기</b><span id="finfo">파일은 이 컴퓨터 안에서만 처리됩니다.</span></label>
   <button type="button" class="link" id="dropout" hidden>PDF 빼고 원고로 보기</button>
+  <div id="cvbox" hidden></div>
   <div class="card" id="trim" style="margin-top:8px"><label class="row"><span>판형</span><span class="ctl" style="max-width:190px"><select id="size"></select></span></label><div class="row"><span>크기</span><span class="ctl" style="max-width:236px"><button type="button" id="turn"></button><input id="tw" type="number" min="20" aria-label="판형 가로" style="width:62px"><em>×</em><input id="th" type="number" min="20" aria-label="판형 세로" style="width:62px"><em>mm</em></span></div></div>
   <div id="bodybox"><h3>쪽 배열과 쪽번호</h3><div id="flowbox"></div><h3 id="hb">제본 방식</h3><div class="opts" id="binding" role="radiogroup" aria-labelledby="hb"></div></div>
   <h3 id="hp">인쇄 용지</h3><div id="paper" role="radiogroup" aria-labelledby="hp"></div><p class="note" id="alt" role="status"></p>
@@ -394,5 +399,6 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <script src="draft.js"></script>
 <script src="spreadview.js"></script>
 <script src="slip.js"></script>
+<script src="covers.js"></script>
 <script src="app.js"></script>
 </body></html>

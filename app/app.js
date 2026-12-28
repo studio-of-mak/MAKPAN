@@ -10,7 +10,7 @@ const BIND = [
   ['nup', '낱장', '명함·엽서', '<path d="M5 3h15v11H5zM24 3h15v11H24zM5 17h15v11H5zM24 17h15v11H24z"/>'],
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
-  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
+  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '', cvId: 'note', cvAuthor: '', cvPub: '', cvInk: '', cvLook: '',
   cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5, spcols: 0, spguide: false };
 
 
@@ -24,6 +24,7 @@ if (!store.books.length) {
 let B, st, snap = '', undo = [];
 /* 원고와 일정은 book.js가, 하리꼬미 설정은 여기서 지킨다: 기본값과 종류가 다른 값은 버린다 */
 const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in x && (typeof x[k] === typeof DEF[k] || (DEF[k] === '' && typeof x[k] === 'number') || (typeof DEF[k] === 'number' && typeof x[k] === 'string'))) o[k] = x[k] ?? DEF[k];
+  if (x && !('cvId' in x) && x.spineText) o.cvId = ''; // 책등을 손수 꾸며 둔 옛 책은 그대로 둔다
   if (!['auto', 'long', 'short'].includes(o.flip)) o.flip = 'auto'; if (!BIND.some(b => b[0] === o.binding)) o.binding = DEF.binding;
   for (const k of ['paper', 'cPaper']) if (!['custom', 'none'].includes(o[k]) && !H.PAPERS.some(p => p.id === o[k])) { const near = o[k].replace('sagyuk', 'guk'); o[k] = H.PAPERS.some(p => p.id === near) ? near : DEF[k]; } // 없앤 46계열은 같은 절수의 국전으로
   return o; };
@@ -141,15 +142,28 @@ function spineMask(w, h) {
   return { w: W, h: c.height, bits };
 }
 
+/* 표지 템플릿(covers.js): 표지 파일이 없을 때 쓴다. seat는 템플릿 PDF의 몇째 쪽이 어느 자리인지 */
+HKCovers.face = id => faces.get(id);
+const cvOn = () => HKCovers.list.find(t => t.id === st.cvId), cvInk = (x = st) => x.cvInk.split(',');
+const cvSpine = () => { const n = jobs.body.src.length ? Math.ceil(jobs.body.list.length / 4) * 4 : 160; return st.spine === '' ? Math.round((+st.pages || n) / 2 * Math.max(0, +st.thick || 0) * 10) / 10 : Math.max(0, +st.spine || 0); };
+const cvSize = () => { const b = jobs.body, { w, h } = b.isSample || !b.doc ? B : H.splitSpreads(H.readSource(b.doc, null), st.shape, false).src[0]; return { w, h }; };
+const cvOpts = () => ({ ...cvSize(), spine: cvSpine(), flap: Math.max(0, +st.flap || 0), direction: st.direction, title: B.title, author: st.cvAuthor, publisher: st.cvPub, colors: cvInk(), look: st.cvLook });
+const cvKey = () => cvOn() ? JSON.stringify([st.cvId, cvOpts()]) : Object.values(cvSize()).join('/');
+async function cvPanel() {
+  $('cvbox').hidden = !isCover() || !J.isSample; if ($('cvbox').hidden) return;
+  for (const id of new Set(HKCovers.list.flatMap(t => t.need))) if (!faces.has(id)) await loadFace(id);
+  if (isCover() && J.isSample) HKCovers.panel($('cvbox'), { id: st.cvId, title: B.title, author: st.cvAuthor, publisher: st.cvPub, colors: cvInk(), look: st.cvLook }, cvSize(), d => { if (d.look) st.cvLook = d.look; if (d.title) $('title').value = B.title = d.title; if ('id' in d) st.cvId = d.id; if ('author' in d) st.cvAuthor = d.author; if ('publisher' in d) st.cvPub = d.publisher; if (d.colors) st.cvInk = d.colors.join(); update(); }, (at, c, done) => HKPick.open(at, { value: c, swatches: SWATCH, done: v => { v = v?.[0] === '#' ? v : HUES[v]; if (v && v !== c) done(v.toLowerCase()); } }));
+}
+
 /* 표지 PDF의 쪽들을 앞·뒤·책등 자리에 나눠 맡긴다 */
 function coverModel(src) {
   const body = jobs.body.src.length ? jobs.body : null, bs = body && body.src[(body.list[0] || 1) - 1];
   const n = src.length, p1 = src[0], widest = Math.max(...src.map(p => p.w));
-  const spread = st.cKind === 'spread' || (st.cKind === 'auto' && n <= 2 && (bs ? p1.w > 1.6 * bs.w : p1.w / p1.h > 1.25));
+  const seat = jobs.cover.isSample && jobs.cover.seat, spread = !seat && (st.cKind === 'spread' || (st.cKind === 'auto' && n <= 2 && (bs ? p1.w > 1.6 * bs.w : p1.w / p1.h > 1.25)));
   const autoPages = body ? Math.ceil(body.list.length / 4) * 4 : 160, pages = +st.pages || autoPages;
   const autoSpine = Math.round(pages / 2 * Math.max(0, +st.thick || 0) * 10) / 10, spine = st.spine === '' ? autoSpine : Math.max(0, +st.spine || 0);
   const auto = {};
-  if (spread) { auto.front = 1; if (n > 1) auto.frontIn = 2; } else {
+  if (seat) Object.assign(auto, seat); else if (spread) { auto.front = 1; if (n > 1) auto.frontIn = 2; } else {
     const main = [];
     src.forEach((p, i) => { if (p.w < 0.35 * widest) auto.spine = auto.spine || i + 1; else if (p.w > 0.85 * widest) main.push(i + 1); });
     auto.front = main[0]; if (main.length > 1) auto.back = main[main.length - 1];
@@ -235,6 +249,8 @@ function update() {
   keep(); syncRadios(); drawAll();
   if (!J.doc) return;
   if (!isCover() && J.isSample && J.key !== planKey()) return void refresh(); // 빈 쪽 위치가 바뀌면 쪽번호도 다시 찍는다
+  if (isCover() && J.isSample && J.key !== cvKey()) return void refresh(); // 제목, 판형, 책등이 바뀌면 템플릿을 다시 그린다
+  cvPanel();
   const msgs = [], say = (t, btn) => msgs.push([t, btn]);
   const own = isCover() ? st.cBleedIn : st.srcBleed;
   J.src = H.readSource(J.doc, own === '' ? null : Math.max(0, +own || 0));
@@ -263,7 +279,7 @@ function update() {
   if (shape && shape.shape !== 'pages') say(`${shape.shape === 'spreads' ? '펼침면으로 된 PDF라' : '낱쪽과 펼침면이 섞인 PDF라'} 한 쪽씩 나눠 ${J.src.length}쪽으로 만들었습니다.${shape.cover ? ' 첫 펼침면은 표지로 보고 앞표지를 맨 앞, 뒤표지를 맨 뒤에 두었습니다.' : ''}`, st.shape === 'auto' && ['나누지 않기', () => { st.shape = 'pages'; update(); }]);
   const p = paperOf(), s0 = J.pl.sheets[0], from = { trim: 'PDF의 재단 정보', page: '쪽 크기', manual: '입력한 도련' }[a.from];
   $('fname').textContent = J.isSample ? 'PDF를 끌어다 놓거나 눌러서 고르기' : J.name;
-  $('finfo').textContent = J.isSample ? (isCover() ? '지금은 빈 견본 표지로 보여 줍니다.' : '지금은 원고의 글과 구성안의 쪽수로 책을 만들어 보여 줍니다. 완성한 PDF가 있으면 넣으세요.') : `${J.src.length}쪽, 재단 크기 ${r1(tw)}×${r1(th)}mm (${from} 기준)`;
+  $('finfo').textContent = J.isSample ? (isCover() ? cvOn() ? '지금은 표지 템플릿을 씁니다. 완성한 표지 PDF가 있으면 넣으세요.' : '지금은 빈 견본 표지로 보여 줍니다.' : '지금은 원고의 글과 구성안의 쪽수로 책을 만들어 보여 줍니다. 완성한 PDF가 있으면 넣으세요.') : `${J.src.length}쪽, 재단 크기 ${r1(tw)}×${r1(th)}mm (${from} 기준)`;
   $('dropout').hidden = J.isSample; $('trim').hidden = !J.isSample || isCover(); drawTrim();
 
   if (!J.pl.ok) $('sum').textContent = '이 설정으로는 앉힐 수 없습니다. 직접 고친 설정을 자동으로 되돌려 주세요.';
@@ -305,6 +321,7 @@ function coverNotes(say, p, per) {
   if (st.spine === '') say(`책등은 본문 ${m.pages}쪽 × 종이 ${st.thick || 0}mm로 어림한 값입니다. 인쇄 전에 제본소가 알려 준 두께로 바꾸세요.`);
   if (m.bodyW && !J.isSample && !m.spread && (Math.abs(m.bodyW - m.w) > 0.5 || Math.abs(m.bodyH - m.h) > 0.5)) say(`표지는 ${r1(m.w)}×${r1(m.h)}mm인데 본문은 ${r1(m.bodyW)}×${r1(m.bodyH)}mm입니다.`);
   if (m.bodyW && m.spread) { const real = m.w - 2 * m.bodyW; if (real < 80 && Math.abs(real - m.spine) > 0.5) say(`이 파일의 책등은 ${r1(real)}mm로 그려져 있는데, 지금 설정한 책등은 ${r1(m.spine)}mm입니다.`); }
+  if (J.isSample && HKCovers.neon(st.cvId, cvInk())) say('네온색은 CMYK로 인쇄하면 화면보다 어둡습니다. 화면처럼 내려면 형광 별색으로 찍을 수 있는지 인쇄소에 물어보세요.');
   if (!m.spread && !m.slots.back) say('뒤표지로 쓸 쪽이 없어 비워 두었습니다.');
   if (!m.spread && !m.slots.spine && st.spineText.trim() && m.spine < 4) say('책등이 4mm보다 얇으면 글자가 앞뒤 표지로 밀려 보일 수 있습니다.');
   const wide = [['front', m.w], ['back', m.w], ['spine', m.spine], ['flapFront', m.flap], ['flapBack', m.flap]].filter(([k, w]) => !m.spread && w > 0 && m.slots[k] && Math.abs(J.src[m.slots[k] - 1].w - w) > 0.5).map(([k]) => SLOTS.find(x => x[0] === k)[1]);
@@ -442,7 +459,7 @@ async function draw() {
       }
       return `${art}<clipPath id="${id}k"><rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#${id}k)"><g id="${id}"></g></g>
         <rect x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="none" stroke="#222" ${open.includes(c.page - 1) ? `stroke-width="${t * 5}"` : `stroke-opacity=".45" stroke-width="${t * .7}"`}/>
-        ${!no ? (isCover() && (c.paint || c.w < 20)) ? '' : `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${z * .11}" fill="#777">${isCover() ? '비움' : '빈 쪽'}</text>` : st.numbers && lab ? `<g transform="rotate(${c.rot} ${cx} ${cy})"><circle cx="${cx}" cy="${cy - c.h * .38}" r="${z * .09}" fill="#222"/><text x="${cx}" y="${cy - c.h * .38 + z * .032}" text-anchor="middle" font-size="${z * .09}" font-weight="700" fill="#fff">${lab}</text></g>` : ''}${stampAt(c).map(q => `<text transform="rotate(${c.rot} ${cx} ${cy})" x="${cx + c.shift * (c.rot ? -1 : 1) - c.w / 2 + q.x}" y="${cy - c.h / 2 + q.y}" font-size="${q.size * T.PT}" text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="#111">${q.t}</text>`).join('')}${hasBook() && c.page ? `<rect class="hit" data-p="${c.page - 1}" x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="#0000"/>` : ''}`;
+        ${!no ? (isCover() && (c.paint || c.w < 20)) ? '' : `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${z * .11}" fill="#777">${isCover() ? '비움' : '빈 쪽'}</text>` : st.numbers && lab && !(isCover() && J.isSample && J.seat) ? `<g transform="rotate(${c.rot} ${cx} ${cy})"><circle cx="${cx}" cy="${cy - c.h * .38}" r="${z * .09}" fill="#222"/><text x="${cx}" y="${cy - c.h * .38 + z * .032}" text-anchor="middle" font-size="${z * .09}" font-weight="700" fill="#fff">${lab}</text></g>` : ''}${stampAt(c).map(q => `<text transform="rotate(${c.rot} ${cx} ${cy})" x="${cx + c.shift * (c.rot ? -1 : 1) - c.w / 2 + q.x}" y="${cy - c.h / 2 + q.y}" font-size="${q.size * T.PT}" text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="#111">${q.t}</text>`).join('')}${hasBook() && c.page ? `<rect class="hit" data-p="${c.page - 1}" x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="#0000"/>` : ''}`;
     }).join('') + side.cells.map(c => cellTags(c, si % 2 === 1)).join('');
     const reg = m.reg.map(([x, y]) => `<circle cx="${x}" cy="${Y(y)}" r="1.5"/>${line([x - 2.3, y, x + 2.3, y])}${line([x, y - 2.3, x, y + 2.3])}`).join('');
     const up = sh.tumble && side.key === 'BACK' ? ` transform="rotate(180 ${sh.W / 2} ${sh.H / 2})"` : '';
@@ -1819,8 +1836,12 @@ async function refresh(all) {
   const now = jobs, b = now.body, c = now.cover, kb = planKey();
   try {
     if (b.isSample && b.key !== kb) { const d = await typeset(() => my === turnNo && jobs === now); if (!d) return; await load(d.bytes, '', b, kb, () => my === turnNo); if (my !== turnNo) return; b.sigs = d.sigs; b.full = d.full; b.draft = d.draft; setNotes = d.notes; if (HKToc.list(B).length) snap = freeze(); /* 저절로 바뀐 차례는 되돌리기에 따로 넣지 않는다 */ drawAll(); }
-    const s = b.isSample ? B : H.splitSpreads(H.readSource(b.doc, null), st.shape, false).src[0], kc = `${s.w}/${s.h}`;
-    if (c.isSample && c.key !== kc) { const d = await H.sampleCover(PDFLib, s.w, s.h); if (my !== turnNo || jobs !== now) return; await load(d, '', c, kc, () => my === turnNo); if (my !== turnNo) return; }
+    const s = b.isSample ? B : H.splitSpreads(H.readSource(b.doc, null), st.shape, false).src[0], kc = cvKey(), tpl = cvOn();
+    if (c.isSample && c.key !== kc) {
+      let d, look, seat = null; const opts = cvOpts();
+      if (tpl) { for (const f of tpl.need) await loadFace(f); ({ bytes: d, seat } = await HKCovers.pdf(PDFLib, tpl.id, opts)); look = (await HKCovers.pdf(PDFLib, tpl.id, opts, true)).bytes; } else d = await H.sampleCover(PDFLib, s.w, s.h);
+      if (my !== turnNo || jobs !== now) return; await load(d, '', c, kc, () => my === turnNo, look); if (my !== turnNo) return; c.seat = seat;
+    }
   } catch (e) { console.error(e); return; }
   const want = risoCoverOn(st.tab) ? c : b;
   if (want === c) { J = b; update(); } // 표지의 책등은 본문 쪽수를 보고 정한다
@@ -1831,13 +1852,13 @@ async function refresh(all) {
 }
 
 /* ---------- 파일 ---------- */
-async function load(bytes, name, W, key, still = () => true) {
+async function load(bytes, name, W, key, still = () => true, look = bytes) { // look: 화면에만 쓰는 PDF. 인쇄용은 CMYK, 화면은 네온 그대로
   const d = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }), src = H.readSource(d, null);
   if (!src.length) throw new Error('empty');
-  const view = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+  const view = await pdfjsLib.getDocument({ data: look.slice(), isEvalSupported: false }).promise;
   if (!still()) { view.destroy(); return; }
   ++job; W.js?.destroy();
-  Object.assign(W, { doc: d, js: view, name, isSample: !!key, key: key || '', thumbs: new Map(), sigs: null, src, list: src.map((_, i) => i + 1), pl: null });
+  Object.assign(W, { doc: d, js: view, name, isSample: !!key, key: key || '', thumbs: new Map(), sigs: null, seat: null, src, list: src.map((_, i) => i + 1), pl: null });
 }
 async function openBook(b) {
   if (vault && b !== B && store.books.includes(B) && kept.sign !== signNow()) { const was = B; Promise.resolve(keeping).then(() => backUp(was, true)); }

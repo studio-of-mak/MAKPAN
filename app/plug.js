@@ -9,7 +9,7 @@
     const near = q.querySelector(`#mode [value="${p.after}"]`)?.closest('label'), box = [...q.querySelectorAll('#mode .grpm')].find(g => g.querySelector('h2').textContent === p.group); if (near) near.after(l); else box?.append(l);
     const m = q.createElement('section'); m.className = 'pane'; m.id = 'p-' + p.id; m.setAttribute('aria-label', p.name); m.innerHTML = p.main; q.getElementById('mid').append(m);
     if (p.side) { const s = q.createElement('div'); s.id = 's-' + p.id; s.innerHTML = p.side; q.getElementById('right').append(s); }
-    if (p.help) { const t = q.createElement('p'); t.textContent = p.help; q.querySelector('#guide > .grow2')?.before(t); }
+    if (p.help) { const t = q.createElement('p'); t.textContent = p.help; (q.querySelector(`#guide [data-part="${p.group}"]`) || q.querySelector('#guide > details:last-of-type'))?.append(t); }
   }
   /* 앱에서는 클립보드 권한이 막혀 있어 옛 방식으로 복사한다 */
   async function copy(t) { const a = document.activeElement, e = document.createElement('textarea'); e.value = t; e.style.cssText = 'position:fixed;opacity:0'; document.body.append(e); e.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { } e.remove(); a?.focus?.({ preventScroll: true }); if (!ok) try { await navigator.clipboard.writeText(t); ok = true; } catch { } return ok; }

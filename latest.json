@@ -1,9 +1,9 @@
 {
- "version": "2.4.0",
+ "version": "2.5.0",
  "shell": "1.1.0",
- "notes": "리소: 쪽이나 대마다 잉크를 고르고 겹친 모습과 판별 모습 보기, 잉크마다 그레이스케일 PDF로 저장",
+ "notes": "자동 차례와 각주, 인쇄 전 점검, 인쇄소 사양과 견적 메일 초안, 교정 메모, 리소 알아보기",
  "files": {
-  "index.html": "d87d4401fdeaf8a69f1dcbde590298886526ff6e7518efe948ab7b60123ed441",
+  "index.html": "d262c84cc81cd756e4b26b2a389744abbba6a95f7a17b76fa2f5e55f2160fda3",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

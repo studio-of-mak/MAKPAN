@@ -2276,6 +2276,6 @@ window.harikomiApp?.alive?.();
 /* 시작 화면은 앱을 켤 때 한 번. 움직임을 줄인 Mac과 자동 시험에서는 건너뛴다 */
 const INTRO = 'harikomi-intro'; $('introon').checked = localStorage[INTRO] !== 'off'; $('introon').onchange = e => { e.stopPropagation(); localStorage[INTRO] = e.target.checked ? 'on' : 'off'; };
 $('introgo').onclick = () => { $('guide').close(); HKIntro.play(); };
-if (localStorage[INTRO] !== 'off' && !navigator.webdriver && !matchMedia('(prefers-reduced-motion:reduce)').matches) HKIntro.play();
+if (localStorage[INTRO] !== 'off' && !navigator.webdriver) HKIntro.play(); // 동작 줄이기에서는 멈춘 글자만 잠깐 보인다
 openBook(B).then(() => window.harikomiApp?.ready()).catch(e => { $('sum').textContent = '프로그램을 시작하지 못했습니다. 페이지를 새로 고쳐 주세요.'; console.error(e); });
 }

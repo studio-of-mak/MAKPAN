@@ -9,7 +9,7 @@ const s=B.schedule(b);A.equal(s.at(-1).end,b.due);
 s.forEach((x,i)=>{if(i<s.length-1){A(x.end<=s[i+1].end);A.equal(B.workDays(x.end,s[i+1].end),s[i+1].days)}A(B.works(x.end))});
 b.stages[4].date=B.add(s[4].end,5);A(B.schedule(b)[4].tight);A(B.warnings(b,'2026-12-28').some(t=>/모자랍/.test(t)));
 b.stages[4].date=B.add(s[4].end,-7);A(!B.schedule(b)[4].tight);A(B.schedule(b)[0].end<s[0].end);
-A.equal(B.dday('2026-12-28','2027-03-31'),'D-93');A.equal(B.short('2027-03-31'),'3/31 (수)');
+A.equal(B.dday('2026-12-28','2027-03-31'),'93일 남음');A.equal(B.short('2027-03-31'),'3/31 (수)');
 A.deepEqual(B.clean(JSON.parse(JSON.stringify(b))),{...b,parts:b.parts.map(p=>({...p,fold:false}))});
 A.throws(()=>B.clean({}));const c=B.clean({title:5,parts:[{items:[{type:'constructor',pages:'x',id:'"><img>'}]},null]});A.equal(c.parts[0].items[0].type,'text');A(/^[a-z0-9]+$/.test(c.parts[0].items[0].id));
 console.log('ok',B.total(b),s.map(x=>x.stage.name+' '+B.short(x.end)).join(', '));

@@ -2,7 +2,7 @@
    날짜는 모두 'YYYY-MM-DD' 문자열이고, 계산은 UTC로 해서 시간대에 흔들리지 않는다. */
 (function (root) {
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
-  const TYPES = { front: ['‹', '앞부속'], title: ['§', '장 표제'], text: ['¶', '본문'], plate: ['■', '도판'], image: ['▨', '이미지'], back: ['›', '뒷부속'] };
+  const TYPES = { front: [0, '앞붙이'], title: [1, '장 시작'], text: [2, '본문'], plate: [3, '도판'], image: [4, '사진'], back: [5, '뒤붙이'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
   // 판형(세로로 세운 크기). 국내 프린터와 복사기의 B 규격은 JIS이고, ISO B는 해외 인쇄물에 쓴다
   const SIZE_GROUPS = [
@@ -22,9 +22,9 @@
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', done: false }));
   function newBook(title, w, h, due = '', set = {}) {
     return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
-      part('앞부속', [item('front', '속표지', 2), item('front', '차례', 2)]),
+      part('앞붙이', [item('front', '속표지', 2), item('front', '차례', 2)]),
       part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
-      part('뒷부속', [item('back', '판권', 1)])] };
+      part('뒤붙이', [item('back', '판권', 1)])] };
   }
   /* 예시 책에 채우는 임의의 글 */
   const one = '이곳에는 본문이 들어갑니다. 지금 보이는 글은 글자 크기와 줄 길이, 행간을 가늠해 보려고 넣은 임의의 글이며 특별한 뜻은 없습니다. 짧은 문장도 있습니다. 조금 더 긴 문장은 줄이 바뀌는 자리와 문장 부호가 놓이는 모양을 살펴보기에 알맞습니다. “따옴표”와 (괄호), 숫자 1234도 함께 두었습니다.', two = '문단이 바뀌면 첫 줄을 들여 씁니다. 원고 탭에서 이 글을 지우고 준비한 원고를 붙여 넣으면 쪽수와 펼침면, 인쇄판이 함께 바뀝니다. 글의 양이 늘면 쪽이 저절로 늘고, 줄면 쪽도 줄어듭니다. 글이 들어갈 자리와 글꼴은 마스터 탭에서 정합니다. 이 문단도 자리를 채우기 위한 글입니다.';
@@ -34,16 +34,23 @@
   const hash = t => { let v = 2166136261; for (let i = 0; i < t.length; i++) v = Math.imul(v ^ t.charCodeAt(i), 16777619); return (v >>> 0).toString(36); };
   function refill(b) {
     const swap = t => { const k = hash(t); return Object.hasOwn(OLD, k) ? OLD[k] : t; };
-    if (b.example) { b.title = swap(b.title); for (const p of b.parts) for (const it of p.items) { it.name = swap(it.name); if (it.text) it.text = swap(it.text); } }
+    if (b.example) { b.title = swap(b.title); for (const p of b.parts) for (const it of p.items) { it.name = swap(it.name); if (it.text) it.text = swap(it.text); } if (untouched(b)) b.parts = sample(); }
     return b;
   }
+  /* 예시 책의 차례. 이름은 모두 자리 표시이다 */
+  const sample = () => [
+    part('여는 쪽', [item('front', '제목 쪽', 1), item('front', '일러두기', 1), item('front', '차례', 2)]),
+    part('첫째 묶음', [item('title', '첫째 묶음 시작', 1, { text: '첫째\n묶음' }), item('text', '글 하나', '', { text: FILL, status: 2 }), item('text', '글 둘', '', { chars: 7200, status: 1 })]),
+    part('화보', [item('image', '화보 1–8', 8, { status: 1 })]),
+    part('둘째 묶음', [item('title', '둘째 묶음 시작', 1, { text: '둘째\n묶음' }), item('text', '글 셋', '', { chars: 9000 }), item('text', '글 넷', '', { chars: 5400 }), item('plate', '도표', 2)]),
+    part('닫는 쪽', [item('back', '찾아보기', 3), item('back', '판권', 1)])];
+  /* 1.1.3까지의 예시 차례 그대로이면 새 차례로 바꾼다. 하나라도 고친 책은 건드리지 않는다 */
+  const FIRST = '속표지/2,차례/2,1장 제목/2,본문 1/,도판 1–4/4,2장 제목/2,본문 2/,펼침면 사진/2,3장 제목/2,본문 3/,판권/1';
+  const untouched = b => !b.flow.plan && !b.flow.pdf && b.title === '책 제목' && b.parts.map(p => p.name).join() === '앞부속,1장,2장,3장,뒷부속' && b.parts.flatMap(p => p.items).every(i => !i.master && !i.who && !i.due && !Object.keys(i.pm).length && !Object.keys(i.ps || {}).length && (!i.text || i.text === FILL || /^\d장\n제목$/.test(i.text))) && b.parts.flatMap(p => p.items).map(i => `${i.name}/${i.pages}`).join() === FIRST;
   function exampleBook(today, set = {}) {
     const b = newBook('책 제목', 148, 210, workBefore(add(today, 95), 1), { binding: 'perfect', paper: 'guk1', ...set });
     b.example = true;
-    b.parts.splice(1, 1,
-      part('1장', [item('title', '1장 제목', 2, { text: '1장\n제목' }), item('text', '본문 1', '', { text: FILL, status: 2 }), item('plate', '도판 1–4', 4, { status: 1 })]),
-      part('2장', [item('title', '2장 제목', 2, { text: '2장\n제목' }), item('text', '본문 2', '', { chars: 15300, status: 1 }), item('image', '펼침면 사진', 2)]),
-      part('3장', [item('title', '3장 제목', 2, { text: '3장\n제목' }), item('text', '본문 3', '', { chars: 10500 })]));
+    b.parts = sample();
     return b;
   }
 
@@ -56,7 +63,7 @@
   }
   function master(name, w, h, more = {}) {
     const k = Math.min(w / 148, h / 210), m = { t: half(20 * k), b: half(26 * k), i: half(20 * k), o: half(17 * k), c: 1, g: 5, ...more.m };
-    return { id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: 'nm', size: 10, lead: 17.5, track: -3, indent: 1, gap: 0, align: 'justify', brk: 'char', folio: 'outer', head: 'none', fs: 8, fx: m.o, fy: half(13 * k), ...more, m };
+    return { id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: 'nm', size: 10, lead: 17.5, track: -3, indent: 1, gap: 0, after: 0, hs: 100, left: 0, right: 0, styles: {}, align: 'justify', brk: 'char', folio: 'outer', head: 'none', fs: 8, fx: m.o, fy: half(13 * k), ...more, m };
   }
   const masters = (w, h) => [master('본문', w, h, { auto: ['front', 'text', 'back'] }),
     master('장 표제', w, h, { auto: ['title'], font: 'nmb', size: 20, lead: 32, indent: 0, align: 'left', brk: 'word', folio: 'none', m: { t: half(h * .26) } }),
@@ -184,7 +191,7 @@
     return out;
   }
   function nextWork(d, off) { do d = add(d, 1); while (!works(d, off)); return d; }
-  const dday = (today, d) => { const n = diff(today, d); return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`; };
+  const dday = (today, d) => { const n = diff(today, d); return n === 0 ? '오늘' : n > 0 ? `${n}일 남음` : `${-n}일 지남`; };
   const short = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${'일월화수목금토'[dow(d)]})`;
 
   /* 원고와 일정에서 사람이 봐야 할 것 */

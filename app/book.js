@@ -1,6 +1,7 @@
 /* 책의 원고와 일정 계산. 화면 코드와 분리되어 있어 Node에서도 그대로 돈다.
    날짜는 모두 'YYYY-MM-DD' 문자열이고, 계산은 UTC로 해서 시간대에 흔들리지 않는다. */
 (function (root) {
+  const Board = typeof module !== 'undefined' && module.exports ? require('./board.js') : root.HKBoard;
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
   const TYPES = { front: [0, '앞붙이'], title: [1, '장 시작'], text: [2, '본문'], plate: [3, '도판'], image: [4, '사진'], back: [5, '뒤붙이'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
@@ -39,7 +40,7 @@
   }
   function newBook(title, w, h, due = '', set = {}, tpl = 'book') {
     if (!Object.hasOwn(LOOKS, tpl)) tpl = 'book';
-    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
+    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
   }
   /* 템플릿마다 처음 놓아 두는 차례 */
   const OPEN = {
@@ -293,6 +294,9 @@
     was.forEach((o, i) => { o.stage.start = o.start; if (i < was.length - 1) o.stage.date = o.end; }); b.stages.splice(at, 0, t); place(b, t, start, end); return t;
   }
   const autoDates = l => l.forEach(t => { t.start = t.date = ''; });
+  /* 인디자인의 쪽 색은 정해진 이름만 받는다. 직접 고른 색은 화면에서 가장 가까운 이름으로 넣는다 (RGB는 어림값) */
+  const UICOLORS = { LightBlue: '#4f99ff', Red: '#ff0000', Green: '#4fff4f', Blue: '#4f4fff', Yellow: '#ffff4f', Magenta: '#ff4fff', Cyan: '#4fffff', Gray: '#808080', Black: '#000000', Orange: '#ff6600', DarkGreen: '#005400', Teal: '#009999', Tan: '#cc9966', Brown: '#993300', Violet: '#9933ff', Gold: '#ff9900', DarkBlue: '#000099', Pink: '#ff99cc', Lavender: '#9999ff', BrickRed: '#990000', OliveGreen: '#666600', Peach: '#ff9999', Burgundy: '#990033', GrassGreen: '#99cc00', Ochre: '#cc6600', Purple: '#660066', LightGray: '#bababa', White: '#ffffff' };
+  function uiColor(x) { const rgb = v => [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)), a = rgb(x), far = v => { const b = rgb(v); return 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2; }; return Object.entries(UICOLORS).reduce((p, q) => far(q[1]) < far(p[1]) ? q : p)[0]; }
   const COLORS = [['', '네온그린'], ['gray', '하늘'], ['brown', '살구'], ['orange', '주황'], ['yellow', '노랑'], ['green', '민트'], ['blue', '파랑'], ['purple', '보라'], ['pink', '분홍'], ['red', '빨강'], ['white', '흰색']];
   function nextWork(d, off) { do d = add(d, 1); while (!works(d, off)); return d; }
   const dday = (today, d) => { const n = diff(today, d); return n === 0 ? '오늘' : n > 0 ? `${n}일 남음` : `${-n}일 지남`; };
@@ -318,7 +322,7 @@
     if (!x || typeof x !== 'object' || !Array.isArray(x.parts)) throw new Error('책 파일이 아닙니다');
     const long = v => typeof v === 'string' ? v.slice(0, 20000) : '', s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
     const F = l => (Array.isArray(l) ? l : []).slice(0, 60).map(f => ({ x: num(f?.x, 0, -50, 3000), y: num(f?.y, 0, -50, 3000), w: num(f?.w, 10, 1, 3000), h: num(f?.h, 10, 1, 3000) })), one = (v, l) => l.includes(v) ? v : l[0];
-    const hue = v => COLORS.some(c => c[0] === v) ? v : '', stepOf = t => Math.round(num(t?.step, t?.done ? 4 : 0, 0, 4));
+    const hue = v => COLORS.some(c => c[0] === v) || /^#[0-9a-f]{6}$/.test(v) ? v : '', stepOf = t => Math.round(num(t?.step, t?.done ? 4 : 0, 0, 4));
     const own = o => { const r = {}; if (o && typeof o === 'object') { for (const k in LIM) if (Number.isFinite(o[k])) r[k] = num(o[k], 0, ...LIM[k]); if (s(o.font)) r.font = s(o.font); if (['justify', 'left', 'center', 'right'].includes(o.align)) r.align = o.align; if (['char', 'word'].includes(o.brk)) r.brk = o.brk; if (INKS.includes(o.ink)) r.ink = o.ink; } return r; };
     const ss = (Array.isArray(x.styles) ? x.styles : []).slice(0, 100).filter(q => /^[a-z0-9]{1,12}$/.test(q?.id) && !STYLES.some(t => t[0] === q.id)).map(q => ({ id: q.id, name: s(q.name) || '스타일' })), sids = [...STYLES.map(q => q[0]), ...ss.map(q => q.id)];
     const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
@@ -335,11 +339,11 @@
     return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), hue: 2, tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ ...Object.fromEntries(['bx', 'by'].map(k => [k, Number.isFinite(p?.bx) && Number.isFinite(p?.by) ? Math.max(-1e5, Math.min(1e5, p[k])) : ''])), id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, plan: long(p?.plan), memo: long(p?.memo), aim: opt(p?.aim) === '' ? '' : Math.min(5000, Math.round(opt(p.aim))) || '', items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
-      kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
+      board: Board.clean(x.board), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { LOOKS, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
+  const api = { uiColor, LOOKS, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

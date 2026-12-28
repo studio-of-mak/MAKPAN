@@ -49,7 +49,8 @@ function goBack() {
 /* 넣은 PDF는 이 기기의 브라우저 저장소에 두었다가 책을 다시 열 때 불러온다 */
 const db = new Promise((ok, no) => { try { const r = indexedDB.open('harikomi', 1); r.onupgradeneeded = () => r.result.createObjectStore('pdf'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
 db.catch(() => {});
-const files = async (mode, f) => { try { const t = (await db).transaction('pdf', mode), r = f(t.objectStore('pdf')); return await new Promise((ok, no) => { t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); } catch (e) { console.warn(e); return null; } };
+let touched = 0; // 넣은 파일과 그림이 바뀐 횟수. 자동 백업이 본다
+const files = async (mode, f) => { if (mode === 'readwrite') touched++; try { const t = (await db).transaction('pdf', mode), r = f(t.objectStore('pdf')); return await new Promise((ok, no) => { t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); } catch (e) { console.warn(e); return null; } };
 
 // 본문과 표지는 파일과 결과를 따로 갖는다. J가 지금 보고 있는 쪽
 const blank = () => ({ doc: null, js: null, name: '', isSample: true, key: '', src: [], list: [], pl: null, cur: 0, pos: 0, thumbs: new Map() });
@@ -1496,7 +1497,7 @@ let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); 
 function drawAll() {
   if (document.activeElement !== $('title')) $('title').value = B.title;
   document.title = `${B.title} – 하리꼬미`;
-  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = ['text', 'plan', 'fx', 'pages'].includes(st.tab);
+  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = !['body', 'cover', 'master'].includes(st.tab); widen();
   drawList(); drawOver(); drawChips();
 }
 function go2(tab, focus) {
@@ -1533,6 +1534,7 @@ async function load(bytes, name, W, key, still = () => true) {
   Object.assign(W, { doc: d, js: view, name, isSample: !!key, key: key || '', thumbs: new Map(), sigs: null, src, list: src.map((_, i) => i + 1), pl: null });
 }
 async function openBook(b) {
+  if (vault && b !== B && store.books.includes(B) && kept.sign !== signNow()) { const was = B; Promise.resolve(keeping).then(() => backUp(was, true)); }
   ++job; for (const k in jobs) jobs[k].js?.destroy();
   jobs = { body: blank(), cover: blank() }; J = jobs.body; bind(b); snap = freeze(); undo = []; sel = null; writing = null; near = ''; picks.clear(); mid = null;
   const mine = jobs;
@@ -1604,7 +1606,22 @@ async function toInDesign() {
     s.textContent = ''; if (ok) hint('인디자인 파일을 저장했습니다. 압축을 풀고 안에 있는 idml 파일을 인디자인에서 열어 주세요.');
   } catch (e) { console.error(e); s.textContent = ''; hint('인디자인 파일을 만들지 못했습니다.'); } finally { toInDesign.on = false; }
 }
-const bookBytes = async b => new TextEncoder().encode(JSON.stringify({ ...b, art: Object.fromEntries(await readArts(b)) }, null, 1));
+/* 책 하나를 파일 하나로: 원고와 설정과 그림은 book.json에, 넣은 PDF와 사진과 글꼴은 그대로 담은 zip */
+const keysOf = id => files('readonly', s => s.getAllKeys(IDBKeyRange.bound(id + '/', id + '/\uffff'))).then(l => l || []), u8 = v => v instanceof Uint8Array ? v : new Uint8Array(v);
+async function bookBytes(b) {
+  const text = JSON.stringify({ ...b, art: Object.fromEntries(await readArts(b)) }), list = [], data = [];
+  for (const k of [...(await keysOf(b.id)).filter(k => !k.startsWith(b.id + '/art/')), ...new Set([...text.matchAll(/"u:((?:[^"\\]|\\.)*)"/g)].map(m => 'font/' + JSON.parse(`"${m[1]}"`)))]) {
+    const f = await files('readonly', s => s.get(k)); if (!f) continue; const own = k.startsWith(b.id + '/'), { bytes, ...rest } = own ? f : { bytes: f }, path = `files/${list.length + 1}`; list.push({ key: own ? k.slice(b.id.length + 1) : k, path, own, ...rest }); data.push([path, u8(bytes)]);
+  }
+  return HKIdml.zip([['book.json', text], ['files.json', JSON.stringify(list)], ...data]);
+}
+async function readBook(bytes) {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return { raw: JSON.parse(new TextDecoder().decode(bytes)), list: [] };
+  const all = new Map(await T.unzip(bytes, /./, true)), json = n => JSON.parse(new TextDecoder().decode(all.get(n)));
+  return { raw: json('book.json'), list: json('files.json').filter(f => f && typeof f.key === 'string' && all.has(f.path) && (f.own ? /^(body|cover|(pic|bg)\/[a-z0-9]{1,24})$/ : /^font\/.{1,80}$/).test(f.key)).map(({ path, ...f }) => ({ ...f, bytes: all.get(path).slice() })) };
+}
+const dropBook = async id => { for (const k of await keysOf(id)) await files('readwrite', s => s.delete(k)); };
+async function copyFiles(from, to) { for (const k of await keysOf(from)) { const f = await files('readonly', s => s.get(k)); if (f) await files('readwrite', s => s.put(f, to + k.slice(from.length))); } }
 
 /* ---------- 내보내기 창 ---------- */
 const OUTS = [['인쇄', [['plate', '인쇄판 PDF'], ['map', '한 장에 모아 보기']]], ['쪽', [['pages', '낱쪽 PDF'], ['spreads', '펼침면 PDF'], ['png', 'PNG 이미지'], ['jpg', 'JPG 이미지'], ['webp', 'WebP 이미지']]], ['고칠 수 있는 파일', [['idml', '인디자인 IDML'], ['docx', '워드 DOCX'], ['epub', '전자책 EPUB'], ['md', '마크다운 MD'], ['txt', '글만 TXT'], ['json', '하리꼬미 책 파일']]]];
@@ -1635,7 +1652,7 @@ async function drawOut() {
   if (focus) $('outset').querySelector(`[data-o=${focus}]`)?.focus();
   $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = k === 'map' ? `${out.mapAs.toUpperCase()} 저장` : '저장';
   const empty = !B.parts.some(p => p.items.some(i => i.text.trim()));
-  const say = { plate: ['지금 고른 제본과 용지대로 앉힌 인쇄판입니다. 오른쪽 아래 ‘PDF 저장’과 같습니다.', ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 그림까지 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', '넣은 PDF와 글꼴 파일은 따로 옮겨야 합니다.'] }[k];
+  const say = { plate: ['지금 고른 제본과 용지대로 앉힌 인쇄판입니다. 오른쪽 아래 ‘PDF 저장’과 같습니다.', ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
   if (say) { $('outview').innerHTML = `<p>${say[0]}</p>`; note.textContent = empty && !['plate', 'json'].includes(k) ? '원고 탭에 글이 아직 없습니다.' : say[1]; if (empty && !['plate', 'json'].includes(k)) $('outgo').disabled = true; if (k === 'plate') $('outgo').disabled = !J.pl?.ok; return; }
   if (!at) { note.textContent = `쪽 범위를 1-16, 20처럼 적어 주세요. 이 책은 ${grid.length}쪽입니다.`; return; }
   const S = outSheets(at); if (!S) { note.textContent = '이 종이에는 모두 앉힐 수 없습니다. 더 큰 종이를 고르거나 장수를 나눠 주세요.'; $('outgo').disabled = true; return; }
@@ -1670,7 +1687,7 @@ async function runOut() {
   if (k === 'plate') { $('outbox').close(); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
   $('outgo').disabled = $('outprint').disabled = true; let ok = false;
   try {
-    if (k === 'json') ok = await saveFile(`${name}.harikomi.json`, await bookBytes(B), 'application/json');
+    if (k === 'json') ok = await saveFile(`${name}.harikomi`, await bookBytes(B), 'application/zip');
     else if (k === 'txt') ok = await saveFile(`${name}.txt`, enc(HKOut.txt(B.title, manuscript())), 'text/plain');
     else if (k === 'md') ok = await saveFile(`${name}.md`, enc(HKOut.md(B.title, manuscript())), 'text/markdown');
     else if (k === 'docx') ok = await saveFile(`${name}.docx`, HKIdml.zip(HKOut.docx(B.title, manuscript())), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -1713,27 +1730,103 @@ $('save').onclick = async () => {
   b.disabled = !J.pl?.ok;
 };
 
+/* ---------- 자동 백업 ----------
+   앱에서는 바뀐 책을 2분마다, 그리고 다른 창으로 옮겨 갈 때 Mac 폴더에 파일로 남긴다 */
+const vault = window.harikomiApp?.backup; let kept = { at: 0, sign: '', id: '' }, keeping = null;
+const signNow = () => `${B.id}/${touched}/${freeze()}`;
+async function backUp(b = B, asked) {
+  if (!vault || keeping) return keeping; const sign = b === B ? signNow() : ''; if (!asked && sign && kept.sign === sign) return null;
+  return keeping = (async () => { try { const r = await vault.write(b.id, b.title, await bookBytes(b)); if (sign) kept = { at: r.at, sign }; vaultNote = ''; } catch (e) { console.error(e); vaultNote = '백업하지 못했습니다. 폴더를 다시 골라 주세요.'; } finally { keeping = null; if (!$('shelf').hidden) drawVault(); } })();
+}
+let vaultNote = '';
+async function drawVault() {
+  $('vault').hidden = false; if (!vault) { $('vaultsay').textContent = window.harikomiApp ? '자동 백업은 새 앱에서 켜집니다. 그때까지는 책마다 ‘파일로 저장’을 눌러 두세요.' : '이 책들은 이 브라우저에만 저장됩니다. 중요한 책은 ‘파일로 저장’을 눌러 두세요.'; $('vaultdo').hidden = true; return; }
+  const q = await vault.info(), at = q.books[B.id]; $('vaultsay').textContent = vaultNote || `자동 백업이 켜져 있습니다. ${at ? `마지막 저장 ${new Date(at).toLocaleString('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. ` : ''}${q.dir}`;
+}
+$('vaultdo').onclick = async e => { const k = e.target.dataset.v; if (k === 'now') { $('vaultsay').textContent = '저장하는 중'; await keeping; await backUp(B, true); } if (k === 'open') await vault.open(); if (k === 'move' && await vault.move()) { await keeping; for (const b of store.books) await backUp(b, true); } drawVault(); };
+if (vault) {
+  setInterval(() => backUp(), 120000); addEventListener('blur', () => { if (Date.now() - kept.at > 30000) backUp(); });
+  setTimeout(async () => { const { books } = await vault.info(); for (const b of [...store.books]) if (!books[b.id]) { await keeping; await backUp(b, true); } }, 8000);
+}
+
+/* ---------- 넓은 화면 ----------
+   책의 옆 칸 없이 화면 전체를 쓰는 탭. 여는 함수와 닫는 함수를 적어 둔다 */
+const WIDE = { graphic: { open: openGraphic }, maker: { open: () => { maker ||= HKMaker.start($('balls'), () => { const a = $('makername').getBoundingClientRect(), b = $('balls').getBoundingClientRect(); return [a.left - b.left, a.top - b.top, a.width, a.height]; }); }, shut: () => { maker?.stop(); maker = null; } } };
+let maker = null, wideNow = '';
+function widen() {
+  const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
+  if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }
+}
+/* 바깥 주소는 새 앱이면 기본 브라우저로, 웹이면 새 창으로 연다 */
+async function visit(url) {
+  if (window.harikomiApp) { if (harikomiApp.link && await harikomiApp.link(url)) return; try { await navigator.clipboard.writeText(url); hint('주소를 복사했습니다. 브라우저에 붙여 넣어 주세요.'); } catch { hint(url); } return; }
+  window.open(url, '_blank', 'noopener');
+}
+document.addEventListener('click', e => { const a = e.target.closest?.('a[data-out]'); if (a) { e.preventDefault(); visit(a.href); } });
+
+/* ---------- 오늘의 그래픽 ---------- */
+const gfx = window.harikomiApp?.graphic, GP = { style: '스타일', color: '색', subject: '소재', frame: '구도' }, GERR = { nokey: 'API 키를 먼저 넣어 주세요.', key: '키가 맞지 않습니다. 콘솔에서 새 키를 만들어 다시 넣어 주세요.', balance: 'API 잔액이 모자랍니다. 콘솔에서 충전해 주세요.', busy: '지금은 요청이 많습니다. 잠시 뒤 다시 눌러 주세요.', nsfw: '심사에 걸려 만들지 못했습니다. 요금은 빠지지 않습니다. 조합을 바꿔 보세요.', failed: '힉스필드에서 만들지 못했습니다. 요금은 빠지지 않습니다.', slow: '아직 만들고 있습니다. 조금 뒤 ‘이어서 받기’를 눌러 주세요.', net: '인터넷에 연결하지 못했습니다. ‘이어서 받기’가 보이면 눌러 주세요. 두 번 청구되지 않습니다.', server: '힉스필드가 응답하지 않습니다. 잠시 뒤 다시 눌러 주세요.', input: '힉스필드가 이 요청을 받지 않았습니다.', lock: '이 Mac의 키체인을 쓸 수 없어 키를 저장하지 않았습니다.', twice: '이미 하나를 만들고 있습니다.', none: '이어 받을 그림이 없습니다.', host: '힉스필드의 응답이 이상해서 멈췄습니다.' };
+const gx = { day: '', mix: null, model: 'graphic', size: '4:5', busy: false, say: '', price: null, key: false, pending: false, show: '' }; let gpics = [], gurl = new Map(), gask = 0;
+const gtell = r => r.code === 'input' && r.more ? `${GERR.input} (${r.more})` : GERR[r.code] || GERR.server;
+async function openGraphic() {
+  const d = today(); if (gx.day !== d) { gx.day = d; gx.mix = HKGraphic.today(d); } if (gfx) { const r = await gfx.state(); if (r.ok) { gx.key = r.value.key; gx.pending = r.value.pending; } }
+  const keys = await files('readonly', s => s.getAllKeys(IDBKeyRange.bound('graphic/', 'graphic/\uffff'))) || []; gpics = keys.sort().reverse(); gx.show ||= gpics[0] || ''; drawGraphic(); price();
+}
+async function gimg(k) { if (!gurl.has(k)) { const f = await files('readonly', s => s.get(k)); if (!f) return null; gurl.set(k, { url: URL.createObjectURL(new Blob([f.bytes], { type: `image/${f.type === 'jpg' ? 'jpeg' : f.type}` })), ...f, bytes: null }); } return gurl.get(k); }
+async function price() { if (!gfx || !gx.key || gx.busy) return; const my = ++gask; gx.price = null; const r = await gfx.estimate(HKGraphic.MODELS[gx.model].ep, HKGraphic.body(gx.mix, gx.model, gx.size)); if (my !== gask) return; if (r.ok) gx.price = r.value; else if (r.code === 'key') gx.say = gtell(r); drawGraphic(); }
+const usd = v => '$' + v.toFixed(4).replace(/0{1,2}$/, ''), dayName = d => new Date(d + 'T12:00:00').toLocaleDateString('ko', { month: 'long', day: 'numeric', weekday: 'long' });
+async function drawGraphic() {
+  const M = HKGraphic.MODELS[gx.model], on = gx.show && await gimg(gx.show), strip = await Promise.all(gpics.slice(0, 24).map(async k => [k, await gimg(k)])); if (st.tab !== 'graphic') return;
+  $('gday').textContent = dayName(gx.day);
+  $('gart').innerHTML = on ? `<img src="${on.url}" alt="${esc(on.note?.names || '만든 그래픽')}"><p>${esc(on.note?.names || '')}</p>` : `<div class="gnone">${Object.keys(GP).map(k => `<b>${HKGraphic.PARTS[k][gx.mix[k]][0]}</b>`).join('')}</div>`; $('gart').classList.toggle('busy', gx.busy);
+  $('gmix').innerHTML = Object.entries(GP).map(([k, n]) => `<li><small>${n}</small><b>${HKGraphic.PARTS[k][gx.mix[k]][0]}</b><button type="button" class="round" data-mix="${k}" aria-label="${n} 바꾸기" title="바꾸기">↻</button></li>`).join('');
+  $('gmodel').innerHTML = opt(Object.entries(HKGraphic.MODELS).map(([k, m]) => [k, m.name]), gx.model); $('gsize').innerHTML = opt(M.sizes.map(s => [s, s]), gx.size);
+  $('ggo').disabled = !gx.key || gx.busy; $('ggo').textContent = gx.busy ? '만드는 중' : gx.price != null ? `뽑기 ${usd(gx.price)}` : '뽑기'; $('gmore').hidden = !gx.pending || gx.busy;
+  $('gsay').textContent = gx.say || (!gfx ? '' : gx.key ? '‘뽑기’를 누를 때마다 힉스필드 API 잔액에서 요금이 빠집니다. 조합을 바꾸는 것은 무료입니다.' : '아래에서 API 키를 넣으면 뽑을 수 있습니다.');
+  $('gstrip').innerHTML = strip.filter(q => q[1]).map(([k, q]) => `<li><button type="button" data-pic="${k}" aria-pressed="${k === gx.show}" aria-label="${esc(q.note?.names || '그래픽')}"><img src="${q.url}" alt="" loading="lazy"></button><button type="button" class="gx" data-drop="${k}" aria-label="목록에서 빼기">×</button></li>`).join(''); $('gpast').hidden = !strip.length;
+  $('gkeyform').hidden = !gfx || gx.key; $('gkeyon').hidden = !gx.key; $('gkeyold').hidden = !!gfx; $('gfolder').hidden = !gfx;
+}
+async function takeGraphic(job) {
+  gx.busy = true; gx.say = '힉스필드에서 만들고 있습니다. 보통 1분 안에 끝납니다. 다른 화면으로 가도 계속됩니다.'; drawGraphic(); const r = await job; gx.busy = false;
+  if (r.ok) { const k = `graphic/${new Date().toISOString()}`; await files('readwrite', s => s.put({ bytes: new Uint8Array(r.value.bytes), type: r.value.type, note: r.value.note }, k)); gpics.unshift(k); gx.show = k; gx.say = '‘하리꼬미 그래픽’ 폴더에도 저장했습니다.'; } else gx.say = gtell(r);
+  const s = await gfx.state(); if (s.ok) { gx.key = s.value.key; gx.pending = s.value.pending; } if (st.tab === 'graphic') { drawGraphic(); price(); } else hint(r.ok ? '오늘의 그래픽이 나왔습니다.' : gx.say);
+}
+$('w-graphic').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const { mix, pic, drop } = b.dataset;
+  if (mix) { gx.mix = { ...gx.mix, [mix]: HKGraphic.other(mix, gx.mix[mix]) }; gx.say = ''; drawGraphic().then(() => $('gmix').querySelector(`[data-mix=${mix}]`).focus()); return price(); }
+  if (b.id === 'gshuffle') { for (const k in gx.mix) gx.mix[k] = HKGraphic.other(k, gx.mix[k]); gx.say = ''; drawGraphic(); return price(); } if (b.id === 'gtoday') { gx.mix = HKGraphic.today(gx.day); gx.say = ''; drawGraphic(); return price(); }
+  if (pic) { gx.show = pic; return drawGraphic(); } if (drop) { await files('readwrite', s => s.delete(drop)); const q = gurl.get(drop); if (q) URL.revokeObjectURL(q.url); gurl.delete(drop); gpics = gpics.filter(k => k !== drop); if (gx.show === drop) gx.show = gpics[0] || ''; gx.say = '목록에서 뺐습니다. 폴더에 저장한 파일은 그대로 있습니다.'; return drawGraphic(); }
+  if (b.id === 'ggo' && !gx.busy) takeGraphic(gfx.run(HKGraphic.MODELS[gx.model].ep, HKGraphic.body(gx.mix, gx.model, gx.size), { names: Object.keys(GP).map(k => HKGraphic.PARTS[k][gx.mix[k]][0]).join(', '), day: gx.day })); if (b.id === 'gmore' && !gx.busy) takeGraphic(gfx.resume());
+  if (b.id === 'gfolder') gfx.open(); if (b.id === 'gkeydel') { await gfx.clearKey(); gx.key = false; gx.price = null; gx.say = '이 Mac에서 키를 지웠습니다. 콘솔에서도 지우면 완전히 못 쓰게 됩니다.'; drawGraphic(); }
+});
+$('w-graphic').addEventListener('change', e => { e.stopPropagation(); if (e.target.id === 'gmodel') { gx.model = e.target.value; const l = HKGraphic.MODELS[gx.model].sizes; if (!l.includes(gx.size)) gx.size = l[0]; } else if (e.target.id === 'gsize') gx.size = e.target.value; else return; drawGraphic(); price(); });
+$('gkeyform').onsubmit = async e => { e.preventDefault(); const [a, b] = [$('gkid'), $('gksec')], r = await gfx.setKey(a.value, b.value); a.value = b.value = ''; if (r.ok) { gx.key = true; gx.say = ''; } else gx.say = r.code === 'input' ? '키 두 칸을 콘솔에 보이는 그대로 넣어 주세요.' : gtell(r); drawGraphic(); price(); };
+
 /* ---------- 책장 ---------- */
 let armed = '';
 function drawShelf() {
-  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"><b>${esc(b.title)}</b></span></button><h3>${esc(b.title)}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">내보내기</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('');
+  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"><b>${esc(b.title)}</b></span></button><h3>${esc(b.title)}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('');
 }
-$('shelfbtn').onclick = () => { armed = ''; keep(); drawShelf(); $('shelf').hidden = false; $('closeshelf').focus(); };
+$('shelfbtn').onclick = () => { armed = ''; keep(); drawShelf(); drawVault(); $('shelf').hidden = false; $('closeshelf').focus(); };
 $('closeshelf').onclick = () => { $('shelf').hidden = true; $('shelfbtn').focus(); };
 $('books').onclick = async e => {
   const act = e.target.closest('[data-do]')?.dataset.do, b = store.books.find(b => b.id === e.target.closest('.bk')?.dataset.b); if (!act || !b) return;
   if (act === 'open') return b === B ? $('closeshelf').click() : openBook(b);
-  if (act === 'out') { try { await saveFile(`${b.title}.harikomi.json`, await bookBytes(b), 'application/json'); } catch (err) { console.error(err); hint('내보내지 못했습니다.'); } return; }
-  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); for (const k of ['body', 'cover']) { const f = await files('readonly', s => s.get(`${b.id}/${k}`)); if (f) await files('readwrite', s => s.put(f, `${c.id}/${k}`)); } for (const [k, a] of await readArts(b)) await saveArt(c.id, k, a); }
+  if (act === 'out') { try { await saveFile(`${b.title}.harikomi`, await bookBytes(b), 'application/zip'); } catch (err) { console.error(err); hint('내보내지 못했습니다.'); } return; }
+  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); await copyFiles(b.id, c.id); }
   if (act === 'del') {
     if (armed !== b.id) { armed = b.id; drawShelf(); document.querySelector('.arm').focus(); return; }
-    armed = ''; store.books.splice(store.books.indexOf(b), 1); for (const k of ['body', 'cover']) await files('readwrite', s => s.delete(`${b.id}/${k}`)); for (const k of artKeys(b)) await files('readwrite', s => s.delete(`${b.id}/art/${k}`));
+    armed = ''; store.books.splice(store.books.indexOf(b), 1); await dropBook(b.id);
     if (b === B) { if (!store.books.length) store.books.push(K.newBook('새 책', 148, 210)); await openBook(store.books[0]); $('shelf').hidden = false; }
   }
   keep(); drawShelf();
 };
 async function bring(f) {
-  try { const raw = JSON.parse(await f.text()), b = K.clean(raw); if (store.books.some(x => x.id === b.id)) b.id = K.id(); for (const k of artKeys(b)) { const a = cleanArt(raw.art?.[k]); if (a) await saveArt(b.id, k, a); } store.books.unshift(b); await openBook(b); }
+  try {
+    const { raw, list } = await readBook(new Uint8Array(await f.arrayBuffer())), b = K.clean(raw); if (store.books.some(x => x.id === b.id)) b.id = K.id(); for (const k of artKeys(b)) { const x = cleanArt(raw.art?.[k]); if (x) await saveArt(b.id, k, x); }
+    let lost = false; for (const { key, own, bytes, ...rest } of list) { if (own) lost ||= await files('readwrite', s => s.put({ ...rest, bytes }, `${b.id}/${key}`)) === null; else if (!await files('readonly', s => s.get(key))) { await files('readwrite', s => s.put(bytes.buffer, key)); const n = key.slice(5); if (!myFonts.includes(n)) myFonts.push(n); } }
+    store.books.unshift(b); await openBook(b); if (lost) hint('책은 불러왔지만 함께 든 파일 일부를 저장하지 못했습니다.');
+  }
   catch (e) { console.error(e); $('shelf').hidden = true; hint('하리꼬미에서 내보낸 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
@@ -1827,7 +1920,7 @@ function offerUpdate(u) {
 }
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
-  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') $('save').click(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
+  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') $('save').click(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
 }
 
 const embedded = $('pdf-worker');

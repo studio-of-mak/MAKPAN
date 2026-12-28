@@ -1,0 +1,36 @@
+/* 오늘의 그래픽: 날짜마다 다른 스타일, 색, 소재, 구도를 섞는다. 목록은 앱 업데이트로 바꿀 수 있다.
+   특정 작가, 상표, 작품의 이름은 쓰지 않는다. 글 [화면 이름, 영어 문장] */
+(function (root) {
+  const STYLES = [
+    ['크롬 레터링', 'liquid chrome abstract letterforms, mirror polished metal, invented unreadable glyphs, sharp studio reflections'], ['리소 인쇄', 'risograph print, two overlapping spot inks, visible grain, slight misregistration, uncoated paper'], ['저해상도 3D', 'early 2000s low poly 3D render, pixelated textures, hard shadows, flat colored sky'], ['애시드 그래픽', 'acid graphics poster, warped grids, thorny tribal vector shapes, extreme distortion'],
+    ['유리 블롭', 'translucent glass blobs with caustics, dispersion, soft studio light, macro product render'], ['열화상', 'thermal camera image, false color heat map, soft blurred contours'], ['하프톤 확대', 'extreme halftone dot enlargement, brutal crop, newsprint texture'], ['스캐너 글리치', 'object dragged across a flatbed scanner, stretched smeared scan artifacts, deep black background'],
+    ['풍선 조형', 'glossy inflated 3D shapes, balloon-like seams and folds, playful volume, seamless backdrop'], ['엑스레이', 'x-ray photogram, translucent layered silhouettes, high contrast'], ['모노라인 기호', 'dense field of monoline pictograms, single weight strokes, strict modular grid'], ['클레이 애니', 'handmade clay forms with fingerprints, stop motion set, tiny practical lights'],
+    ['ASCII 노이즈', 'image built from tiny terminal characters and dither noise, unreadable symbols, high density'], ['그라데이션 오라', 'blurred aura gradients, soft grain, floating ellipse, calm negative space'], ['종이 콜라주', 'torn paper collage, tape marks, photocopied textures, rough cut edges'], ['블루프린트', 'exploded technical drawing, thin construction lines, annotation marks without text'],
+    ['네온 와이어프레임', 'glowing wireframe topology, bent mesh surface, dark void'], ['실크스크린', 'screen print with heavy flat ink, three layers, crisp overprint, poster composition'], ['픽셀 디더', '1-bit dithered bitmap landscape, chunky pixels, retro desktop palette'], ['자수 패치', 'dense machine embroidery, thread texture, raised satin stitch emblem without letters'],
+    ['액체 금속 꽃', 'botanical forms cast in liquid metal, iridescent highlights, black studio'], ['만화 스크린톤', 'screentone shading, speed lines, exaggerated ink contours, no characters, no speech bubbles'], ['모듈 타일', 'modular geometric tiles, quarter circles and arcs, rhythmic repetition'], ['필름 이중노출', 'double exposed film photograph, light leaks, coarse grain, silhouettes'],
+    ['초근접 플래시', 'direct flash macro photograph, hard shadow, saturated snapshot aesthetics'], ['캔디 젤', 'candy gel material, subsurface glow, wet highlights, chunky abstract objects'], ['패브릭 시뮬레이션', 'cloth simulation frozen in the air, sharp creases, single light source'], ['데이터 문양', 'generative data pattern, thousands of thin ticks, moire interference'],
+  ];
+  const COLORS = [
+    ['네온그린과 검정', 'neon green and pure black', [[57, 255, 20], [0, 0, 0]]], ['네온블루와 은색', 'electric cyan blue and silver', [[18, 181, 255], [196, 200, 206]]], ['형광 분홍과 진초록', 'fluorescent pink and deep forest green', [[255, 72, 176], [0, 72, 48]]], ['주황과 라일락', 'safety orange and pale lilac', [[255, 92, 0], [201, 178, 255]]],
+    ['흑백', 'strict black and white', [[0, 0, 0], [255, 255, 255]]], ['코발트와 크림', 'cobalt blue and warm cream', [[0, 60, 220], [250, 243, 224]]], ['산성 노랑과 회색', 'acid yellow and concrete grey', [[226, 255, 0], [138, 140, 142]]], ['빨강 한 색', 'a single pure red on white', [[255, 24, 24], [255, 255, 255]]],
+    ['무지갯빛과 검정', 'iridescent spectrum on black', [[160, 90, 255], [0, 230, 200], [0, 0, 0]]], ['민트와 초콜릿', 'mint and dark chocolate brown', [[150, 255, 214], [58, 30, 18]]], ['보라와 네온그린', 'ultraviolet and neon green', [[92, 0, 255], [57, 255, 20]]], ['살구와 하늘', 'apricot and sky blue', [[255, 168, 122], [126, 200, 255]]],
+    ['갈색 종이와 파랑', 'kraft paper brown and pen blue', [[193, 154, 107], [28, 60, 200]]], ['분홍과 빨강', 'baby pink and tomato red', [[255, 190, 210], [235, 42, 30]]],
+  ];
+  const SUBJECTS = [['매듭', 'an impossible knot'], ['열쇠 꾸러미', 'a bunch of oversized keys'], ['해바라기씨', 'a swarm of seeds'], ['접힌 종이', 'a folded sheet of paper'], ['물고기 떼', 'a shoal of fish'], ['계단', 'an endless staircase'], ['귤', 'a peeled tangerine'], ['비둘기', 'a startled pigeon'], ['케이블', 'tangled cables'], ['달팽이', 'a snail'], ['헬멧', 'a visor helmet'], ['의자', 'a lonely chair'], ['번개', 'a lightning bolt'], ['버섯', 'a cluster of mushrooms'], ['눈동자', 'a giant eye'], ['파도', 'a breaking wave'], ['불가사리', 'a starfish'], ['운동화 끈', 'loose shoelaces'], ['거미줄', 'a spider web with dew'], ['얼음', 'a melting ice cube'], ['나침반', 'a compass'], ['고양이 그림자', 'the shadow of a cat'], ['선인장', 'a cactus'], ['구슬', 'marbles rolling'], ['우산', 'an inverted umbrella'], ['화석', 'an ammonite fossil'], ['손', 'a reaching hand'], ['위성', 'a small satellite'], ['딸기', 'a strawberry'], ['낡은 책', 'an open book with flying pages']];
+  const FRAMES = [['정중앙에 하나', 'one centered subject, huge scale'], ['화면 밖으로 넘치게', 'cropped aggressively, bleeding off the edges'], ['촘촘한 반복', 'dense all-over repetition'], ['넓은 여백', 'small subject, vast empty space'], ['비스듬히', 'strong diagonal composition'], ['아래에서 올려다보기', 'worms-eye view, towering'], ['격자 위에', 'arranged on a strict grid with one element breaking out'], ['겹겹이', 'stacked overlapping layers with depth']];
+  const MODELS = { graphic: { name: '그래픽', ep: 'recraft/v4.1/text-to-image', sizes: ['4:5', '3:4', '2:3', '1:1', '3:2', '16:9', '9:16'] }, photo: { name: '사진 느낌', ep: 'higgsfield-ai/soul/v2/standard', sizes: ['3:4', '2:3', '1:1', '4:3', '3:2', '16:9', '9:16'] } };
+  const PARTS = { style: STYLES, color: COLORS, subject: SUBJECTS, frame: FRAMES };
+
+  function rnd(seed) { let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ h >>> 15, 2246822519); h = Math.imul(h ^ h >>> 13, 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+  /* 날마다 순서대로 도는 목록을 섞어, 목록을 다 쓰기 전에는 같은 스타일이 다시 나오지 않는다 */
+  function today(date) {
+    const day = Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5), at = (list, name) => { const n = list.length, round = Math.floor(day / n), r = rnd(`${name}/${round}`), l = list.map((_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l[day - round * n]; };
+    return Object.fromEntries(Object.entries(PARTS).map(([k, l]) => [k, at(l, k)]));
+  }
+  const other = (k, now) => { const n = PARTS[k].length; return (now + 1 + Math.floor(Math.random() * (n - 1))) % n; };
+  function body(mix, model, size) {
+    const [s, c, o, f] = ['style', 'color', 'subject', 'frame'].map(k => PARTS[k][mix[k]]), prompt = `Contemporary experimental graphic artwork of ${o[1]}. ${s[1]}. Color: ${c[1]} only. Composition: ${f[1]}. Bold, fresh, gallery poster quality, no readable text, no logos, no watermark, no border.`;
+    return model === 'photo' ? { prompt, aspect_ratio: size, resolution: '1080p', batch_size: 1, enhance_prompt: true } : { prompt, aspect_ratio: size, resolution: '1k', output_format: 'png', colors: c[2].map(rgb => ({ rgb })) };
+  }
+  root.HKGraphic = { PARTS, MODELS, today, other, body };
+})(typeof window === 'undefined' ? globalThis : window);

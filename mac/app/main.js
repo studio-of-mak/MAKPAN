@@ -1,5 +1,5 @@
 // 하리꼬미 맥 앱의 껍데기. 화면과 계산은 index.html과 fonts.js에 있다. 인터넷은 새 버전을 확인하고 받을 때만 쓴다.
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, net } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, net, safeStorage } = require('electron');
 const fs = require('fs/promises'), path = require('path');
 if (process.env.HARIKOMI_DATA) app.setPath('userData', process.env.HARIKOMI_DATA);
 const REPO = 'https://github.com/studio-of-mak/harikomi', FEED = (!app.isPackaged && process.env.HARIKOMI_FEED) || 'https://raw.githubusercontent.com/studio-of-mak/harikomi/main/';
@@ -8,6 +8,7 @@ async function get(url, max) {
   const b = Buffer.from(await r.arrayBuffer()); if (b.length > max) throw new Error('size'); return b;
 }
 const up = require('./update.js')({ data: app.getPath('userData'), bundled: __dirname, feed: FEED, shell: app.getVersion(), get });
+const keep = require('./keep.js')({ data: app.getPath('userData'), home: process.env.HARIKOMI_BACKUP || app.getPath('documents') });
 let guard = 0;
 let win = null, ready = false, waiting = null, lastDir = '';
 
@@ -57,12 +58,24 @@ ipcMain.on('ready', () => { ready = true; clearTimeout(guard); up.worked().catch
 ipcMain.handle('save', async (e, name, bytes) => {
   if (e.senderFrame !== win?.webContents.mainFrame) return false;
   const ext = path.extname(name).slice(1) || 'pdf';
-  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(lastDir || app.getPath('documents'), path.basename(name)), filters: [{ name: ext === 'pdf' ? 'PDF' : '하리꼬미 책', extensions: [ext] }] });
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(lastDir || app.getPath('documents'), path.basename(name)), filters: [{ name: ext === 'pdf' ? 'PDF' : ext === 'harikomi' ? '하리꼬미 책' : ext.toUpperCase(), extensions: [ext] }] });
   if (r.canceled || !r.filePath) return false;
   await fs.writeFile(r.filePath, bytes); lastDir = path.dirname(r.filePath);
   if (ext === 'pdf') shell.showItemInFolder(r.filePath);
   return true;
 });
+
+/* 화면이 부르는 일. 우리 창에서 온 것만 받는다 */
+const serve = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('sender'); return f(...a); });
+serve('backup', (id, title, bytes) => keep.write(String(id), String(title), bytes));
+serve('backup-info', () => keep.info());
+serve('backup-open', async () => { const { dir } = await keep.info(); await fs.mkdir(dir, { recursive: true }); return shell.openPath(dir); });
+serve('backup-move', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], buttonLabel: '여기에 저장', defaultPath: (await keep.info()).dir }); if (r.canceled || !r.filePaths[0]) return false; await keep.move(r.filePaths[0]); return true; });
+const graphic = require('./graphic.js')({ data: app.getPath('userData'), out: path.join(process.env.HARIKOMI_BACKUP || app.getPath('pictures'), '하리꼬미 그래픽'), lock: safeStorage, fetch: (...a) => net.fetch(...a), ...(!app.isPackaged && process.env.HARIKOMI_API ? { base: process.env.HARIKOMI_API, every: 100 } : {}) });
+for (const k of ['state', 'setKey', 'clearKey', 'estimate', 'run', 'resume']) serve('graphic-' + k, graphic[k]);
+serve('graphic-open', async () => { const { value } = await graphic.state(); await fs.mkdir(value.out, { recursive: true }); return shell.openPath(value.out); });
+const LINKS = /^(https:\/\/((www\.)?instagram\.com|([a-z0-9-]+\.)?higgsfield\.ai|github\.com\/studio-of-mak)(\/|$)|mailto:)/;
+serve('link', url => { if (typeof url !== 'string' || url.length > 20000 || !LINKS.test(url)) return false; return shell.openExternal(url).then(() => true); });
 
 const item = (label, accelerator, what) => ({ label, accelerator, click: () => tell(what) });
 app.whenReady().then(() => {
@@ -71,7 +84,7 @@ app.whenReady().then(() => {
   setInterval(() => { if (win && ready) check(); }, 6 * 3600e3);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '하리꼬미', submenu: [{ role: 'about', label: '하리꼬미에 관하여' }, { label: '업데이트 확인…', click: () => check(true) }, { type: 'separator' }, { role: 'hide', label: '하리꼬미 가리기' }, { role: 'hideOthers', label: '기타 가리기' }, { role: 'unhide', label: '모두 보기' }, { type: 'separator' }, { role: 'quit', label: '하리꼬미 종료' }] },
-    { label: '파일', submenu: [item('열기…', 'CmdOrCtrl+O', 'open'), item('하리꼬미 PDF 저장…', 'CmdOrCtrl+S', 'save'), { type: 'separator' }, { role: 'close', label: '윈도우 닫기' }] },
+    { label: '파일', submenu: [item('열기…', 'CmdOrCtrl+O', 'open'), item('하리꼬미 PDF 저장…', 'CmdOrCtrl+S', 'save'), item('내보내기…', 'CmdOrCtrl+Shift+E', 'export'), { type: 'separator' }, { role: 'close', label: '윈도우 닫기' }] },
     { label: '편집', submenu: [item('되돌리기', 'CmdOrCtrl+Z', 'undo'), { type: 'separator' }, { role: 'cut', label: '오려두기' }, { role: 'copy', label: '복사하기' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '전체 선택' }] },
     { label: '보기', submenu: [{ role: 'zoomIn', label: '확대' }, { role: 'zoomOut', label: '축소' }, { role: 'resetZoom', label: '실제 크기' }, { type: 'separator' }, { role: 'togglefullscreen', label: '전체 화면' }] },
     { label: '윈도우', submenu: [{ role: 'minimize', label: '최소화' }, { role: 'zoom', label: '확대/축소' }] },

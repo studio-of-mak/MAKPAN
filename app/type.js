@@ -199,7 +199,7 @@
 
   /* ---------- 원고 파일 ---------- */
   /* docx와 hwpx는 둘 다 zip 안의 XML이다. 문단 글자만 꺼낸다 */
-  async function unzip(bytes, want) {
+  async function unzip(bytes, want, raws) {
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = []; let e = bytes.length - 22;
     while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw new Error('zip');
@@ -208,7 +208,7 @@
       const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl));
       if (want.test(name)) {
         const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = bytes.subarray(s, s + size);
-        out.push([name, how ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(raw)]);
+        out.push([name, raws ? (how ? new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : raw) : how ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(raw)]);
       }
       p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
     }
@@ -233,6 +233,6 @@
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   }
 
-  const api = { MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
+  const api = { unzip, MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
 })(typeof self !== 'undefined' ? self : this);

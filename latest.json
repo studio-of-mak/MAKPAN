@@ -1,9 +1,9 @@
 {
- "version": "1.7.1",
+ "version": "1.8.0",
  "shell": "1.1.0",
- "notes": "일정 막대를 얇은 알약 모양으로 줄이고, 막대 글자를 검정으로 고쳤습니다.",
+ "notes": "자동 백업, 오늘의 그래픽, 만든 사람 화면을 넣고 왼쪽 메뉴를 묶었습니다. 백업과 그래픽 뽑기는 새 앱을 설치해야 켜집니다.",
  "files": {
-  "index.html": "55fa37eb4c0f90b437d96a92105675fcd84589a52a96de7b093796a53ac13604",
+  "index.html": "2beac38cea9f038dca5d9f497aad540350a7999cc478769d29410de66e97d6cf",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

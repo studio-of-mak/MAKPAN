@@ -4,5 +4,8 @@ contextBridge.exposeInMainWorld('harikomiApp', {
   apply: () => ipcRenderer.send('apply'),
   alive: () => ipcRenderer.send('alive'),
   ready: () => ipcRenderer.send('ready'),
+  backup: { write: (id, title, bytes) => ipcRenderer.invoke('backup', id, title, bytes), info: () => ipcRenderer.invoke('backup-info'), open: () => ipcRenderer.invoke('backup-open'), move: () => ipcRenderer.invoke('backup-move') },
+  graphic: Object.fromEntries(['state', 'setKey', 'clearKey', 'estimate', 'run', 'resume', 'open'].map(k => [k, (...a) => ipcRenderer.invoke('graphic-' + k, ...a)])),
+  link: url => ipcRenderer.invoke('link', url),
   on: cb => ipcRenderer.on('do', (_, what, arg) => cb(what, arg)),
 });

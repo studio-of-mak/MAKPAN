@@ -1,9 +1,9 @@
 {
- "version": "1.9.1",
+ "version": "1.9.2",
  "shell": "1.1.0",
- "notes": "만든 사람 화면을 새로 만들고, 예전 설치본이면 새로 설치하는 방법을 알려 줍니다.",
+ "notes": "설정 칸의 제목을 크고 굵게, 그 아래 묶음 이름과 설명은 흐리게 바꿨습니다.",
  "files": {
-  "index.html": "c02d1f10f206ce42f60d58ad7cc03008fdc276129d1026b0c6c6981f6bc49413",
+  "index.html": "a862e48245adc48eab5e494d973b1988eeb969fad551a40c3cd8a95d8f9c8e0d",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

@@ -2,6 +2,7 @@
    길이는 mm, 원점은 쪽의 왼쪽 위. 글자 크기와 행간은 pt. */
 (function (root) {
   const X = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich, N = typeof module !== 'undefined' && module.exports ? require('./note.js') : root.HKNote;
+  if (typeof module !== 'undefined' && module.exports) root.HKPhoto = require('./photo.js');
   const MM = 72 / 25.4, PT = 1 / MM;
   const NO_START = new Set([..."!%),.:;?]}¢°’”†‡℃〆〉》」』】〕…‥·、。々〜～！％），．：；？］｝"]), NO_END = new Set([..."([{£¥‘“〈《「『【〔（［｛"]);
   const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
@@ -71,20 +72,24 @@
   const grid = (m, f) => ({ rows: Math.max(0, Math.floor((f.h - m.size * PT) / (m.lead * PT) + 1e-6) + 1), cols: Math.max(0, Math.floor(f.w / (m.size * PT * (1 + m.track / 100)) + 1e-6)) });
 
   /* text를 쪽마다 앉힌다. masterAt(k): k번째 쪽의 마스터, sideAt(k): 'L'|'R', face(m): 글꼴
-     줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다 */
-  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {}, rich, trace }) {
+     줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다.
+     holes(k): k번째 쪽에서 글이 피할 네모들(쪽 안의 mm). 줄마다 남은 자리 가운데 가장 넓은 곳에 앉히고, 다섯 자가 안 들어가면 한 행간씩 내려간다 */
+  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {}, holes = () => [], rich, trace }) {
     const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
-    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false; const starts = [], Q = X.begin(rich), foot = Q?.fn && N.feet(Q, { styleOf, compose, faceOf }); let next = 0;
+    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false, hs = holes(0); const starts = [], Q = X.begin(rich), foot = Q?.fn && N.feet(Q, { styleOf, compose, faceOf }); let next = 0;
     const page = () => {
       foot?.close(pages[k].lines, fi);
       dead = pages[k].lines.length ? 0 : dead + 1;
       if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
-      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); pages.push({ lines: [] }); foot?.open(m, fr[0]); return true;
+      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); hs = holes(k); pages.push({ lines: [] }); foot?.open(m, low(fr[0])); return true;
     };
-    const skip = () => { if (fi + 1 >= fr.length) return page(); foot?.close(pages[k].lines, fi); fi++; y = 0; foot?.open(m, fr[fi]); return true; }; // 다음 영역으로
-    foot?.open(m, fr[0]);
+    // 각주는 영역 아래 끝에 걸친 이미지의 위에 놓는다
+    const low = f => { let h = f?.h; for (const q of f ? hs : []) if (q.x < f.x + f.w && q.x + q.w > f.x && q.y + q.h > f.y + f.h - 2 * m.lead * PT && q.y - f.y > 4 * m.lead * PT) h = Math.min(h, q.y - f.y); return f && h < f.h ? { ...f, h } : f; };
+    const skip = () => { if (fi + 1 >= fr.length) return page(); foot?.close(pages[k].lines, fi); fi++; y = 0; foot?.open(m, low(fr[fi])); return true; }; // 다음 영역으로
+    foot?.open(m, low(fr[0]));
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
-    const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h - (foot ? foot.used : 0) + 1e-6) return f; if (!skip()) return null; } };
+    const slot = (f, tall, least) => { let l = [[0, f.w]]; for (const q of hs) if (q.y < f.y + y + tall - 1e-6 && q.y + q.h > f.y + y + 1e-6) l = l.flatMap(([a, b]) => [[a, Math.min(b, q.x - f.x)], [Math.max(a, q.x + q.w - f.x), b]].filter(r => r[1] - r[0] > .01)); const b = l.reduce((a, r) => r[1] - r[0] > a[1] - a[0] + 1e-6 ? r : a, [0, 0]); return b[1] - b[0] >= Math.min(f.w, least) - 1e-6 ? { x: b[0], w: b[1] - b[0] } : null; };
+    const room = (size, need, lead) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= (foot?.used ? low(f).h - foot.used : f.h) + 1e-6) { const s = hs.length ? slot(f, size * PT, size * PT * 5) : { x: 0, w: f.w }; if (s) return s; y += lead * PT; continue; } if (!skip()) return null; } };
     for (let at = 0; at < paras.length; at++) {
       let raw = paras[at]; const own = ps[at], base = next; next += raw.length + 1;
       if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
@@ -93,7 +98,7 @@
       let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word', R?.refs && N.MARK);
       if (y > 0) y += S.gap * PT;
       while (i < us.length) {
-        const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0); if (!f) break;
+        const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0, S.lead); if (!f) break;
         if (m !== was) { S = styleOf(m, sid, own); was = m; } if (first) starts[at] = k;
         const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), pen = R && X.pen(R, S, faceOf), wd = pen ? pen.wd : t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em * hs; }, spw = (A.adv(' ') + tr) * em * hs;
         const ind = S.left + (first && (S.align === 'justify' || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right - (pen ? pen.room : 0));
@@ -117,12 +122,12 @@
           let sp = 0, n = 0; run.forEach((r, q) => { n += [...r.t].length; if (q < run.length - 1) sp += r.sp; }); n += sp;
           space = sp ? Math.min(extra / sp, em * .5) : 0; if (n > 1) char = Math.max(0, extra - space * sp) / (n - 1);
         }
-        let px = ind + (S.align === 'center' ? extra / 2 : S.align === 'right' ? extra : 0), t = '', sx = px, sa = 0;
+        let px = f.x + ind + (S.align === 'center' ? extra / 2 : S.align === 'right' ? extra : 0), t = '', sx = px, sa = 0;
         run.forEach((r, q) => {
           if (!t) sa = r.at; t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push(pen ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}) });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.x + f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}) });
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
@@ -132,9 +137,10 @@
     return { pages, over, empty: over && dead > 40, starts };
   }
 
-  /* 쪽 목록 → PDF. page: { lines, master, side, label, head, num }
+  /* 쪽 목록 → PDF. page: { lines, master, side, label, head, num, pics }
+     pics는 [이미지, 캡션]들이고 photo(d, 파일 이름)이 그림을 넣고 이름표를 돌려준다.
      num은 글이 없는 쪽 한가운데에 찍는 가제본용 쪽번호 */
-  async function draw(PDFLib, faceOf, pages, w, h) {
+  async function draw(PDFLib, faceOf, pages, w, h, photo) {
     const { PDFDocument, PDFName, StandardFonts } = PDFLib, d = await PDFDocument.create(), ctx = d.context, b = 3;
     const helv = await d.embedFont(StandardFonts.Helvetica), used = new Map(), F = v => (Math.round(v * 1e4) / 1e4).toString();
     const need = m => {
@@ -147,10 +153,12 @@
       pg.setTrimBox(b * MM, b * MM, w * MM, h * MM); pg.setBleedBox(0, 0, (w + 2 * b) * MM, (h + 2 * b) * MM);
       const at = (x, y) => `${F((x + b) * MM)} ${F((h - y + b) * MM)}`;
       const text = (font, size, tc, x, y, t, hs = 100) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${hs === 100 ? '' : `${F(hs)} Tz `}${at(x, y)} Td <${u.enc(t)}> Tj ${hs === 100 ? '' : '100 Tz '}ET`); };
-      if (p.lines?.length) {
+      const Xs = {}, pics = []; for (const [q, cap] of p.pics || []) { const ref = await photo(d, q.f); if (ref) { Xs['P' + q.f] = ref; ops.push(root.HKPhoto.ops(q, 'P' + q.f, at, F)); } if (cap) pics.push(cap); }
+      if (p.lines?.length || p.pics?.length) {
         const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
         const fr = areas(m, p.side, w);
-        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; if (l.rule) ops.push(`${at(f.x, f.y + l.y)} ${F(l.rule[0] * MM)} ${F(l.rule[1] * MM)} re f`); for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, s.size || l.size, s.tc ?? l.tc, f.x + s.x, f.y + l.y - (s.up || 0), s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } }
+        const put = (l, f) => { need(l); paint(l.ink || 'k'); if (l.rule) ops.push(`${at(f.x, f.y + l.y)} ${F(l.rule[0] * MM)} ${F(l.rule[1] * MM)} re f`); for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, s.size || l.size, s.tc ?? l.tc, f.x + s.x, f.y + l.y - (s.up || 0), s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } };
+        for (const c of pics) for (const l of c.lines) put(l, c); for (const l of p.lines || []) put(l, fr[l.f]);
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
         for (const q of line || []) { need(q); paint(q.ink); const A = used.get(q.font).A, wd = [...q.t].reduce((a, c) => a + A.adv(c), 0) * q.size * PT; text(q.font, q.size, 0, q.x - (q.a === 'r' ? wd : q.a === 'c' ? wd / 2 : 0), q.y, q.t); }
       } else if (p.num) {
@@ -158,7 +166,7 @@
         ops.push('0 0 0 .75 k', `BT /H ${F(z)} Tf ${at((w - tw) / 2, h / 2 + z * .34 * PT)} Td (${p.num}) Tj ET`);
       }
       sigs.push(hash(ops.join('\n') + w + 'x' + h));
-      pg.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops.join('\n')))); pg.node.set(PDFName.of('Resources'), ctx.obj({ Font: Fs }));
+      pg.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops.join('\n')))); pg.node.set(PDFName.of('Resources'), ctx.obj({ Font: Fs, ...(p.pics?.length ? { XObject: Xs } : {}) }));
     }
     for (const u of used.values()) embed(PDFLib, ctx, u);
     return { bytes: await d.save(), sigs };

@@ -199,7 +199,7 @@
   };
   /* 책의 지금 모습을 규칙이 읽는 꼴로 */
   api.gather = async function (A, still) {
-    const W = A.jobs.body, V = A.jobs.cover, { B, st, grid } = A, sample = W.isSample, sc = await api.scans(W.doc, still), cs = sc && !V.isSample ? await api.scans(V.doc, still) : []; if (!sc || !cs) return null;
+    const W = A.jobs.body, V = A.jobs.cover, { B, st, grid } = A, sample = W.isSample, sc = await api.scans(await A.fullDoc(W), still), cs = sc && !V.isSample ? await api.scans(V.doc, still) : []; if (!sc || !cs) return null;
     const pages = grid.map((g, i) => {
       const src = g.no ? W.src[g.no - 1] : null, sn = src && sc[src.no - 1], inner = st.binding === 'nup' ? '' : A.sideOf(i) === 'R' ? 'l' : 'r';
       const kind = g.f === null ? 'pad' : !g.no ? 'blank' : sample ? W.full?.[g.no - 1] || sn?.images.length ? '' : 'wait' : sn && !sn.n ? 'blank' : '';

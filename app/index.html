@@ -46,7 +46,7 @@ aside{overflow:auto;background:var(--panel);padding:16px 18px}
 .ix{display:inline-block;flex:none;position:relative;width:12px;height:16px;background:#cfcfcf;border-radius:1px;vertical-align:-3px}.ix::after{content:"";position:absolute;right:0;top:calc(var(--k)*2.5px + .5px);width:5px;height:3px;background:#111}.ix.none{background:none;box-shadow:inset 0 0 0 1px #8a8a8a}.ix.none::after{display:none}
 
 #mid{display:flex;flex-direction:column}
-[data-tab=text] #stagebox,[data-tab=plan] #stagebox,[data-tab=master] :is(#stagebox,#side,#over),body:not([data-tab=master]) :is(#mpane,#mside),body:not([data-tab=fx]) :is(#fpane,#fside),body:not([data-tab=pages]) #pgpane,body:not([data-tab=spread]) #sppane,:is([data-tab=pages],[data-tab=spread]) :is(#stagebox,#right),[data-tab=fx] :is(#stagebox,#side,#over),:is(body:not([data-tab=text]),body:not([data-writing])) #pside,[data-tab=text][data-writing] #over,body:not([data-tab=text]) #textpane,body:not([data-tab=plan]) #plan,[data-tab=text] #side,[data-tab=plan] #side,[data-tab=body] #over,[data-tab=cover] #over{display:none}
+[data-tab=text] #stagebox,[data-tab=plan] #stagebox,[data-tab=master] :is(#stagebox,#side,#over),body:not([data-tab=master]) :is(#mpane,#mside),body:not([data-tab=fx]) :is(#fpane,#fside),body:not([data-tab=pages]) #pgpane,body:not([data-tab=spread]) #sppane,:is([data-tab=pages],[data-tab=spread]) :is(#stagebox,#right),[data-tab=fx] :is(#stagebox,#side,#over),:is(body:not([data-tab=text]),body:not([data-writing])) #pside,[data-tab=text][data-writing] #over,body:not([data-tab=text]) #textpane,body:not([data-tab=plan]) #plan,[data-tab=text] #side,[data-tab=plan] #side,[data-tab=body] #over,[data-tab=cover] #over,body:not([data-tab=photo]) #phpane,[data-tab=photo] :is(#stagebox,#side,#over),body:not([data-tab=photo],[data-tab=master][data-ph]) #phside,[data-tab=master][data-ph] #mside{display:none}
 #stagebox{flex:1;min-height:0;display:flex;flex-direction:column}
 #stagebox{background:var(--bg)}.tools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;min-height:40px;padding:0 18px 6px}
 #gridtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
@@ -272,7 +272,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 #rtback mark.n{background:#1700f2;box-shadow:none;border-radius:3px}#rtback mark.b{-webkit-text-stroke:1px var(--ink)}
 </style></head><body data-tab="body">
 <nav id="rail" aria-label="화면"><button type="button" id="shelfbtn" aria-label="책장 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM8 4h4v16H8zM13 5l4-1 3 15-4 1z"/></svg>책장</button>
-  <div id="mode" role="radiogroup" aria-label="화면"><div class="grpm"><h2>기획</h2><label><input class="vh" type="radio" name="tab" value="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h14M5 18h8"/></svg>원고</label><label class="lng"><input class="vh" type="radio" name="tab" value="pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v14H3zM10 5h4v14h-4zM14 5h7v14h-7zM5.500 9h2M16.500 9h2M16.500 12h2"/></svg><span>페이지<wbr>네이션</span></label><label><input class="vh" type="radio" name="tab" value="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h9M13 18h7"/></svg>일정</label></div><div class="grpm"><h2>조판</h2><label><input class="vh" type="radio" name="tab" value="master"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 4v16"/><path d="M6.5 7.500h3v8h-3zM14.500 7.500h3v8h-3z"/></svg>마스터</label><label><input class="vh" type="radio" name="tab" value="spread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h8v7H3zM13 4h8v7h-8zM3 14h8v7H3zM13 14h8v7h-8zM7 4v7M17 4v7M7 14v7M17 14v7"/></svg>펼쳐 보기</label><label><input class="vh" type="radio" name="tab" value="cover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8zM11 5h2v14h-2z"/></svg>표지</label></div><div class="grpm"><h2>인쇄</h2><label><input class="vh" type="radio" name="tab" value="body"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 12h18M9 5v14M15 5v14"/></svg>인쇄판</label><label><input class="vh" type="radio" name="tab" value="fx"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/><circle cx="11.500" cy="14" r="3"/></svg>가공</label><label><input class="vh" type="radio" name="tab" value="riso"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9.500" r="5.500"/><circle cx="15" cy="9.500" r="5.500"/><circle cx="12" cy="15" r="5.500"/></svg>리소</label></div><div class="grpm"><h2>스튜디오</h2><label><input class="vh" type="radio" name="tab" value="graphic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 15l5-5 4 4 3-3 4 4"/><circle cx="15.500" cy="8.500" r="1.500"/></svg>그래픽</label><label><input class="vh" type="radio" name="tab" value="maker"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4.500 4-6 7.500-6s6.500 1.500 7.500 6"/></svg>만든 사람</label></div></div></nav>
+  <div id="mode" role="radiogroup" aria-label="화면"><div class="grpm"><h2>기획</h2><label><input class="vh" type="radio" name="tab" value="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h14M5 18h8"/></svg>원고</label><label class="lng"><input class="vh" type="radio" name="tab" value="pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v14H3zM10 5h4v14h-4zM14 5h7v14h-7zM5.500 9h2M16.500 9h2M16.500 12h2"/></svg><span>페이지<wbr>네이션</span></label><label><input class="vh" type="radio" name="tab" value="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h9M13 18h7"/></svg>일정</label></div><div class="grpm"><h2>조판</h2><label><input class="vh" type="radio" name="tab" value="master"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 4v16"/><path d="M6.5 7.500h3v8h-3zM14.500 7.500h3v8h-3z"/></svg>마스터</label><label><input class="vh" type="radio" name="tab" value="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.500"/></svg>이미지</label><label><input class="vh" type="radio" name="tab" value="spread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h8v7H3zM13 4h8v7h-8zM3 14h8v7H3zM13 14h8v7h-8zM7 4v7M17 4v7M7 14v7M17 14v7"/></svg>펼쳐 보기</label><label><input class="vh" type="radio" name="tab" value="cover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8zM11 5h2v14h-2z"/></svg>표지</label></div><div class="grpm"><h2>인쇄</h2><label><input class="vh" type="radio" name="tab" value="body"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 12h18M9 5v14M15 5v14"/></svg>인쇄판</label><label><input class="vh" type="radio" name="tab" value="fx"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/><circle cx="11.500" cy="14" r="3"/></svg>가공</label><label><input class="vh" type="radio" name="tab" value="riso"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9.500" r="5.500"/><circle cx="15" cy="9.500" r="5.500"/><circle cx="12" cy="15" r="5.500"/></svg>리소</label></div><div class="grpm"><h2>스튜디오</h2><label><input class="vh" type="radio" name="tab" value="graphic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 15l5-5 4 4 3-3 4 4"/><circle cx="15.500" cy="8.500" r="1.500"/></svg>그래픽</label><label><input class="vh" type="radio" name="tab" value="maker"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4.500 4-6 7.500-6s6.500 1.500 7.500 6"/></svg>만든 사람</label></div></div></nav>
 <header class="bar0"><div class="who"><input id="title" aria-label="책 제목" maxlength="120" spellcheck="false"></div>
   <button type="button" class="chip" id="oldapp" hidden>새 앱 설치 필요</button><button type="button" id="newver" hidden></button><button type="button" class="chip" id="listbtn" aria-pressed="false">원고 차례</button><button type="button" class="round" id="undo" aria-label="되돌리기" title="되돌리기 (⌘Z)">↺</button><button type="button" class="round" id="help" aria-label="쓰는 법" title="쓰는 법">?</button></header>
 <footer id="ticket"><div id="chips" aria-label="작업표"></div><button id="export" type="button">내보내기</button><button id="save" type="button" disabled title="인쇄판을 PDF로 저장">PDF 저장</button></footer>
@@ -303,6 +303,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
    <ul id="flist"></ul>
    <div class="ph"><div><h2>삽지</h2><p>본문과 따로 인쇄해 끼우는 종이입니다. 쪽수, 대수, 책등 두께에는 더하지 않습니다.</p></div><button type="button" class="chip" id="fslip">삽지 추가</button></div>
    <ul id="fslips"></ul></section>
+  <section id="phpane" aria-label="이미지"></section>
   <section class="pane" id="plan"><div class="ph"><div><h2>일정</h2><p>막대를 끌면 날짜가 옮겨지고, 양 끝을 끌면 기간이 바뀝니다. 처음 날짜는 납품일에서 주말과 공휴일을 빼고 거꾸로 센 어림값입니다.</p></div><label>납품일<input type="date" id="due"></label></div><div id="gantt"></div><details id="bystages"><summary>표로 고치기</summary><div id="stages"></div></details><label class="offs">더 쉬는 날<input id="off" placeholder="예: 2027-02-10, 2027-02-11"></label></section>
 </div>
 <aside id="right">
@@ -310,6 +311,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
  <div id="mside"></div>
  <div id="pside"></div>
  <div id="fside"></div>
+ <div id="phside"></div>
  <div id="side">
   <p id="sum" aria-live="polite">불러오는 중</p><span id="tip"></span>
   <h3>확인할 것</h3><ul class="card msgs" id="msgs" aria-live="polite"></ul>
@@ -340,6 +342,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <p>원고에서 ‘글’을 누르면 글을 쓰거나 txt, docx, hwpx 파일을 가져올 수 있습니다. 글은 마스터 탭에서 그린 영역을 따라 자동으로 여러 쪽에 앉습니다. 마스터 탭의 ‘글 넣기’에 바로 써도 같은 원고가 됩니다. 어디서 붙여 넣어도 글자만 들어오고 모양은 늘 마스터를 따릅니다. 나눔 글꼴에는 한자가 거의 없으니, 한자가 있으면 마스터 탭에서 다른 글꼴 파일을 추가하세요.</p>
   <p>글을 쓰는 화면의 오른쪽에서 단락 스타일과 속성을 정합니다. ‘스타일 전체’를 바꾸면 그 마스터를 쓰는 모든 쪽에, ‘고른 문단만’을 바꾸면 고른 문단에만 적용됩니다.</p>
   <p>‘인디자인으로 내보내기’는 글, 마스터, 단락 스타일, 쪽 배열을 IDML 파일로 저장합니다. 압축을 풀고 인디자인에서 여세요. 줄이 바뀌는 자리는 인디자인에서 조금 달라질 수 있습니다.</p>
+  <p>이미지 탭에서는 쪽 위에 사진을 끌어다 놓거나 ⌘V로 붙입니다. 여러 장을 한꺼번에 놓으면 한 쪽에 하나씩 이어서 들어갑니다. 모서리를 끌면 크기가, 변을 끌면 잘리는 자리가 바뀌고, 두 번 누르면 상자 안의 그림을 옮깁니다. ⌥를 누르고 끌면 안내선에 붙지 않습니다. 마스터 탭에 놓은 이미지는 그 마스터를 쓰는 모든 쪽에 나옵니다.</p>
   <p>일정 탭에서는 막대를 끌어 날짜를 옮기고, 양 끝을 끌어 기간을 바꿉니다. 원을 누르면 진행이 1/4씩 채워지고, 막대를 누르면 이름과 색을 바꿀 수 있습니다.</p>
   <p>펼침면에서 쪽을 끌면 순서가 바뀝니다. ⇧나 ⌘를 누르고 눌러 여러 쪽을, 두 번 눌러 원고 하나를 통째로 고릅니다. 고른 뒤 아래 단추로 빈 쪽을 넣거나 빼고, 쪽마다 다른 마스터를 입힙니다.</p>
   <p>인쇄판 탭에 완성한 PDF를 넣으면 빈 책이 실제 쪽으로 바뀝니다. 쪽을 누르면 그 쪽이 앉는 인쇄판이 위에 나오고, 인쇄판의 쪽을 누르면 아래에서 그 쪽을 찾아갑니다. ← → 키로 넘길 수 있습니다.</p>
@@ -376,6 +379,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <script src="spec.js"></script>
 <script src="proof.js"></script>
 <script src="toc.js"></script>
+<script src="photo.js"></script>
 <script src="book.js"></script>
 <script src="type.js"></script>
 <script src="idml.js"></script>
@@ -386,5 +390,6 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <script src="intro.js"></script>
 <script src="richui.js"></script>
 <script src="check.js"></script>
+<script src="photoui.js"></script>
 <script src="app.js"></script>
 </body></html>

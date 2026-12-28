@@ -41,12 +41,16 @@
     const story = (id, name, body) => { stories.push(id); out.push([`Stories/Story_${id}.xml`, pkg('Story', `<Story Self="${id}" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="${x(name)}" AppliedNamedGrid="n"><StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection"/>${body}</Story>`)]); };
     const range = (style, content, attr = '', br = false, chars = '', props = '') => `<ParagraphStyleRange AppliedParagraphStyle="${style}"${attr}><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"${chars}>${props}${content ? `<Content>${content}</Content>` : ''}${br ? '<Br/>' : ''}</CharacterStyleRange></ParagraphStyleRange>`;
     /* 글상자. x, y, fw, fh는 쪽 안의 mm, side는 어느 쪽에 놓이는지, first는 첫 밑줄까지의 pt */
-    const frame = ({ id, st, side, f, pad = 0, prev = 'n', next = 'n', first, name = '' }) => {
+    const frame = ({ id, st, side, f, pad = 0, prev = 'n', next = 'n', first, name = '', skip = false, wrap = '' }) => {
       const x0 = (side === 'L' ? -W : 0) + f.x * MM, y0 = f.y * MM - H / 2, x1 = x0 + f.w * MM, y1 = y0 + f.h * MM;
-      return `<TextFrame Self="${id}" ParentStory="${st}" PreviousTextFrame="${prev}" NextTextFrame="${next}" ContentType="TextType" AppliedObjectStyle="ObjectStyle/$ID/[None]" ItemLayer="hkLayer" Name="${x(name)}" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>${[[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(p => { const q = `${n(p[0])} ${n(p[1])}`; return `<PathPointType Anchor="${q}" LeftDirection="${q}" RightDirection="${q}"/>`; }).join('')}</PathPointArray></GeometryPathType></PathGeometry></Properties><TextFramePreference TextColumnCount="1" FirstBaselineOffset="FixedHeight" MinimumFirstBaselineOffset="${n(first)}" VerticalJustification="TopAlign" AutoSizingType="Off"><Properties><InsetSpacing type="list">${`<ListItem type="unit">${n(pad * MM)}</ListItem>`.repeat(4)}</InsetSpacing></Properties></TextFramePreference></TextFrame>`;
+      return `<TextFrame Self="${id}" ParentStory="${st}" PreviousTextFrame="${prev}" NextTextFrame="${next}" ContentType="TextType" AppliedObjectStyle="ObjectStyle/$ID/[None]" ItemLayer="hkLayer" Name="${x(name)}" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>${[[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(p => { const q = `${n(p[0])} ${n(p[1])}`; return `<PathPointType Anchor="${q}" LeftDirection="${q}" RightDirection="${q}"/>`; }).join('')}</PathPointArray></GeometryPathType></PathGeometry></Properties>${wrap}<TextFramePreference${skip ? ' IgnoreWrap="true"' : ''} TextColumnCount="1" FirstBaselineOffset="FixedHeight" MinimumFirstBaselineOffset="${n(first)}" VerticalJustification="TopAlign" AutoSizingType="Off"><Properties><InsetSpacing type="list">${`<ListItem type="unit">${n(pad * MM)}</ListItem>`.repeat(4)}</InsetSpacing></Properties></TextFramePreference></TextFrame>`;
     };
     const page = (id, name, side, m, master, color) => { const q = m?.m || { t: 0, b: 0, i: 0, o: 0, c: 1, g: 0 }, left = side === 'L';
       return `<Page Self="${id}" Name="${x(name)}" AppliedMaster="${master}" OverrideList="" MasterPageTransform="1 0 0 1 0 0" TabOrder="" GridStartingPoint="TopOutside" UseMasterGrid="true" GeometricBounds="0 0 ${n(H)} ${n(W)}" ItemTransform="1 0 0 1 ${n(left ? -W : 0)} ${n(-H / 2)}">${color ? `<Properties><PageColor type="enumeration">${color}</PageColor></Properties>` : ''}<MarginPreference ColumnCount="${q.c || 1}" ColumnGutter="${n((q.g || 0) * MM)}" Top="${n(q.t * MM)}" Bottom="${n(q.b * MM)}" Left="${n(q.i * MM)}" Right="${n(q.o * MM)}" ColumnDirection="Horizontal"/></Page>`; };
+
+    /* 이미지와 캡션. 캡션 상자는 그림의 글 피하기에 밀리지 않게 한다 */
+    const Ph = root.HKPhoto || require('./photo.js'), pics = (list, m, side, key) => (list || []).map((q, i) => { const o = { to: (a, b) => [(side === 'L' ? -W : 0) + a * MM, b * MM - H / 2], data: f => d.photo?.get(f), n, x }, c = q.cap.trim() && d.capOf?.(q, m), g = n(q.gap * MM), s = T.styleOf(m, q.cst); let out = Ph.idml(q, `${key}${i}`, o);
+      if (c) { const st = `${key}c${i}`; story(st, q.name, q.cap.replace(/\s+$/, '').split('\n').map((t, a, l) => range(sty(m, q.cst), x(t.trim()), '', a < l.length - 1)).join('\n')); out += frame({ id: `${key}t${i}`, st, side, name: '캡션', f: { x: c.x, y: c.y, w: c.w, h: c.h + s.size * PT * .3 }, first: s.size * ASC, skip: true, wrap: Ph.wrap(q.wrap, '0', g, g, g) }); } return out; }).join('');
 
     /* 마스터. 쪽번호나 면주가 빠지는 쪽(앞부분 등)에는 그것만 뺀 마스터를 따로 둔다 */
     const kinds = new Map(), longest = Math.max(1, ...d.pages.map(p => (p.label || '').length));
@@ -60,13 +64,14 @@
       const full = kinds.get(`${m.id}-${+(m.folio !== 'none')}${+(m.folio !== 'none' && m.head !== 'none')}`).id === id, name = m.name + (full ? '' : num ? ' (면주 없음)' : head ? ' (쪽번호 없음)' : ' (쪽번호와 면주 없음)');
       let body = '';
       for (const side of ['L', 'R']) {
+        body += pics(Ph.onMaster(m, side, w), m, side, `${id}p${side}`);
         T.frames(m, side, w).forEach((f, i) => { const st = `${id}s${side}${i}`; story(st, '', range(sty(m), '')); body += frame({ id: `${id}f${side}${i}`, st, side, f, pad: m.pad, first: m.size * ASC }); });
         if (m.folio === 'none') continue;
         const mark = { label: num ? '0'.repeat(longest) : '', head: head ? '면주' : '', side };
         for (const q of T.folio(m, mark, w, h)) {
           const isNum = !!q.no, st = `${id}${isNum ? 'n' : 't'}${side}`, wide = isNum ? Math.min(w / 3, 40) : Math.max(10, w - Math.abs((q.a === 'r' ? w : 0) - q.x) - m.fx), size = q.size * PT;
           story(st, '', range(`ParagraphStyle/hk-${m.id}-${isNum ? 'f' : 'h'}`, isNum ? '<?ACE 18?>' : m.head === 'title' ? x(d.title) : '<?ACE 19?>', ` Justification="${{ l: 'LeftAlign', c: 'CenterAlign', r: 'RightAlign' }[q.a]}"`));
-          body += frame({ id: `${id}${isNum ? 'N' : 'T'}${side}`, st, side, name: isNum ? '쪽번호' : '면주', first: q.size * ASC, f: { x: q.x - (q.a === 'r' ? wide : q.a === 'c' ? wide / 2 : 0), y: q.y - size * ASC, w: wide, h: size * 1.6 } });
+          body += frame({ id: `${id}${isNum ? 'N' : 'T'}${side}`, st, side, name: isNum ? '쪽번호' : '면주', skip: true, first: q.size * ASC, f: { x: q.x - (q.a === 'r' ? wide : q.a === 'c' ? wide / 2 : 0), y: q.y - size * ASC, w: wide, h: size * 1.6 } });
         }
       }
       const sfx = [...kinds.values()].filter(q => q.m === m).findIndex(q => q.id === id), prefix = m.letter + (sfx || '');
@@ -75,7 +80,7 @@
     }
 
     /* 원고마다 글상자를 쪽 순서대로 잇는다 */
-    const on = d.pages.map(() => '');
+    const on = d.pages.map((p, i) => p.master ? pics(p.pics, p.master, p.side, `hkG${i}p`) : '');
     d.items.forEach((it, q) => {
       const chain = [], byK = new Map(); d.pages.forEach((p, i) => { if (p.item === it.id) byK.set(p.k, i); });
       for (const k of [...byK.keys()].sort((a, b) => a - b)) { const i = byK.get(k), p = d.pages[i]; T.frames(p.master, p.side, w).forEach((f, a) => chain.push({ i, f, side: p.side, first: (it.tops?.get(`${k}:${a}`) || p.master.size) * ASC, m: p.master })); }
@@ -114,7 +119,7 @@
 <RootParagraphStyleGroup Self="hkPS"><ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]" Imported="false" FillColor="Color/Black" PointSize="10" Justification="LeftAlign"><Properties><Leading type="enumeration">Auto</Leading><AppliedFont type="string">${x([...fams.keys()][0])}</AppliedFont></Properties></ParagraphStyle>
 ${styles}</RootParagraphStyleGroup>
 <RootObjectStyleGroup Self="hkOS"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0"/></RootObjectStyleGroup>`)]);
-    out.push(['Resources/Preferences.xml', pkg('Preferences', `<DocumentPreference PageHeight="${n(H)}" PageWidth="${n(W)}" PagesPerDocument="${d.pages.length}" FacingPages="true" DocumentBleedTopOffset="${n(BLEED * MM)}" DocumentBleedBottomOffset="${n(BLEED * MM)}" DocumentBleedInsideOrLeftOffset="${n(BLEED * MM)}" DocumentBleedOutsideOrRightOffset="${n(BLEED * MM)}" DocumentBleedUniformSize="true" AllowPageShuffle="true" PageBinding="${d.rtl ? 'RightToLeft' : 'LeftToRight'}" ColumnDirection="Horizontal" Intent="PrintIntent"/><TextPreference SmartTextReflow="false"${noted ? ` SuperscriptSize="${N.SMALL * 100}" SuperscriptPosition="${N.UP * 100}"` : ''}/>${noted ? N.option(T.styleOf(d.masters[0], 'foot'), noted.rich.tail, sty(d.masters[0], 'foot'), n) : ''}<ViewPreference HorizontalMeasurementUnits="Millimeters" VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin"/>`)]);
+    out.push(['Resources/Preferences.xml', pkg('Preferences', `<DocumentPreference PageHeight="${n(H)}" PageWidth="${n(W)}" PagesPerDocument="${d.pages.length}" FacingPages="true" DocumentBleedTopOffset="${n(BLEED * MM)}" DocumentBleedBottomOffset="${n(BLEED * MM)}" DocumentBleedInsideOrLeftOffset="${n(BLEED * MM)}" DocumentBleedOutsideOrRightOffset="${n(BLEED * MM)}" DocumentBleedUniformSize="true" AllowPageShuffle="true" PageBinding="${d.rtl ? 'RightToLeft' : 'LeftToRight'}" ColumnDirection="Horizontal" Intent="PrintIntent"/><TextPreference SmartTextReflow="false" AbutTextToTextWrap="false"${noted ? ` SuperscriptSize="${N.SMALL * 100}" SuperscriptPosition="${N.UP * 100}"` : ''}/>${noted ? N.option(T.styleOf(d.masters[0], 'foot'), noted.rich.tail, sty(d.masters[0], 'foot'), n) : ''}<ViewPreference HorizontalMeasurementUnits="Millimeters" VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin"/>`)]);
     out.push(['XML/BackingStory.xml', pkg('BackingStory', '<XmlStory Self="hkBack" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n"/>')]);
     const src = (tag, dir, id) => `<idPkg:${tag} src="${dir}/${tag}_${id}.xml"/>`;
     out.unshift(['mimetype', 'application/vnd.adobe.indesign-idml-package'],

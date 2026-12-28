@@ -240,7 +240,7 @@
       try {
         say('판을 앉히는 중');
         // 맞춤표는 잉크마다 벡터로 따로 찍으므로 하리꼬미 PDF에는 넣지 않는다
-        const bytes = await H.write(A.PDFLib, J.doc, J.src, list, { ...o, cropMarks: false, foldMarks: false, regMarks: false, collate: false, label: false, stamp: A.stamp }, pl, base); doc = await A.pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+        const bytes = await H.write(A.PDFLib, await A.finalDoc(), J.src, list, { ...o, cropMarks: false, foldMarks: false, regMarks: false, collate: false, label: false, stamp: A.stamp }, pl, base); doc = await A.pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
         for (const [n, { sh, side, on, sets }] of jobs.entries()) {
           say(`잉크별 판을 만드는 중 ${n + 1}/${jobs.length}`); await new Promise(q => setTimeout(q)); if (!on.length) continue;
           const pg = await doc.getPage(n + 1), k = r.dpi / 25.4, W = Math.round(sh.W * k), h = Math.round(sh.H * k), out = new Map(on.map(i => [i.id, new Uint8Array(W * h)])), at = rects(sh, side, k, W, h), c = document.createElement('canvas'), band = Math.min(h, Math.max(256, Math.floor(16e6 / W)));

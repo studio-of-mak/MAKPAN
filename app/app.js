@@ -468,7 +468,7 @@ async function loadFace(id) {
   try { faces.set(id, T.face(fontkit, bytes)); return true; } catch (e) { console.error(e); return false; }
 }
 const faceOf = m => faces.get(m.font) || faces.get('nm');
-const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, i.text, i.master, i.pm, i.ps])])]);
+const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, i.text, i.master, i.pm, i.ps, i.cs])])]);
 
 /* 지금 배열과, 4의 배수로 맞추려고 끼운 빈 쪽. idx는 자리마다 seq의 몇 번째(1부터)인지이고 0은 맞춤 빈 쪽 */
 function arrange(mine = jobs.body.isSample) {
@@ -488,6 +488,7 @@ function usedFonts() {
   for (const m of B.masters) for (const [s] of K.styles(B)) put(T.styleOf(m, s).font, m);
   for (const m of B.masters) if (m.folio !== 'none' && m.ff) put(m.ff, m);
   for (const p of B.parts) for (const it of p.items) for (const k in it.ps) if (it.ps[k].font) put(it.ps[k].font, null);
+  for (const f of HKRich.fonts(B, u.keys())) put(f, null);
   return u;
 }
 async function flowText(still, mine) {
@@ -499,7 +500,7 @@ async function flowText(still, mine) {
   for (let round = 0; round < (both ? 5 : 1); round++) { // 좌우가 다른 마스터는 앞 원고가 늘고 주는 데 따라 면이 바뀌므로 자리가 굳을 때까지 다시 앉힌다
     comps = new Map();
     for (const it of items) if (it.text) {
-      const c = T.compose(it.text, { ps: it.ps, masterAt: k => K.masterOf(B, it, k), sideAt: k => sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: it.pages === '' ? Infinity : Math.max(1, +it.pages) });
+      const c = T.compose(it.text, { ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: it.pages === '' ? Infinity : Math.max(1, +it.pages) });
       comps.set(it.id, c); laid.set(it.id, c); it.n = c.pages.length;
     }
     A = arrange(mine); const next = new Map(); A.idx.forEach((q, i) => { if (q && A.seq[q - 1]) next.set(A.seq[q - 1], sideOf(i)); });
@@ -663,7 +664,7 @@ function drawProps() {
   <h3>속성</h3><div class="stl two" role="group" aria-label="속성을 바꿀 곳"><button type="button" data-pm="style" aria-pressed="${!para}">스타일 전체</button><button type="button" data-pm="para" aria-pressed="${para}">고른 문단만</button></div>
   <p class="note">${para ? `${out.length > 1 ? `고른 ${out.length}개 문단만` : '이 문단만'} 바뀝니다.` : `마스터 ${K.letter(B, m)}를 쓰는 ${users}쪽에서 ‘${esc(name)}’ 스타일이 모두 바뀝니다.`}</p>
   <div class="card">${propRows('p', T.styleOf(m, s, para ? ov : null), para ? ov : {})}</div>${Object.keys(ov).length ? `<div class="links"><button type="button" class="link" data-pa="clear">문단에 따로 준 속성 지우기</button><button type="button" class="link" data-pa="push">이 모양으로 ‘${esc(name)}’ 스타일 고치기</button></div>` : ''}${para ? '' : styleLinks(m, s)}`;
-  $('pside').dataset.at = `${first}/${out.length}/${s}`; if (focus?.startsWith('p-')) $(focus)?.focus();
+  $('pside').dataset.at = `${first}/${out.length}/${s}`; RU.side(); if (focus?.startsWith('p-')) $(focus)?.focus();
 }
 const saveParas = () => { itemOf(writing).ps = wps; drawProps(); refresh(); };
 function nowPara() { flushText(); const it = itemOf(writing), q = pickedParas(), m = K.masterOf(B, it, laid.get(it.id)?.starts?.[q.first] || 0); return { ...q, it, m, s: T.nameOf(q.all[q.first] || '', wps[q.first]) }; }
@@ -689,11 +690,12 @@ $('pside').addEventListener('click', e => {
   saveParas();
 });
 document.addEventListener('selectionchange', () => { if (!writing || document.activeElement !== $('wtext')) return; cancelAnimationFrame(drawProps.t); drawProps.t = requestAnimationFrame(() => { if (!writing) return; const { out, first, all } = pickedParas(); if ($('pside').dataset.at !== `${first}/${out.length}/${T.nameOf(all[first] || '', wps[first])}`) drawProps(); }); });
+const RU = HKRichUI({ $, esc, K, T, hint: t => hint(t), book: () => B, item: () => itemOf(writing), itemAt: ta => ta === $('mtext') ? itemOf(srcOf(nowM())) : itemOf(writing), flush: () => flushText(), refresh: () => refresh(), drawProps: () => drawProps(), drawSpread: () => drawSpread() }); // 글자 스타일
 function openWriter(id) { flushText(); writing = id; sel = id; drawList(); drawText(); $('wtext').scrollTop = 0; $('wtext').focus({ preventScroll: true }); $('wtext').setSelectionRange(0, 0); }
 function drawWriter() {
   const it = itemOf(writing); if (!it) { writing = null; return drawText(); }
   $('wname').textContent = it.name || '이름 없음'; if ($('wtext').value !== it.text) $('wtext').value = it.text;
-  wps = { ...it.ps }; wwas = $('wtext').value;
+  wps = { ...it.ps }; wwas = $('wtext').value; RU.open(it);
   $('wmaster').innerHTML = `<option value="">자동 (${esc(K.masterOf(B, { ...it, master: '', pm: {} }).name)})</option>` + B.masters.map(m => `<option value="${m.id}"${m.id === it.master ? ' selected' : ''}>${K.letter(B, m)} ${esc(m.name)}</option>`).join('');
   drawPages(); drawProps();
 }
@@ -707,8 +709,8 @@ async function drawPages() {
   els.forEach(x => obs.observe(x));
 }
 const trimmed = (im, p) => p ? `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">` : '';
-function flushText() { clearTimeout(typing); if (!typing) return; typing = 0; const it = itemOf(writing); if (it && it.text !== $('wtext').value) { it.text = $('wtext').value; it.ps = wps; if (!it.text) it.n = 0; refresh(); } }
-$('wtext').addEventListener('input', () => { const v = $('wtext').value; wps = K.shift(wps, wwas, v); wwas = v; clearTimeout(typing); typing = setTimeout(flushText, 500); });
+function flushText() { clearTimeout(typing); if (!typing) return; typing = 0; const it = itemOf(writing); if (it && it.text !== $('wtext').value) { it.text = $('wtext').value; it.ps = wps; RU.flush(it); if (!it.text) it.n = 0; refresh(); } }
+$('wtext').addEventListener('input', () => { const v = $('wtext').value; wps = K.shift(wps, wwas, v); RU.typed(wwas, v); wwas = v; clearTimeout(typing); typing = setTimeout(flushText, 500); });
 $('wtext').addEventListener('change', e => { e.stopPropagation(); flushText(); });
 /* 붙여 넣은 글은 글자만 받는다. 원래 문서의 서체와 크기는 따라오지 않고, 그 자리에 있던 문단별 속성도 지워 늘 마스터의 단락 스타일로 앉는다 */
 const cleanPaste = t => t.replace(/\r\n?|[\u2028\u2029\v\f]/g, '\n').replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '').replace(/[\t\u00a0]/g, ' ').replace(/ +$/gm, '');
@@ -716,7 +718,7 @@ function pasteInto(ta, e, after) {
   const raw = e.clipboardData?.getData('text/plain'); if (!raw) return; e.preventDefault(); const t = cleanPaste(raw), a = ta.selectionStart; ta.focus();
   if (t.length > 20000 || !document.execCommand('insertText', false, t)) { if (ta.value.slice(a, a + t.length) !== t || t.length > 20000) { ta.setRangeText(t, a, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
   const v = ta.value, no = i => v.slice(0, i).split('\n').length - 1, z = a + t.length, from = no(a), to = no(z);
-  after(ps => { for (let i = from; i <= to; i++) if (ps[i]) { const whole = (i > from || !a || v[a - 1] === '\n') && (i < to || z === v.length || v[z] === '\n'), s = whole ? 0 : ps[i].s; if (s) ps[i] = { s }; else delete ps[i]; } return ps; });
+  after(ps => { for (let i = from; i <= to; i++) if (ps[i]) { const whole = (i > from || !a || v[a - 1] === '\n') && (i < to || z === v.length || v[z] === '\n'), s = whole ? 0 : ps[i].s; if (s) ps[i] = { s }; else delete ps[i]; } return ps; }); RU.pasted(ta, a, z);
 }
 $('wtext').addEventListener('paste', e => pasteInto($('wtext'), e, fix => { wps = fix(wps); }));
 $('wback').onclick = () => { flushText(); writing = null; drawText(); };
@@ -730,7 +732,7 @@ async function bringText(f, into) {
     if (st.tab === 'master') { const it = giveItem(f.name.replace(/\.[^.]+$/, '').normalize('NFC'), t); drawMaster(); await refresh(); return hint(`‘${it.name}’ 원고로 넣고 이 마스터로 앉혔습니다.`); }
     if (st.tab !== 'text') go2('text'); flushText();
     let it = itemOf(into || writing); if (!it || (it.text && it.text !== t && !into)) { it = newItem(f.name.replace(/\.[^.]+$/, '').normalize('NFC')); }
-    it.text = t; it.ps = {}; it.pages = ''; $('wtext').value = t; openWriter(it.id); await refresh(); hint(`${t.length.toLocaleString()}자를 가져와 ${K.pagesOf(B, it)}쪽에 앉혔습니다.`);
+    it.text = t; it.ps = {}; HKRich.strip(it); it.pages = ''; $('wtext').value = t; openWriter(it.id); await refresh(); hint(`${t.length.toLocaleString()}자를 가져와 ${K.pagesOf(B, it)}쪽에 앉혔습니다.`);
   } catch (e) { console.error(e); hint(e.message === 'kind' ? '이 형식은 바로 읽지 못합니다. 한글에서는 hwpx로, 워드에서는 docx로 다시 저장해 넣어 주세요.' : '이 파일에서 글을 읽지 못했습니다.'); }
 }
 
@@ -761,12 +763,12 @@ let mg = null; // 고른 안내선
 function layMaster(m) {
   const src = srcOf(m); if (src === 'none') return null;
   const it = src === 'fill' ? null : itemOf(src), text = it ? it.text : K.FILL + '\n' + K.FILL;
-  const fonts = new Set([T.styleOf(m).font, ...K.styles(B).map(([s]) => T.styleOf(m, s).font), ...Object.values(it?.ps || {}).map(p => p.font).filter(Boolean)]);
+  const fonts = new Set([T.styleOf(m).font, ...K.styles(B).map(([s]) => T.styleOf(m, s).font), ...Object.values(it?.ps || {}).map(p => p.font).filter(Boolean)]); for (const f of HKRich.fonts(B, fonts)) fonts.add(f);
   if (m.ff && m.folio !== 'none') fonts.add(m.ff);
   for (const f of ['nm', ...fonts]) screenFace(f); if (!faces.has('nm')) return null;
   const g0 = it ? grid.findIndex(g => g.own?.item.id === it.id && g.own.k === 0) : 0, lead = !it ? 0 : g0 >= 0 ? (sideOf(g0) === 'L' ? 0 : 1) : 1, rtl = st.direction === 'rtl', first = rtl ? 'R' : 'L', second = rtl ? 'L' : 'R';
   let at = mat.get(m.id) || 0; const max = grab || !it ? (at + 1) * 2 : Infinity;
-  const c = T.compose(text || ' ', { ps: it ? it.ps || {} : K.FILL_PS, masterAt: () => m, sideAt: k => (k + lead) % 2 ? second : first, faceOf, w: B.w, limit: max }), n = it && !grab ? c.pages.length : 2, turns = Math.max(1, Math.ceil((n + lead) / 2));
+  const c = T.compose(text || ' ', { ps: it ? it.ps || {} : K.FILL_PS, ...HKRich.opts(B, it), masterAt: () => m, sideAt: k => (k + lead) % 2 ? second : first, faceOf, w: B.w, limit: max }), n = it && !grab ? c.pages.length : 2, turns = Math.max(1, Math.ceil((n + lead) / 2));
   if (!grab && at >= turns) { at = turns - 1; mat.set(m.id, at); }
   const k = at * 2 - lead, page = q => q < 0 || q >= c.pages.length || (it && !it.text) ? null : { lines: c.pages[q].lines, label: g0 >= 0 && it ? grid[g0 + q]?.label ?? '' : String(12 + q), head: it ? partOf(it.id)?.name : '1장' };
   return { [first]: page(k), [second]: page(k + 1), n, at, turns, it, empty: c.empty };
@@ -774,9 +776,9 @@ function layMaster(m) {
 function inkOf(lines, m, side) {
   const fr = T.areas(m, side, B.w); let out = '';
   for (const l of lines) {
-    const f = fr[l.f]; if (!f) continue; const A = faces.get(l.font) || faces.get('nm'), fam = mfaces.get(faces.has(l.font) ? l.font : 'nm'), hs = l.hs / 100, tc = l.tc * T.PT; if (!fam) continue;
-    for (const s of l.segs) { let x = 0; const xs = []; for (const ch of s.t) { xs.push(Math.round(x * 1000) / 1000); if (ch.length > 1) xs.push(xs.at(-1)); x += A.adv(ch) * l.size * T.PT + tc; }
-      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y)})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(l.size * T.PT)}" fill="${T.inkCss(l.ink)}">${esc(s.t)}</text>`; }
+    const f = fr[l.f]; if (!f) continue; const hs = l.hs / 100, tc = l.tc * T.PT;
+    for (const s of l.segs) { const A = faces.get(s.font || l.font) || faces.get('nm'), fam = mfaces.get(faces.has(s.font || l.font) ? s.font || l.font : 'nm'), css = T.inkCss(s.ink || l.ink); if (!fam) continue; let x = 0; const xs = []; for (const ch of s.t) { xs.push(Math.round(x * 1000) / 1000); if (ch.length > 1) xs.push(xs.at(-1)); x += A.adv(ch) * l.size * T.PT + tc; }
+      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y)})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(l.size * T.PT)}" fill="${css}"${s.heavy ? ` stroke="${css}" stroke-width="${r3(s.heavy * T.PT)}"` : ''}>${esc(s.t)}</text>${s.dot ? HKRich.dotSvg(s, f.x, f.y + l.y, css) : ''}`; }
   }
   return out;
 }
@@ -792,7 +794,7 @@ function drawMtext() {
 $('mbar').addEventListener('change', e => { e.stopPropagation(); if (e.target.id === 'mgrid' || e.target.id === 'mstep') { const v = +e.target.value; if (e.target.id === 'mgrid') st.mgrid = e.target.value; else st.mstep = Math.min(100, Math.max(1, v || 5)); e.target.blur(); drawMaster(); return keep(); } if (e.target.id !== 'msrc') return; msrc.set(nowM().id, e.target.value); mat.set(nowM().id, 0); e.target.blur(); drawMaster(); });
 $('mbar').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.mb, m = nowM(); if (!a) return; if (a === 'guides') { st.showGuides = !st.showGuides; mg = null; drawMaster(); return keep(); } if (a === 'write') { mopen = !mopen; drawMaster(); if (mopen) { $('mtext').focus(); $('mtext').setSelectionRange($('mtext').value.length, $('mtext').value.length); } return; } mat.set(m.id, Math.max(0, (mat.get(m.id) || 0) + (a === 'next' ? 1 : -1))); drawSpread(); });
 $('mtext').addEventListener('input', () => {
-  const v = $('mtext').value, it = itemOf(srcOf(nowM())); if (it) { it.ps = K.shift(it.ps, it.text, v); it.text = v; if (!v) it.n = 0; } else if (v) { giveItem('새 글', v); drawMtext(); } else return;
+  const v = $('mtext').value, it = itemOf(srcOf(nowM())); if (it) { it.ps = K.shift(it.ps, it.text, v); HKRich.put(it, HKRich.shift(it.cs, it.text, v)); it.text = v; if (!v) it.n = 0; } else if (v) { giveItem('새 글', v); drawMtext(); } else return;
   drawSpread(); clearTimeout(mtype); mtype = setTimeout(() => { mtype = 0; refresh(); }, 500);
 });
 $('mtext').addEventListener('change', e => { e.stopPropagation(); if (mtype) { clearTimeout(mtype); mtype = 0; refresh(); } });
@@ -1881,8 +1883,8 @@ async function toInDesign() {
       const m = K.masterOf(B, w.item, w.k); return { side, master: m, item: w.item.id, k: w.k, label: K.folio(B, i + 1), head: headOf(m, w), part: w.part.name };
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
-    const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, starts: c?.starts, tops }; });
-    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), fonts, pages, items: list };
+    const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
+    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
     if (B.marks.length || B.inserts.length) pack.push([`${name}/가공 목록.txt`, '\ufeff' + fxText()]);

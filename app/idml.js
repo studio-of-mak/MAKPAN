@@ -2,7 +2,7 @@
    원고 하나가 이어진 글 한 줄기(스토리)가 되므로 인디자인에서 고치면 뒤쪽으로 다시 흐른다.
    앱의 길이는 mm, IDML은 pt. 펼침면의 원점은 책등 한가운데. */
 (function (root) {
-  const T = root.Type || require('./type.js');
+  const T = root.Type || require('./type.js'), X = root.HKRich || require('./rich.js');
   const MM = 72 / 25.4, PT = 1 / MM, ASC = .86, BLEED = 3;
   const n = v => String(Math.round(v * 1e4) / 1e4 || 0);
   const x = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -11,11 +11,12 @@
 
   /* 원고 글 → 문단. '---'은 다음 문단을 새 쪽에서 시작하게 한다. at은 원고의 몇 번째 줄인지, s는 단락 스타일 */
   function paras(text, ps = {}) {
-    const out = []; let jump = false;
+    const out = []; let jump = false, next = 0;
     text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').forEach((raw, at) => {
+      const full = raw.length, base = next; next += full + 1;
       if (/^-{3,}\s*$/.test(raw)) { if (jump || !out.length) out.push({ t: '', jump, at }); jump = true; return; }
-      const t = raw.replace(/^#{1,3}\s+/, '').trim().replace(/\s+/g, s => s.replace(/[^ \u3000]/g, ' '));
-      out.push({ t, s: t ? T.nameOf(raw, ps[at]) : 'body', own: t ? ps[at] : null, jump, at }); jump = false;
+      const bare = raw.replace(/^#{1,3}\s+/, ''), t = bare.trim().replace(/\s+/g, s => s.replace(/[^ \u3000]/g, ' '));
+      out.push({ t, s: t ? T.nameOf(raw, ps[at]) : 'body', own: t ? ps[at] : null, jump, at, bare, base: base + full - bare.length }); jump = false;
     });
     if (jump) out.push({ t: '', jump, at: -1 });
     return out;
@@ -36,7 +37,7 @@
      starts는 문단(줄)마다 시작한 쪽, tops는 '쪽:영역'마다 첫 줄의 글자 크기 */
   function files(d) {
     const { w, h } = d, W = w * MM, H = h * MM, out = [], stories = [], designs = { masters: [], spreads: [] };
-    const sty = (m, s = 'body') => `ParagraphStyle/hk-${m.id}-${s}`, face = m => d.fonts.get(m.font) || d.fonts.get('nm');
+    const sty = (m, s = 'body') => `ParagraphStyle/hk-${m.id}-${s}`, face = m => d.fonts.get(m.font) || d.fonts.get('nm'), help = { x, flat, fontProps, colorOf, font: i => d.fonts.get(i) };
     const story = (id, name, body) => { stories.push(id); out.push([`Stories/Story_${id}.xml`, pkg('Story', `<Story Self="${id}" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="${x(name)}" AppliedNamedGrid="n"><StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection"/>${body}</Story>`)]); };
     const range = (style, content, attr = '', br = false, chars = '', props = '') => `<ParagraphStyleRange AppliedParagraphStyle="${style}"${attr}><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"${chars}>${props}${content ? `<Content>${content}</Content>` : ''}${br ? '<Br/>' : ''}</CharacterStyleRange></ParagraphStyleRange>`;
     /* 글상자. x, y, fw, fh는 쪽 안의 mm, side는 어느 쪽에 놓이는지, first는 첫 밑줄까지의 pt */
@@ -81,10 +82,11 @@
       if (!chain.length) return;
       const st = `hkS${q}`, id = a => a < 0 || a >= chain.length ? 'n' : `${st}f${a}`, list = paras(it.text || '', it.ps);
       chain.forEach((c, a) => { on[c.i] += frame({ id: id(a), st, side: c.side, f: c.f, pad: c.m.pad, prev: id(a - 1), next: id(a + 1), first: c.first, name: a ? '' : it.name }); });
-      const mOf = k => d.pages[byK.get(k)]?.master || chain[0].m; let k = 0;
+      const mOf = k => d.pages[byK.get(k)]?.master || chain[0].m; let k = 0; const Q = X.begin(it.rich);
       story(st, it.name, list.map((p, a) => { k = it.starts?.[p.at] ?? k; const m = mOf(k);
         const jump = p.jump ? ' StartParagraph="NextPage"' : '', br = a < list.length - 1; if (!p.t) return range(sty(m), '', jump + ' SpaceBefore="0" SpaceAfter="0"', br);
-        const base = T.styleOf(m, p.s), s = T.styleOf(m, p.s, p.own), A = attrs(m, base, face(base)), Z = attrs(m, s, face(s));
+        const base = T.styleOf(m, p.s), s = T.styleOf(m, p.s, p.own), A = attrs(m, base, face(base)), Z = attrs(m, s, face(s)), R = Q && X.para(Q, p.bare, p.base, p.s);
+        if (R) return `<ParagraphStyleRange AppliedParagraphStyle="${sty(m, p.s)}"${jump}${flat(differ(Z.p, A.p))}>${X.idml(R, { t: p.t, trim: p.bare.length - p.bare.trimStart().length, chars: differ(Z.c, A.c), S: s, font: Z.font === A.font ? undefined : Z.font, lead: Z.lead === A.lead ? undefined : Z.lead, h: help, br })}</ParagraphStyleRange>`;
         return range(sty(m, p.s), x(p.t), jump + flat(differ(Z.p, A.p)), br, flat(differ(Z.c, A.c)), fontProps(Z.font === A.font ? undefined : Z.font, Z.lead === A.lead ? undefined : Z.lead)); }).join('\n'));
     });
 
@@ -108,7 +110,7 @@
     const styles = d.masters.map(m => { const title = `${m.letter} ${m.name}`;
       return d.styles.map(([id, name]) => { const s = T.styleOf(m, id); return pstyle(`hk-${m.id}-${id}`, `${title} ${name}`, attrs(m, s, face(s)), id === 'body' ? '' : `hk-${m.id}-body`); }).join('\n')
         + T.folio(m, { side: 'R', label: '0', head: '면주' }, w, h).map(q => { const v = { font: q.font, size: q.size, lead: q.size * 1.2, track: 0, hs: 100, align: 'left', indent: 0, left: 0, right: 0, gap: 0, after: 0, ink: q.ink }; return pstyle(`hk-${m.id}-${q.no ? 'f' : 'h'}`, `${title} ${q.no ? '쪽번호' : '면주'}`, attrs(m, v, face(v))); }).join('\n'); }).join('\n');
-    out.push(['Resources/Styles.xml', pkg('Styles', `<RootCharacterStyleGroup Self="hkCS"><CharacterStyle Self="CharacterStyle/$ID/[No character style]" Imported="false" Name="$ID/[No character style]"/></RootCharacterStyleGroup>
+    out.push(['Resources/Styles.xml', pkg('Styles', `<RootCharacterStyleGroup Self="hkCS"><CharacterStyle Self="CharacterStyle/$ID/[No character style]" Imported="false" Name="$ID/[No character style]"/>${X.idmlStyles(d.cstyles, help)}</RootCharacterStyleGroup>
 <RootParagraphStyleGroup Self="hkPS"><ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]" Imported="false" FillColor="Color/Black" PointSize="10" Justification="LeftAlign"><Properties><Leading type="enumeration">Auto</Leading><AppliedFont type="string">${x([...fams.keys()][0])}</AppliedFont></Properties></ParagraphStyle>
 ${styles}</RootParagraphStyleGroup>
 <RootObjectStyleGroup Self="hkOS"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0"/></RootObjectStyleGroup>`)]);

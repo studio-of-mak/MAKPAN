@@ -1898,7 +1898,7 @@ $('dropout').onclick = async () => { const k = isCover() ? 'cover' : 'body'; awa
 const isFile = e => [...e.dataTransfer?.types || []].includes('Files');
 addEventListener('dragover', e => { e.preventDefault(); if (isFile(e)) document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
-addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!isFile(e) && !photo.drop(e)) return; const l = [...e.dataTransfer.files]; if (st.tab === 'draft' && l.every(f => /\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name))) return DR.bring(l); take(l[0]); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!isFile(e) || photo.drop(e)) return; const l = [...e.dataTransfer.files]; if (st.tab === 'draft' && l.every(f => /\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name))) return DR.bring(l); take(l[0]); });
 
 /* 저장: 맥 앱, claude.ai, 브라우저가 저마다 다르다. 저장하지 않고 닫으면 false */
 async function saveFile(filename, data, type) {

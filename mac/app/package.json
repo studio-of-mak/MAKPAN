@@ -1,0 +1,1 @@
+{ "name": "harikomi", "productName": "Harikomi", "version": "1.1.0", "description": "원고, 일정, 하리꼬미를 한 화면에서 다루는 책 만들기 프로그램", "main": "main.js", "private": true }

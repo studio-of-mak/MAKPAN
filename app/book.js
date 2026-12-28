@@ -1,0 +1,198 @@
+/* 책의 원고와 일정 계산. 화면 코드와 분리되어 있어 Node에서도 그대로 돈다.
+   날짜는 모두 'YYYY-MM-DD' 문자열이고, 계산은 UTC로 해서 시간대에 흔들리지 않는다. */
+(function (root) {
+  const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
+  const TYPES = { front: ['‹', '앞부속'], title: ['§', '장 표제'], text: ['¶', '본문'], plate: ['■', '도판'], image: ['▨', '이미지'], back: ['›', '뒷부속'] };
+  const STATUS = ['대기', '작업 중', '교정', '완료'];
+  const SIZES = [['46판', 128, 188], ['A5(국판)', 148, 210], ['신국판', 152, 225], ['B6', 128, 182], ['크라운판', 176, 248], ['B5', 182, 257], ['46배판', 188, 257], ['A4(국배판)', 210, 297]];
+  // [단계, 걸리는 작업일]. 책과 업체에 따라 달라지는 어림값이라 화면에서 고칠 수 있다
+  const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
+
+  const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', status: 0, text: '', master: '', pm: {}, n: 0, ...more });
+  const part = (name, items) => ({ id: id(), name, items });
+  const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', done: false }));
+  function newBook(title, w, h, due = '', set = {}) {
+    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
+      part('앞부속', [item('front', '속표지', 2), item('front', '차례', 2)]),
+      part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
+      part('뒷부속', [item('back', '판권', 1)])] };
+  }
+  /* 예시 책에 채우는 임의의 글 */
+  const one = '이곳에는 본문이 들어갑니다. 지금 보이는 글은 글자 크기와 줄 길이, 행간을 가늠해 보려고 넣은 임의의 글이며 특별한 뜻은 없습니다. 짧은 문장도 있습니다. 조금 더 긴 문장은 줄이 바뀌는 자리와 문장 부호가 놓이는 모양을 살펴보기에 알맞습니다. “따옴표”와 (괄호), 숫자 1234도 함께 두었습니다.', two = '문단이 바뀌면 첫 줄을 들여 씁니다. 원고 탭에서 이 글을 지우고 준비한 원고를 붙여 넣으면 쪽수와 펼침면, 인쇄판이 함께 바뀝니다. 글의 양이 늘면 쪽이 저절로 늘고, 줄면 쪽도 줄어듭니다. 글이 들어갈 자리와 글꼴은 마스터 탭에서 정합니다. 이 문단도 자리를 채우기 위한 글입니다.';
+  const FILL = Array.from({ length: 24 }, (_, i) => i % 5 === 0 ? `# ${i / 5 + 1}\n${one}` : i % 2 ? two : one).join('\n');
+  /* 1.1.0까지의 예시 책에 들어 있던 글을 임의의 글로 바꾼다. 옛 글은 여기 적지 않고 해시로만 알아보며, 쓰는 사람이 고친 글은 맞지 않으므로 그대로 남는다 */
+  const OLD = { '8950ra': '책 제목', '1iqppyk': '1장 제목', '1tihqge': '1장\n제목', 'mydjn4': '본문 1', '1atwqah': FILL, '1s0vdop': '2장 제목', '1f1xm2f': '2장\n제목', 'te0ztg': '본문 2', '1r2f62v': '3장 제목', '28eflx': '3장\n제목', '1kyqi5p': '본문 3' };
+  const hash = t => { let v = 2166136261; for (let i = 0; i < t.length; i++) v = Math.imul(v ^ t.charCodeAt(i), 16777619); return (v >>> 0).toString(36); };
+  function refill(b) {
+    const swap = t => { const k = hash(t); return Object.hasOwn(OLD, k) ? OLD[k] : t; };
+    if (b.example) { b.title = swap(b.title); for (const p of b.parts) for (const it of p.items) { it.name = swap(it.name); if (it.text) it.text = swap(it.text); } }
+    return b;
+  }
+  function exampleBook(today, set = {}) {
+    const b = newBook('책 제목', 148, 210, workBefore(add(today, 95), 1), { binding: 'perfect', paper: 'guk1', ...set });
+    b.example = true;
+    b.parts.splice(1, 1,
+      part('1장', [item('title', '1장 제목', 2, { text: '1장\n제목' }), item('text', '본문 1', '', { text: FILL, status: 2 }), item('plate', '도판 1–4', 4, { status: 1 })]),
+      part('2장', [item('title', '2장 제목', 2, { text: '2장\n제목' }), item('text', '본문 2', '', { chars: 15300, status: 1 }), item('image', '펼침면 사진', 2)]),
+      part('3장', [item('title', '3장 제목', 2, { text: '3장\n제목' }), item('text', '본문 3', '', { chars: 10500 })]));
+    return b;
+  }
+
+  /* ---------- 마스터 ---------- */
+  const half = v => Math.round(v * 2) / 2;
+  /* 여백과 단으로 글 영역 만들기. 오른쪽에 놓이는 쪽 기준이라 안쪽이 왼쪽이다 */
+  function byMargins(m, w, h) {
+    const { t, b, i, o, c, g } = m, cw = (w - i - o - (c - 1) * g) / c, fh = h - t - b; if (cw < 2 || fh < 2) return [];
+    return Array.from({ length: c }, (_, k) => ({ x: Math.round((i + k * (cw + g)) * 100) / 100, y: t, w: Math.round(cw * 100) / 100, h: fh }));
+  }
+  function master(name, w, h, more = {}) {
+    const k = Math.min(w / 148, h / 210), m = { t: half(20 * k), b: half(26 * k), i: half(20 * k), o: half(17 * k), c: 1, g: 5, ...more.m };
+    return { id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: 'nm', size: 10, lead: 17.5, track: -3, indent: 1, gap: 0, align: 'justify', brk: 'char', folio: 'outer', head: 'none', fs: 8, fx: m.o, fy: half(13 * k), ...more, m };
+  }
+  const masters = (w, h) => [master('본문', w, h, { auto: ['front', 'text', 'back'] }),
+    master('장 표제', w, h, { auto: ['title'], font: 'nmb', size: 20, lead: 32, indent: 0, align: 'left', brk: 'word', folio: 'none', m: { t: half(h * .26) } }),
+    master('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', R: [] })];
+  /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
+  function resize(b, w, h) {
+    const kx = w / b.w, ky = h / b.h, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
+    for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); }
+    b.w = w; b.h = h;
+  }
+  const masterOf = (b, it, k = 0) => b.masters.find(m => m.id === it.pm[k]) || b.masters.find(m => m.id === it.master) || b.masters.find(m => m.auto.includes(it.type)) || b.masters[0];
+  const letter = (b, m) => { const i = b.masters.indexOf(m); return i < 26 ? String.fromCharCode(65 + i) : String(i + 1); };
+
+  /* ---------- 쪽 배열 ----------
+     쪽 하나를 이름표로 부른다. 원고 쪽은 '원고id:몇 번째', PDF 쪽은 번호, 일부러 넣은 빈 쪽은 0.
+     손대지 않은 배열은 null로 두고, 손댄 뒤에 원고가 늘거나 줄면 원래 이웃 옆에 끼워 넣는다 */
+  const natural = b => layout(b).map(x => `${x.item.id}:${x.k}`);
+  function reconcile(order, nat, out = []) {
+    if (!order) return out.length ? nat.filter(t => !out.includes(t)) : [...nat];
+    const have = new Set(nat), seen = new Set(), gone = new Set(out), res = order.filter(t => t === 0 || (have.has(t) && !gone.has(t) && !seen.has(t) && seen.add(t)));
+    let prev = null; const after = new Map(), head = [];
+    for (const t of nat) { if (gone.has(t)) continue; if (seen.has(t)) prev = t; else if (prev === null) head.push(t); else after.set(prev, [...after.get(prev) || [], t]); }
+    return [...head, ...res.flatMap(t => t !== 0 && after.has(t) ? [t, ...after.get(t)] : [t])];
+  }
+  const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
+  const planSeq = b => reconcile(b.flow.plan, natural(b));
+  const setPlan = (b, seq) => { b.flow.plan = same(seq, natural(b)) ? null : seq; };
+  const split = t => { const i = t.indexOf(':'); return [t.slice(0, i), +t.slice(i + 1)]; };
+  const itemById = (b, i) => { for (const p of b.parts) for (const it of p.items) if (it.id === i) return { part: p, item: it }; };
+  const owner = (b, t) => { if (!t) return null; const [i, k] = split(t), f = itemById(b, i); return f && { ...f, k }; };
+  /* 고른 자리(at)를 to 앞으로 옮긴다 */
+  function move(seq, at, to) { const s = new Set(at), pick = seq.filter((_, i) => s.has(i)), before = seq.slice(0, to).filter((_, i) => !s.has(i)), rest = seq.slice(to).filter((_, i) => !s.has(i + to)); return [...before, ...pick, ...rest]; }
+  /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
+  function removePlan(b, at) {
+    const seq = planSeq(b), s = new Set(at.filter(i => { const o = owner(b, seq[i]); return !o || !o.item.text; })), hit = new Set([...s].filter(i => seq[i]).map(i => split(seq[i])[0]));
+    const rest = seq.filter((_, i) => !s.has(i));
+    for (const i of hit) {
+      const mine = rest.filter(t => t && split(t)[0] === i).map(t => split(t)[1]).sort((x, y) => x - y), { item: it } = itemById(b, i), pm = {};
+      mine.forEach((k, q) => { if (it.pm[k]) pm[q] = it.pm[k]; }); it.pages = mine.length; it.pm = pm;
+      rest.forEach((t, q) => { if (t && split(t)[0] === i) rest[q] = `${i}:${mine.indexOf(split(t)[1])}`; });
+    }
+    setPlan(b, rest); return s.size;
+  }
+  /* 원고 쪽 하나를 바로 뒤에 늘린다 */
+  function growPlan(b, at) {
+    const seq = planSeq(b), o = owner(b, seq[at]); if (!o || o.item.text) return false;
+    const it = o.item, n = pagesOf(b, it), pm = {}; for (const k in it.pm) pm[+k > o.k ? +k + 1 : k] = it.pm[k];
+    const next = seq.flatMap((t, i) => { if (!t) return [t]; const [q, k] = split(t); if (q !== it.id) return [t]; const u = `${q}:${k > o.k ? k + 1 : k}`; return i === at ? [u, `${q}:${o.k + 1}`] : [u]; });
+    it.pages = n + 1; it.pm = pm; setPlan(b, next); return true;
+  }
+  /* 원고 목록에서 옮긴 원고는 배열에서도 새 이웃을 따라가게 이름표를 떼어 둔다 */
+  const loosen = (b, ids) => { if (b.flow.plan) b.flow.plan = b.flow.plan.filter(t => t === 0 || !ids.includes(split(t)[0])); };
+  /* 장 표제가 짝수 쪽에서 시작하면 앞에 빈 쪽을 넣는다. seq는 이름표, own은 자리마다의 원고 */
+  function toOdd(seq, own) { const out = []; let n = 0; seq.forEach((t, i) => { const o = own[i]; if (o && o.item.type === 'title' && o.k === 0 && out.length % 2) { out.push(0); n++; } out.push(t); }); return [out, n]; }
+
+  const roman = n => { let s = ''; for (const [v, r] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (n >= v) { s += r; n -= v; } return s; };
+  const folio = (b, pos) => pos >= b.folio.from ? String(b.folio.start + pos - b.folio.from) : b.folio.before === 'roman' ? roman(pos) : '';
+
+  /* 글이 있으면 앉힌 결과(n)를, 쪽수를 적었으면 그 값을, 아니면 글자 수로 어림한다 */
+  const guessed = it => it.pages === '' && !it.text && +it.chars > 0;
+  const pagesOf = (b, it) => it.pages !== '' ? Math.max(0, Math.round(+it.pages) || 0) : it.text ? it.n || Math.ceil(it.text.length / Math.max(1, +b.perPage || 1)) : guessed(it) ? Math.ceil(it.chars / Math.max(1, +b.perPage || 1)) : 0;
+  const total = b => b.parts.reduce((a, p) => a + partPages(b, p), 0);
+  const partPages = (b, p) => p.items.reduce((a, it) => a + pagesOf(b, it), 0);
+  /* 책 순서대로 한 쪽에 하나씩: 어느 원고의 몇 번째 쪽인지 */
+  const layout = b => b.parts.flatMap(p => p.items.flatMap(it => Array.from({ length: pagesOf(b, it) }, (_, k) => ({ part: p, item: it, k }))));
+
+  /* ---------- 날짜 ---------- */
+  const ms = d => Date.parse(d + 'T00:00:00Z'), str = t => new Date(t).toISOString().slice(0, 10);
+  const add = (d, n) => str(ms(d) + n * DAY), diff = (a, b) => Math.round((ms(b) - ms(a)) / DAY), dow = d => new Date(ms(d)).getUTCDay();
+  const valid = d => /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(ms(d)) && str(ms(d)) === d;
+  let lunar; const years = {};
+  function lunarMD(d) {
+    lunar = lunar || new Intl.DateTimeFormat('en-u-ca-dangi', { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+    const p = Object.fromEntries(lunar.formatToParts(ms(d)).map(x => [x.type, x.value])); // 윤달은 '4bis'처럼 나온다
+    return `${p.month}/${p.day}`;
+  }
+  /* 한국 공휴일과 대체공휴일. 임시공휴일과 선거일은 알 수 없으므로 '쉬는 날'에 직접 적는다 */
+  function holidays(y) {
+    if (years[y]) return years[y];
+    const set = new Set(), late = [], fix = m => `${y}-${m}`;
+    ['01-01', '06-06', '05-01'].forEach(m => set.add(fix(m)));
+    const single = ['03-01', '05-05', '08-15', '10-03', '10-09', '12-25'].map(fix), triple = [];
+    if (y >= 2026) single.push(fix('07-17'));
+    for (let d = fix('01-15'); d < fix('10-20'); d = add(d, 1)) {
+      const k = lunarMD(d);
+      if (k === '1/1' || k === '8/15') triple.push([add(d, -1), d, add(d, 1)]);
+      if (k === '4/8') single.push(d);
+    }
+    triple.forEach(t => { t.forEach(d => set.add(d)); if (t.some(d => dow(d) === 0)) late.push(t[2]); });
+    single.sort().forEach(d => { if (set.has(d) || dow(d) % 6 === 0) late.push(d); set.add(d); });
+    late.sort().forEach(d => { do d = add(d, 1); while (set.has(d) || dow(d) % 6 === 0); set.add(d); });
+    return years[y] = set;
+  }
+  const extra = t => new Set(String(t || '').split(/[\s,]+/).filter(valid));
+  const works = (d, off) => dow(d) % 6 !== 0 && !holidays(+d.slice(0, 4)).has(d) && !off?.has(d);
+  function workBefore(d, n, off) { while (n > 0) { d = add(d, -1); if (works(d, off)) n--; } while (!works(d, off)) d = add(d, -1); return d; }
+  function workDays(a, b, off) { let n = 0; for (let d = add(a, 1); d <= b; d = add(d, 1)) if (works(d, off)) n++; return n; }
+
+  /* 납품일에서 거꾸로 세어 단계마다 마감을 정한다. 직접 적은 날짜가 있으면 거기서부터 다시 센다 */
+  function schedule(b) {
+    if (!valid(b.due)) return [];
+    const off = extra(b.off), n = b.stages.length, out = Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      const s = b.stages[i], next = out[i + 1], days = Math.max(0, Math.round(+s.days) || 0);
+      const auto = next ? workBefore(next.end, next.days, off) : b.due, end = next && valid(s.date) ? s.date : auto;
+      out[i] = { stage: s, days, end, auto, pinned: !!next && valid(s.date), tight: !!next && end > auto };
+    }
+    out.forEach((o, i) => { o.start = i ? (o.days ? nextWork(out[i - 1].end, off) : o.end) : workBefore(o.end, o.days, off); if (o.start > o.end) o.start = o.end; });
+    return out;
+  }
+  function nextWork(d, off) { do d = add(d, 1); while (!works(d, off)); return d; }
+  const dday = (today, d) => { const n = diff(today, d); return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`; };
+  const short = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${'일월화수목금토'[dow(d)]})`;
+
+  /* 원고와 일정에서 사람이 봐야 할 것 */
+  function warnings(b, today, pdfPages) {
+    const out = [], items = b.parts.flatMap(p => p.items), sc = schedule(b), n = planSeq(b).length;
+    if (pdfPages && pdfPages !== n) out.push(`원고로 짠 책은 ${n}쪽인데 넣은 PDF는 ${pdfPages}쪽입니다.`);
+    const names = l => l.slice(0, 3).map(i => `‘${i.name || '이름 없음'}’`).join(', ') + (l.length > 3 ? ` 등 ${l.length}개` : '');
+    const none = items.filter(i => !pagesOf(b, i)); if (none.length) out.push(`${names(none)}의 쪽수가 정해지지 않았습니다.`);
+    const late = items.filter(i => i.status < 3 && valid(i.due) && i.due < today); if (late.length) out.push(`${names(late)}의 원고 마감이 지났습니다.`);
+    if (sc.length) {
+      const over = items.filter(i => i.status < 3 && valid(i.due) && i.due > sc[0].end); if (over.length) out.push(`${names(over)}의 마감이 ‘${sc[0].stage.name}’(${short(sc[0].end)})보다 늦습니다.`);
+      sc.filter(s => !s.stage.done && s.end < today).forEach(s => out.push(`‘${s.stage.name}’ 날짜(${short(s.end)})가 지났습니다.`));
+      sc.forEach((s, i) => { if (s.tight) out.push(`‘${s.stage.name}’ 날짜 다음에 ‘${sc[i + 1].stage.name}’을 할 작업일이 모자랍니다. 늦어도 ${short(s.auto)}까지 끝내야 합니다.`); });
+    }
+    return out;
+  }
+
+  /* 남이 만든 파일이나 오래된 저장 내용도 화면이 믿고 쓸 수 있는 꼴로 */
+  function clean(x) {
+    if (!x || typeof x !== 'object' || !Array.isArray(x.parts)) throw new Error('책 파일이 아닙니다');
+    const s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
+    const F = l => (Array.isArray(l) ? l : []).slice(0, 60).map(f => ({ x: num(f?.x, 0, -50, 3000), y: num(f?.y, 0, -50, 3000), w: num(f?.w, 10, 1, 3000), h: num(f?.h, 10, 1, 3000) })), one = (v, l) => l.includes(v) ? v : l[0];
+    const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
+      m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L),
+      font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), align: one(m?.align, ['justify', 'left', 'center']), brk: one(m?.brk, ['char', 'word']),
+      folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), fs: num(m?.fs, 8, 3, 72), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
+    const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
+    return refill({ masters: ms, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
+      id: okId(x.id), title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
+      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), status: num(Math.round(i?.status), 0, 0, 3) })) })),
+      stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), done: !!t?.done })) : stages() });
+  }
+
+  const api = { byMargins, master, masters, resize, masterOf, letter, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, dday, short, warnings, clean };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
+})(typeof self !== 'undefined' ? self : this);

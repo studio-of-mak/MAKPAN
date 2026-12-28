@@ -1,0 +1,9 @@
+{
+ "version": "1.1.1",
+ "shell": "1.1.0",
+ "notes": "예시 책의 글을 임의의 글로 바꿨습니다",
+ "files": {
+  "index.html": "c86e5a97e5ebd5420dac76c91d9b5986c3c5a1e26026f0e88f3084ae4edc6c9e",
+  "fonts.js": "206a2026985495941aaee19618b19d9a796677058d6b90d210ca47c45133d71d"
+ }
+}

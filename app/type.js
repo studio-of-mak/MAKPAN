@@ -1,0 +1,209 @@
+/* 조판: 원고 글을 마스터의 글 영역에 흘려 앉히고 PDF 쪽으로 그린다.
+   길이는 mm, 원점은 쪽의 왼쪽 위. 글자 크기와 행간은 pt. */
+(function (root) {
+  const MM = 72 / 25.4, PT = 1 / MM;
+  const NO_START = new Set([..."!%),.:;?]}¢°’”†‡℃〆〉》」』】〕…‥·、。々〜～！％），．：；？］｝"]), NO_END = new Set([..."([{£¥‘“〈《「『【〔（［｛"]);
+  const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
+
+  /* 글꼴 하나. 글자 폭과 PDF에 적을 글리프 번호를 한 번씩만 찾는다 */
+  function face(kit, bytes) {
+    const f = kit.create(bytes); if (!f.glyphForCodePoint) throw new Error('ttc');
+    const w = new Map(), missing = new Set();
+    const adv = ch => { let v = w.get(ch); if (v === undefined) { const g = f.glyphForCodePoint(ch.codePointAt(0)); if (!g.id && ch.trim()) missing.add(ch); w.set(ch, v = g.advanceWidth / f.unitsPerEm); } return v; };
+    const cff = f['CFF ']; let map = null; // CID 방식 CFF 글꼴은 글리프 번호 대신 글꼴 안의 CID로 부른다
+    if (f.CFF2 && !cff) throw new Error('cff2');
+    if (cff && cff.topDict.ROS) { const c = cff.topDict.charset; map = [0]; if (c.glyphs) map.push(...c.glyphs); else if (c.ranges) for (const r of c.ranges) for (let i = 0; i <= r.nLeft; i++) map.push(r.first + i); }
+    return { font: f, bytes, adv, missing, cff: !!cff, cid: g => map ? map[g] ?? g : g, has: ch => !!f.glyphForCodePoint(ch.codePointAt(0)).id };
+  }
+
+  /* 한 문단을 나눌 수 있는 덩어리로. 줄 머리와 줄 끝에 올 수 없는 문장 부호는 옆 글자에 붙인다 */
+  function units(text, byWord) {
+    const out = []; let glue = false, open = false;
+    for (const ch of text) {
+      if (/\s/.test(ch)) { if (out.length) out[out.length - 1].sp++; glue = open = false; continue; }
+      const last = out[out.length - 1], fresh = !last || last.sp > 0, wide = WIDE.test(ch);
+      const join = !fresh && (byWord || open || NO_START.has(ch) || (glue && !wide && !NO_END.has(ch)));
+      if (join) last.t += ch; else out.push({ t: ch, sp: 0 });
+      open = NO_END.has(ch); glue = !wide && !open;
+    }
+    return out;
+  }
+
+  const frames = (m, side, w) => side === 'R' ? m.R : m.mirror ? m.R.map(f => ({ ...f, x: w - f.x - f.w })) : m.L;
+  const grid = (m, f) => ({ rows: Math.max(0, Math.floor((f.h - m.size * PT) / (m.lead * PT) + 1e-6) + 1), cols: Math.max(0, Math.floor(f.w / (m.size * PT * (1 + m.track / 100)) + 1e-6)) });
+
+  /* text를 쪽마다 앉힌다. masterAt(k): k번째 쪽의 마스터, sideAt(k): 'L'|'R', face(m): 글꼴
+     줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다 */
+  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity }) {
+    const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
+    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = frames(m, sideAt(0), w), dead = 0, over = false;
+    const page = () => {
+      dead = pages[k].lines.length ? 0 : dead + 1;
+      if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
+      k++; fi = 0; y = 0; m = masterAt(k); fr = frames(m, sideAt(k), w); pages.push({ lines: [] }); return true;
+    };
+    // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
+    const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h + 1e-6) return f; if (f && fi + 1 < fr.length) { fi++; y = 0; } else if (!page()) return null; } };
+    for (let raw of paras) {
+      if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
+      const head = /^#{1,3}\s+/.test(raw); raw = raw.replace(/^#{1,3}\s+/, '');
+      if (!raw.trim()) { if (y > 0) y += m.lead * PT; continue; }
+      let us = units(raw, m.brk === 'word'), i = 0, first = true;
+      if (head && y > 0) y += m.lead * PT * .5; else if (y > 0 && !head) y += m.gap * PT;
+      while (i < us.length) {
+        const s = head ? 1.25 : 1, f = room(m.size * s, head && first ? m.lead * PT * 1.4 : 0); if (!f) break;
+        const size = m.size * s, em = size * PT, tr = m.track / 100, A = faceOf(m), wd = t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em; }, spw = (A.adv(' ') + tr) * em;
+        const ind = first && !head && m.align !== 'center' ? m.indent * em : 0, W = f.w - ind;
+        const run = []; let x = 0, j = i;
+        while (j < us.length) {
+          const uw = wd(us[j].t), gap = run.length ? run[run.length - 1].sp * spw : 0;
+          if (x + gap + uw - tr * em > W + 1e-6) break;
+          x += gap; run.push({ t: us[j].t, sp: us[j].sp, x, w: uw }); x += uw; j++;
+        }
+        if (!run.length) { // 한 덩어리가 한 줄보다 길면 글자에서 끊는다
+          const cs = [...us[j].t]; let n = 0, v = 0; while (n < cs.length && (n === 0 || v + wd(cs[n]) <= W)) v += wd(cs[n++]);
+          if (n < cs.length) us.splice(j, 1, { t: cs.slice(0, n).join(''), sp: 0 }, { t: cs.slice(n).join(''), sp: us[j].sp });
+          run.push({ t: us[j].t, sp: us[j].sp, x: 0, w: v }); x = v; j++;
+        }
+        x -= tr * em; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
+        // 양끝 맞추기: 낱말 사이를 먼저 벌리고, 반 글자를 넘는 몫은 자간으로 나눈다
+        let extra = W - x, char = 0, space = 0; const segs = [];
+        const justify = !head && m.align === 'justify' && j < us.length && extra > 0;
+        if (justify) {
+          let sp = 0, n = 0; run.forEach((r, q) => { n += [...r.t].length; if (q < run.length - 1) sp += r.sp; }); n += sp;
+          space = sp ? Math.min(extra / sp, em * .5) : 0; if (n > 1) char = Math.max(0, extra - space * sp) / (n - 1);
+        }
+        let px = ind + (m.align === 'center' ? extra / 2 : 0), t = '', sx = px;
+        run.forEach((r, q) => {
+          t += r.t; px += r.w + [...r.t].length * char;
+          if (r.sp || q === run.length - 1) { segs.push({ t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
+        });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM, segs, font: m.font });
+        y += (head ? m.lead * 1.25 : m.lead) * PT; i = j; first = false;
+      }
+      if (over) break;
+      if (head) y += m.lead * PT * .15;
+    }
+    return { pages, over, empty: over && dead > 40 };
+  }
+
+  /* 쪽 목록 → PDF. page: { lines, master, side, label, head, num }
+     num은 글이 없는 쪽 한가운데에 찍는 가제본용 쪽번호 */
+  async function draw(PDFLib, faceOf, pages, w, h) {
+    const { PDFDocument, PDFName, StandardFonts } = PDFLib, d = await PDFDocument.create(), ctx = d.context, b = 3;
+    const helv = await d.embedFont(StandardFonts.Helvetica), used = new Map(), F = v => (Math.round(v * 1e4) / 1e4).toString();
+    const need = m => {
+      if (used.has(m.font)) return; const A = faceOf(m), chars = new Map();
+      used.set(m.font, { ref: ctx.nextRef(), A, chars, enc: t => { let s = ''; for (const c of t) { let q = chars.get(c); if (!q) { const gid = A.font.glyphForCodePoint(c.codePointAt(0)).id; chars.set(c, q = { gid, cid: A.cid(gid), w: A.adv(c) }); q.hex = q.cid.toString(16).padStart(4, '0'); } s += q.hex; } return s; } });
+    };
+    const sigs = [];
+    for (const p of pages) {
+      const pg = d.addPage([(w + 2 * b) * MM, (h + 2 * b) * MM]), ops = [], m = p.master, Fs = {};
+      pg.setTrimBox(b * MM, b * MM, w * MM, h * MM); pg.setBleedBox(0, 0, (w + 2 * b) * MM, (h + 2 * b) * MM);
+      const at = (x, y) => `${F((x + b) * MM)} ${F((h - y + b) * MM)}`;
+      const text = (font, size, tc, x, y, t) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${at(x, y)} Td <${u.enc(t)}> Tj ET`); };
+      if (p.lines?.length) {
+        ops.push('0 0 0 1 k');
+        const fr = frames(m, p.side, w);
+        for (const l of p.lines) { need(l); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t); }
+        const line = m.folio === 'none' ? null : folio(m, p, w, h);
+        if (line) { need(m); const A = used.get(m.font).A, wd = t => [...t].reduce((a, c) => a + A.adv(c), 0) * m.fs * PT; for (const q of line) text(m.font, m.fs, 0, q.x - (q.a === 'r' ? wd(q.t) : q.a === 'c' ? wd(q.t) / 2 : 0), q.y, q.t); }
+      } else if (p.num) {
+        const z = Math.min(w, h) * MM * .3, tw = helv.widthOfTextAtSize(p.num, z) * PT; Fs.H = helv.ref;
+        ops.push('0 0 0 .75 k', `BT /H ${F(z)} Tf ${at((w - tw) / 2, h / 2 + z * .34 * PT)} Td (${p.num}) Tj ET`);
+      }
+      sigs.push(hash(ops.join('\n') + w + 'x' + h));
+      pg.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops.join('\n')))); pg.node.set(PDFName.of('Resources'), ctx.obj({ Font: Fs }));
+    }
+    for (const u of used.values()) embed(PDFLib, ctx, u);
+    return { bytes: await d.save(), sigs };
+  }
+
+  /* 글꼴 심기. 트루타입은 쓴 글자의 윤곽만 남기고(번호는 그대로), CFF 글꼴은 통째로 넣는다 */
+  function embed(PDFLib, ctx, { ref, A, chars }) {
+    const { PDFName, PDFRawStream } = PDFLib, f = A.font, k = 1000 / f.unitsPerEm, tag = 'HKMAAA+' + (f.postscriptName || 'Font').replace(/[^\w-]/g, ''), all = [...chars].filter(q => q[1].gid).sort((a, b) => a[1].cid - b[1].cid);
+    let file;
+    if (A.cff) { A.packed = A.packed || ctx.flateStream(table(A.bytes, 'CFF ')).contents; file = PDFRawStream.of(ctx.obj({ Subtype: 'CIDFontType0C', Filter: 'FlateDecode', Length: A.packed.length }), A.packed); }
+    else { const t = subset(A.bytes, all.map(q => q[1].gid)); file = ctx.flateStream(t, { Length1: t.length }); }
+    const box = f.bbox, desc = ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: tag, Flags: 4, FontBBox: [box.minX, box.minY, box.maxX, box.maxY].map(v => v * k), ItalicAngle: f.italicAngle || 0, Ascent: f.ascent * k, Descent: f.descent * k, CapHeight: (f.capHeight || f.ascent) * k, StemV: 80, [A.cff ? 'FontFile3' : 'FontFile2']: ctx.register(file) }));
+    const W = []; for (const [, q] of all) W.push(q.cid, [Math.round(q.w * 1000)]);
+    const u16 = c => [...Array(c.length)].map((_, i) => c.charCodeAt(i).toString(16).padStart(4, '0')).join(''), maps = [];
+    for (let i = 0; i < all.length; i += 100) { const part = all.slice(i, i + 100); maps.push(`${part.length} beginbfchar\n${part.map(([c, q]) => `<${q.hex}> <${u16(c)}>`).join('\n')}\nendbfchar`); }
+    const uni = ctx.register(ctx.flateStream(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /HK def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange\n${maps.join('\n')}\nendcmap CMapName currentdict /CMap defineresource pop end end`));
+    const str = t => PDFLib.PDFString.of(t);
+    const cid = ctx.register(ctx.obj({ Type: 'Font', Subtype: A.cff ? 'CIDFontType0' : 'CIDFontType2', BaseFont: tag, CIDSystemInfo: { Registry: str('Adobe'), Ordering: str('Identity'), Supplement: 0 }, FontDescriptor: desc, DW: 1000, W, ...(A.cff ? {} : { CIDToGIDMap: 'Identity' }) }));
+    ctx.assign(ref, ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: tag, Encoding: 'Identity-H', DescendantFonts: [cid], ToUnicode: uni }));
+  }
+  function table(bytes, tag) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let i = 0, n = v.getUint16(4); i < n; i++) { const p = 12 + i * 16; if (String.fromCharCode(...bytes.subarray(p, p + 4)) === tag) return bytes.slice(v.getUint32(p + 8), v.getUint32(p + 8) + v.getUint32(p + 12)); }
+  }
+  function subset(bytes, gids) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), T = {};
+    for (let i = 0, n = v.getUint16(4); i < n; i++) { const p = 12 + i * 16; T[String.fromCharCode(...bytes.subarray(p, p + 4))] = [v.getUint32(p + 8), v.getUint32(p + 12)]; }
+    const N = v.getUint16(T.maxp[0] + 4), long = v.getInt16(T.head[0] + 50), loc = g => T.glyf[0] + (long ? v.getUint32(T.loca[0] + g * 4) : v.getUint16(T.loca[0] + g * 2) * 2), keep = new Set([0]), todo = [0, ...gids];
+    while (todo.length) { // 겹글자가 끌어다 쓰는 부품 글자도 함께 남긴다
+      const g = todo.pop(); keep.add(g); let p = loc(g); if (loc(g + 1) === p || v.getInt16(p) >= 0) continue;
+      p += 10; let fl; do { fl = v.getUint16(p); const c = v.getUint16(p + 2); if (!keep.has(c)) todo.push(c); p += 4 + (fl & 1 ? 4 : 2) + (fl & 8 ? 2 : fl & 64 ? 4 : fl & 128 ? 8 : 0); } while (fl & 32);
+    }
+    const loca = new DataView(new ArrayBuffer((N + 1) * 4)), parts = []; let at = 0;
+    for (let g = 0; g < N; g++) { loca.setUint32(g * 4, at); if (keep.has(g)) { const d = bytes.subarray(loc(g), loc(g + 1)); parts.push([at, d]); at += (d.length + 3) & ~3; } }
+    loca.setUint32(N * 4, at);
+    const glyf = new Uint8Array(at); parts.forEach(([p, d]) => glyf.set(d, p));
+    const cut = t => bytes.slice(T[t][0], T[t][0] + T[t][1]), head = cut('head'); head[50] = 0; head[51] = 1;
+    const list = ['cvt ', 'fpgm', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'prep'].filter(t => T[t] || t === 'loca').map(t => [t, t === 'glyf' ? glyf : t === 'loca' ? new Uint8Array(loca.buffer) : t === 'head' ? head : cut(t)]);
+    let pos = 12 + list.length * 16; const out = new Uint8Array(pos + list.reduce((a, [, d]) => a + ((d.length + 3) & ~3), 0)), o = new DataView(out.buffer), e = Math.floor(Math.log2(list.length));
+    o.setUint32(0, 0x10000); o.setUint16(4, list.length); o.setUint16(6, 16 << e); o.setUint16(8, e); o.setUint16(10, list.length * 16 - (16 << e));
+    list.forEach(([t, d], i) => { const p = 12 + i * 16; out.set(d, pos); for (let q = 0; q < 4; q++) out[p + q] = t.charCodeAt(q); let sum = 0; for (let q = 0; q < d.length; q += 4) sum = (sum + ((d[q] << 24 | d[q + 1] << 16 | d[q + 2] << 8 | d[q + 3]) >>> 0)) >>> 0; o.setUint32(p + 4, sum); o.setUint32(p + 8, pos); o.setUint32(p + 12, d.length); pos += (d.length + 3) & ~3; });
+    return out;
+  }
+  /* 쪽번호와 면주 자리. a는 맞춤(l, c, r), y는 글자 밑줄 */
+  function folio(m, p, w, h) {
+    const right = p.side === 'R', outer = right !== (m.folio === 'inner'), y = h - m.fy, out = [], gap = m.fs * PT * 1.6;
+    if (m.folio === 'center') { if (p.label) out.push({ t: p.label, x: w / 2, y, a: 'c' }); if (p.head) out.push({ t: p.head, x: right ? w - m.fx : m.fx, y, a: right ? 'r' : 'l' }); return out; }
+    const x = outer ? w - m.fx : m.fx, a = outer ? 'r' : 'l', wide = p.label ? p.label.length * m.fs * PT * .6 + gap : 0;
+    if (p.label) out.push({ t: p.label, x, y, a });
+    if (p.head) out.push({ t: p.head, x: outer ? x - wide : x + wide, y, a });
+    return out;
+  }
+  function hash(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = a * 33 ^ c; b = b * 31 ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length; }
+
+  /* ---------- 원고 파일 ---------- */
+  /* docx와 hwpx는 둘 다 zip 안의 XML이다. 문단 글자만 꺼낸다 */
+  async function unzip(bytes, want) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = []; let e = bytes.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('zip');
+    let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+    for (let i = 0; i < n; i++) {
+      const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl));
+      if (want.test(name)) {
+        const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = bytes.subarray(s, s + size);
+        out.push([name, how ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(raw)]);
+      }
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return out.sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }));
+  }
+  async function manuscript(name, bytes) {
+    if (/\.(docx|hwpx)$/i.test(name)) {
+      const parts = await unzip(bytes, /\.docx$/i.test(name) ? /^word\/document\.xml$/ : /^Contents\/section\d+\.xml$/); if (!parts.length) throw new Error('empty');
+      return parts.map(([, x]) => {
+        const doc = new DOMParser().parseFromString(x, 'application/xml'), out = [];
+        for (const p of doc.getElementsByTagNameNS('*', 'p')) {
+          if (!/word|hancom|hwpml/.test(p.namespaceURI)) continue;
+          let t = ''; const near = n => { while (n && !(n.localName === 'p' && n.namespaceURI === p.namespaceURI)) n = n.parentNode; return n; };
+          for (const q of p.getElementsByTagNameNS(p.namespaceURI, '*')) { if (near(q) !== p) continue; if (q.localName === 't') t += q.textContent; else if (q.localName === 'tab' && q.parentNode.localName !== 'tabs') t += ' '; else if (q.localName === 'br' || q.localName === 'lineBreak') t += '\n'; }
+          out.push(t);
+        }
+        return out.join('\n');
+      }).join('\n').trim();
+    }
+    if (/\.(hwp|doc|rtf|pages)$/i.test(name)) throw new Error('kind');
+    let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { t = new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'euc-kr').decode(bytes); }
+    return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+  }
+
+  const api = { MM, PT, face, units, frames, grid, compose, draw, folio, manuscript };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
+})(typeof self !== 'undefined' ? self : this);

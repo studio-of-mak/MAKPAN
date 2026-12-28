@@ -11,7 +11,7 @@ const BIND = [
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
   tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
-  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5 };
+  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5, spz: 200, spguide: false };
 
 
 /* ---------- 책 ---------- */
@@ -30,7 +30,7 @@ const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in
 function bind(b) { B = b; st = B.set = settings(B.set); store.cur = B.id; }
 bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 // 보기 상태(탭, 크기)는 되돌리기에 넣지 않는다
-const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showGuides', 'mgrid', 'mstep'];
+const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showGuides', 'mgrid', 'mstep', 'spz', 'spguide'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze();
@@ -291,7 +291,7 @@ function update() {
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
-  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts();
+  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'spread') drawSpreads();
 }
 
 function coverNotes(say, p, per) {
@@ -563,7 +563,7 @@ function setMaster(id) {
   reflow(picked());
 }
 const pickAll = i => { const it = grid[i]?.own?.item; if (it) grid.forEach((g, k) => { if (g.own?.item === it) picks.add(k); }); };
-function paintPicks() { document.querySelectorAll('#book .pg').forEach(p => { const on = picks.has(+p.dataset.p); p.classList.toggle('pick', on); p.setAttribute('aria-pressed', on); }); drawActs(); }
+function paintPicks() { document.querySelectorAll('#book .pg').forEach(p => { const on = picks.has(+p.dataset.p); p.classList.toggle('pick', on); p.setAttribute('aria-pressed', on); }); drawActs(); if (st.tab === 'spread') drawSpBar(); }
 function drawActs() {
   const n = picks.size, has = [...picks].some(i => grid[i]?.own), ms = new Set([...picks].map(i => grid[i]?.own).filter(Boolean).map(w => K.masterOf(B, w.item, w.k).id));
   $('acts').hidden = !n || !hasBook() || st.view === 'plates'; if (!n) return;
@@ -812,7 +812,7 @@ function drawMaster() {
 }
 /* 안내선과 격자. 화면에서만 보이고 저장하는 파일에는 들어가지 않는다.
    m.gd는 직접 놓은 안내선 { a: 'x' | 'y', v: mm, s: 'R' | 'L' }. 뒤집어 쓰는 마스터에서는 세로선을 오른쪽 면 자리로만 적는다 */
-const PINK = '#ff2fa8', BLUE = '#12b5ff', PURPLE = '#9a3dff', HAIR = 'vector-effect="non-scaling-stroke"', gds = m => m.gd ||= [];
+const PINK = '#ff2fa8', BLUE = '#1700f2', PURPLE = '#9a3dff', HAIR = 'vector-effect="non-scaling-stroke"', gds = m => m.gd ||= [];
 const guideAt = (m, side, g) => g.a === 'y' ? g.v : m.mirror ? (side === 'R' ? g.v : r2(B.w - g.v)) : g.s === side ? g.v : null;
 const putGuide = (m, g, side, v) => { g.v = r2(g.a === 'x' && m.mirror && side === 'L' ? B.w - v : v); g.s = g.a === 'y' || m.mirror ? 'R' : side; };
 function gridAt(m) {
@@ -1159,7 +1159,7 @@ const runsOf = at => { const r = []; for (const i of [...at].sort((a, b) => a - 
 const rangeText = at => runsOf(at).map(([a, b]) => a === b ? pageName(a) : `${pageName(a)}–${pageName(b)}`).join(', ') + (at.length ? '쪽' : '');
 const spotsOf = it => Array.from({ length: K.pagesOf(B, it) }, (_, k) => spots.get(`${it.id}:${k}`)).filter(i => i !== undefined);
 const aimText = (aim, n) => !aim ? '' : aim === n ? '목표와 같습니다' : aim > n ? `${aim - n}쪽 더 채울 수 있습니다` : `목표보다 ${n - aim}쪽 많습니다`;
-const AW = 1600, AH = 1000, INKS = [['#ffffff', '흰색'], ['#39ff14', '네온그린'], ['#12b5ff', '네온블루'], ['#8a8a8a', '회색'], ['#111111', '검정']];
+const AW = 1600, AH = 1000, INKS = [['#ffffff', '흰색'], ['#39ff14', '네온그린'], ['#1700f2', '네온블루'], ['#12b5ff', '하늘색'], ['#8a8a8a', '회색'], ['#111111', '검정']];
 const CARD = 614, CGAP = 28, PAGEW = 66, bd = $('bd'), world = $('bdworld'), eye = { x: 0, y: 0, z: 1, of: '' }, tool = { t: 'pick', c: '#39ff14', w: 4 };
 let near = '', arts = new Map(), artsOf = '', rects = new Map(), inkBack = [], inkFwd = [], deed = null, penSeen = false, spaceOn = false;
 const cleanArt = x => {
@@ -1546,6 +1546,44 @@ async function inkOver(sheet) {
   if (!any) return null; const f = await new Promise(ok => cv.toBlob(ok, 'image/png')); return f && new Uint8Array(await f.arrayBuffer());
 }
 const CELLX = 22, CELLY = 64;
+
+/* ---------- 펼쳐 보기 ----------
+   조판이 끝난 책의 모든 펼침면을 줄지어 놓는다. 쪽 그림은 화면 가까이 온 것만 그린다 */
+const NEARBY = 500; let spWatch = null, spAnchor = 0;
+/* 한 쪽 위에 얹는 마스터의 글 상자와 안내선. 화면에만 보인다 */
+function guideSvg(i, w, h) {
+  const g = grid[i]; if (!g.own) return ''; const m = K.masterOf(B, g.own.item, g.own.k), R = sideOf(i) === 'R', frames = T.frames(m, sideOf(i), w), lines = (m.gd || []).filter(q => q.a === 'y' || m.mirror || q.s === (R ? 'R' : 'L')).map(q => { const v = q.a === 'x' && m.mirror && !R ? w - q.v : q.v; return q.a === 'x' ? `M${v} 0V${h}` : `M0 ${v}H${w}`; }).join('');
+  return `<svg class="spg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${frames.map(f => `<rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="none" stroke="${PINK}" ${HAIR}/>`).join('')}${lines ? `<path d="${lines}" stroke="${PINK}" stroke-dasharray="3 3" ${HAIR}/>` : ''}<path d="M${w / 2 - 4} ${h / 2}h8M${w / 2} ${h / 2 - 4}v8" stroke="${PURPLE}" ${HAIR}/></svg>`;
+}
+function drawSpreads() {
+  if (st.tab !== 'spread' || isCover()) return; const G = $('spgrid'), { w, h } = firstPage(), l = spreads(), rtl = st.direction === 'rtl'; $('spz').value = st.spz; $('spguide').checked = st.spguide; G.style.setProperty('--sph', st.spz + 'px'); G.style.setProperty('--spw', st.spz * w / h + 'px'); G.classList.toggle('tiny', st.spz * w / h < 78);
+  $('spsum').textContent = `${grid.length}쪽, 펼침면 ${l.length}개`;
+  const page = i => { const g = grid[i], it = g.own?.item, head = it && (!g.own.k || !i || grid[i - 1].own?.item !== it), m = it && K.masterOf(B, it, g.own.k), has = g.no && (!J.isSample || J.full[g.no - 1]), what = it ? it.name || K.TYPES[it.type][1] : g.f === null ? '채움 빈 쪽' : g.no ? '' : '빈 쪽';
+    return `<button type="button" class="spp${has ? '' : ' bare'}${picks.has(i) ? ' chosen' : ''}" data-p="${i}" aria-pressed="${picks.has(i)}" aria-label="${pageName(i)}쪽, ${esc(what)}${m ? `, 마스터 ${K.letter(B, m)}` : ''}"><span class="spim" data-no="${has ? g.no : 0}">${has ? '' : `<em>${esc(what)}</em>`}</span>${st.spguide ? guideSvg(i, w, h) : ''}<span class="spcap"><b>${esc(pageName(i))}</b>${m ? `<i>${K.letter(B, m)}</i>` : ''}${head ? `<span>${esc(it.name)}</span>` : ''}</span></button>`; };
+  const top = $('sppane').scrollTop; G.innerHTML = l.map(q => `<div class="spsp${rtl ? ' rtl' : ''}">${q.map(i => i === null ? '<span class="spnone"></span>' : page(i)).join('')}</div>`).join(''); $('sppane').scrollTop = top; showPics(); drawSpBar();
+}
+/* 보이는 크기에 맞는 그림을 그린다. 크기를 바꾸면 더 촘촘한 그림으로 갈아 끼운다 */
+function showPics() {
+  spWatch?.disconnect(); spWatch = new IntersectionObserver(es => es.forEach(async e => { if (!e.isIntersecting) return; const el = e.target, no = +el.dataset.no, job0 = J; spWatch.unobserve(el); const im = await thumb(no, el.clientHeight * devicePixelRatio), p = job0.src[no - 1]; if (!im || !p || !el.isConnected || job0 !== J) return; el.innerHTML = `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">`; }), { root: matchMedia('(max-width:1000px)').matches ? null : $('sppane'), rootMargin: NEARBY + 'px' });
+  $('spgrid').querySelectorAll('.spim').forEach(el => { if (+el.dataset.no) spWatch.observe(el); });
+}
+function drawSpBar() {
+  const n = picks.size, el = $('spbar'), own = [...picks].map(i => grid[i]?.own).filter(Boolean), ms = new Set(own.map(w => K.masterOf(B, w.item, w.k).id)); el.hidden = !n; $('spgrid').querySelectorAll('.spp').forEach(p => { const on = picks.has(+p.dataset.p); p.classList.toggle('chosen', on); p.setAttribute('aria-pressed', on); }); if (!n) return;
+  el.innerHTML = `<b>${n === 1 ? pageName([...picks][0]) + '쪽' : n + '쪽 고름'}</b>${own.length ? `<label>마스터<select id="spm"><option value="">기본</option>${B.masters.map(m => `<option value="${m.id}"${ms.size === 1 && ms.has(m.id) ? ' selected' : ''}>${K.letter(B, m)} ${esc(m.name)}</option>`).join('')}</select></label>` : ''}${n === 1 && own.length ? `${own[0].item.text ? '<button type="button" data-a="text">글 고치기</button>' : ''}<button type="button" data-a="master">마스터 열기</button>` : ''}<button type="button" data-a="plate">인쇄판에서 보기</button><button type="button" data-a="none" aria-label="고르기 풀기">×</button>`;
+}
+function fromSpread(a) {
+  const i = Math.min(...picks), w = grid[i]?.own; if (a === 'none') { picks.clear(); return drawSpBar(); }
+  if (a === 'plate') { go2('body'); return openPage(i); } if (!w) return; if (a === 'text') { go2('text'); return openWriter(w.item.id); } if (a === 'master') { mid = K.masterOf(B, w.item, w.k).id; go2('master'); }
+}
+$('spgrid').addEventListener('click', e => { const p = e.target.closest('.spp')?.dataset.p; if (p === undefined) { picks.clear(); return drawSpBar(); } const i = +p; if (e.shiftKey) { for (let k = Math.min(spAnchor, i); k <= Math.max(spAnchor, i); k++) picks.add(k); } else if (e.metaKey || e.ctrlKey) { if (!picks.delete(i)) picks.add(i); spAnchor = i; } else { picks = new Set([i]); spAnchor = i; } drawSpBar(); });
+$('spgrid').addEventListener('dblclick', e => { const p = e.target.closest('.spp')?.dataset.p, w = p !== undefined && grid[+p]?.own; if (!w) return; picks = new Set([+p]); fromSpread(w.item.text ? 'text' : 'master'); });
+$('spbar').onclick = e => { const a = e.target.dataset.a; if (a) fromSpread(a); }; $('spbar').onchange = e => { e.stopPropagation(); setMaster(e.target.value); };
+let spLate = 0; $('spz').addEventListener('input', () => { const G = $('spgrid'), P = $('sppane'), t0 = P.getBoundingClientRect().top, mid0 = [...G.children].find(c => c.getBoundingClientRect().bottom > t0 + 60), off = mid0?.getBoundingClientRect().top; st.spz = +$('spz').value; const { w, h } = firstPage(); G.style.setProperty('--sph', st.spz + 'px'); G.style.setProperty('--spw', st.spz * w / h + 'px'); G.classList.toggle('tiny', st.spz * w / h < 78); if (mid0) P.scrollTop += mid0.getBoundingClientRect().top - off; clearTimeout(spLate); spLate = setTimeout(() => { showPics(); keep(); }, 200); });
+$('spz').addEventListener('change', e => e.stopPropagation()); $('spguide').addEventListener('change', e => { e.stopPropagation(); st.spguide = e.target.checked; keep(); drawSpreads(); });
+function spreadKey(e) {
+  if (e.key === 'Escape' && picks.size) return fromSpread('none'), true; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { picks = new Set(grid.keys()); return drawSpBar(), true; }
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || e.metaKey || e.ctrlKey || e.altKey) return false; const i = Math.min(grid.length - 1, Math.max(0, (picks.size ? spAnchor : -d) + (st.direction === 'rtl' ? -d : d))); if (e.shiftKey) picks.add(i); else picks = new Set([i]); spAnchor = i; drawSpBar(); $('spgrid').querySelector(`[data-p="${i}"]`)?.scrollIntoView({ block: 'nearest' }); return true;
+}
 
 /* ---------- 원고 탭 ---------- */
 const opt = (l, v) => l.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('');
@@ -2163,6 +2201,7 @@ addEventListener('keydown', e => {
   if (st.tab === 'pages' && !typing && cmd && $('shelf').hidden && !document.querySelector('dialog[open]') && objCmd(e, keyOf(e))) return e.preventDefault();
   if (st.tab === 'pages' && !typing && !cmd && !e.altKey && $('shelf').hidden && !document.querySelector('dialog[open]') && boardKey(e)) return e.preventDefault();
   if (st.tab === 'master' && !typing && !cmd && $('shelf').hidden && !$('guide').open && masterKey(e)) return e.preventDefault();
+  if (st.tab === 'spread' && !typing && (e.key === 'Escape' || !/radio|range/.test(e.target.type)) && $('shelf').hidden && !document.querySelector('dialog[open]') && spreadKey(e)) return e.preventDefault();
   if (typing || cmd || /radio|range/.test(e.target.type) || !['body', 'cover'].includes(st.tab) || !$('shelf').hidden || $('guide').open) return;
   if (st.tab === 'body' && picks.size && pageKey(e)) return e.preventDefault();
   if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }

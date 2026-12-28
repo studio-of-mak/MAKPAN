@@ -289,7 +289,7 @@ function update() {
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
-  drawFields(); drawChips(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw();
+  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw();
 }
 
 function coverNotes(say, p, per) {
@@ -307,17 +307,21 @@ function coverNotes(say, p, per) {
 /* ---------- 미리보기 ---------- */
 const planThumbs = new Map();
 const thumbKey = no => `${no}/${isCover() ? st.cBleedIn : [st.srcBleed, st.shape, st.direction, st.binding === 'nup']}`;
-async function thumb(no) {
-  const mine = J.sigs, k = mine ? mine[no - 1] : thumbKey(no), box0 = mine ? planThumbs : J.thumbs;
+/* px는 화면에 놓일 긴 변의 실제 화소 수. 크게 보이는 쪽은 그만큼 촘촘하게 다시 그리고, 큰 그림은 최근 것만 남긴다 */
+const FINE = [420, 700, 1100, 1700, 2600, 3600];
+async function thumb(no, px = 0) {
+  const size = FINE.find(f => f >= px * .95) || FINE.at(-1), fine = size > FINE[0];
+  const mine = J.sigs, k = (mine ? mine[no - 1] : thumbKey(no)) + (fine ? `@${size}` : ''), box0 = mine ? planThumbs : J.thumbs;
+  if (fine) { const had = box0.get(k); if (had) { box0.delete(k); box0.set(k, had); } else { const big = [...box0.keys()].filter(q => /@\d+$/.test(q)); big.slice(0, Math.max(0, big.length - 31)).forEach(q => box0.delete(q)); } }
   if (!box0.has(k)) box0.set(k, (async (file, at) => {
     const { box, w, h, no: phys } = at, page = await file.getPage(phys), B = 5;
-    const scale = Math.min(1.6, 420 / Math.max(w, h) / H.MM), v = page.getViewport({ scale });
+    const scale = Math.min(fine ? 12 : 1.6, size / Math.max(w, h) / H.MM), v = page.getViewport({ scale });
     const [ax, ay, bx, by] = v.convertToViewportRectangle([box.x, box.y, box.x + box.width, box.y + box.height]);
     const m = B * H.MM * scale, c = document.createElement('canvas');
     c.width = Math.round(Math.abs(bx - ax) + 2 * m); c.height = Math.round(Math.abs(by - ay) + 2 * m);
     const vp = page.getViewport({ scale, offsetX: m - Math.min(ax, bx), offsetY: m - Math.min(ay, by) });
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-    return { url: c.toDataURL('image/jpeg', 0.85), w: w + 2 * B, h: h + 2 * B };
+    return { url: c.toDataURL('image/jpeg', fine ? .92 : .85), w: w + 2 * B, h: h + 2 * B };
   })(J.js, J.src[no - 1]).catch(() => { box0.delete(k); return null; }));
   return box0.get(k);
 }
@@ -366,7 +370,7 @@ function drawGrid() {
   watch = new IntersectionObserver(es => es.forEach(async e => {
     if (!e.isIntersecting) return;
     const el = e.target, no = +el.dataset.no; watch.unobserve(el);
-    const im = await thumb(no); if (!im || !el.isConnected) return;
+    const im = await thumb(no, Math.max(el.clientWidth, el.clientHeight) * devicePixelRatio); if (!im || !el.isConnected) return;
     // 미리보기 그림에는 사방 5mm가 더 들어 있다. 재단 크기만 보이게 그만큼 밀어낸다
     const p = J.src[no - 1]; if (!p) return;
     el.innerHTML = `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">`;
@@ -397,14 +401,18 @@ function openItem(id) {
 }
 /* 몇 번째 쪽(0부터)이 어느 판에 앉는지 */
 const sheetOf = i => J.pl.sheets.findIndex(s => s.sides.some(d => d.cells.some(c => c.page === i + 1)));
+let placed = null; // 지금 판에 앉힌 쪽들. 창 크기가 바뀌면 다시 선명하게 그린다
 async function put(T, my) {
-  for (const [id, no, c, cx, cy] of T) {
-    const im = await thumb(no);
-    if (my !== job) return;
-    const g = $(id), z = H.fitScale(o, J.src[no - 1], c);
-    if (im && g) g.innerHTML = `<image href="${im.url}" x="${cx - im.w * z / 2}" y="${cy - im.h * z / 2}" width="${im.w * z}" height="${im.h * z}" transform="rotate(${c.rot || 0} ${cx} ${cy})"/>`;
+  placed = [T, my];
+  const lay = (im, [id, no, c, cx, cy]) => { const g = $(id), z = H.fitScale(o, J.src[no - 1], c); if (im && g) g.innerHTML = `<image href="${im.url}" x="${cx - im.w * z / 2}" y="${cy - im.h * z / 2}" width="${im.w * z}" height="${im.h * z}" transform="rotate(${c.rot || 0} ${cx} ${cy})"/>`; };
+  for (const t of T) { if ($(t[0])?.childElementCount) continue; const im = await thumb(t[1]); if (my !== job) return; lay(im, t); }
+  for (const t of T) {
+    const [id, no, c] = t, m = $(id)?.getScreenCTM(), p = J.src[no - 1]; if (!m || !p) continue;
+    const px = Math.hypot(m.a, m.b) * Math.max(p.w, p.h) * H.fitScale(o, p, c) * devicePixelRatio; if (px <= FINE[0]) continue;
+    const im = await thumb(no, px); if (my !== job) return; lay(im, t);
   }
 }
+let resized = 0; addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (placed && placed[1] === job) put(...placed); }, 250); });
 const caption = (mark, text, nums) => `<figcaption><i class="dot">${mark}</i><small>${text}</small><b>${nums.map(n => String(n).padStart(2, '0')).join('.')}</b></figcaption>`;
 async function draw() {
   const my = ++job, sh = J.pl.sheets[J.cur], T = [], before = J.pl.sheets.slice(0, J.cur).reduce((a, x) => a + x.sides.length, 0);
@@ -704,7 +712,7 @@ async function drawPages() {
   const mine = grid.map((g, i) => [g, i]).filter(([g]) => g.own?.item === it), id = writing;
   if (!J.isSample) { $('wpages').innerHTML = '<p class="note">지금은 넣은 PDF로 책을 보여 주고 있습니다. 앉힌 글을 보려면 인쇄판 탭에서 PDF를 빼 주세요.</p>'; return; }
   $('wpages').innerHTML = mine.length ? mine.map(([g, i]) => `<button type="button" data-p="${i}" class="wp ${sideOf(i)}" style="--r0:${B.h / B.w * 100}%"><span class="im"></span><b>${g.label || i + 1}</b></button>`).join('') : '<p class="note">글을 넣으면 앉힌 쪽이 여기에 나옵니다.</p>';
-  const els = [...$('wpages').querySelectorAll('.wp')], obs = new IntersectionObserver(es => es.forEach(async e => { if (!e.isIntersecting) return; obs.unobserve(e.target); const g = mine[els.indexOf(e.target)][0], im = g.no && await thumb(g.no); if (im && writing === id) e.target.firstChild.innerHTML = trimmed(im, J.src[g.no - 1]); }), { root: $('wpages'), rootMargin: '200px' });
+  const els = [...$('wpages').querySelectorAll('.wp')], obs = new IntersectionObserver(es => es.forEach(async e => { if (!e.isIntersecting) return; obs.unobserve(e.target); const g = mine[els.indexOf(e.target)][0], im = g.no && await thumb(g.no, Math.max(e.target.clientWidth, e.target.clientHeight) * devicePixelRatio); if (im && writing === id) e.target.firstChild.innerHTML = trimmed(im, J.src[g.no - 1]); }), { root: $('wpages'), rootMargin: '200px' });
   els.forEach(x => obs.observe(x));
 }
 const trimmed = (im, p) => p ? `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">` : '';
@@ -848,7 +856,7 @@ function drawOver() {
   const done = K.STATUS.map((x, k) => [x, items.filter(i => i.status === k)]);
   $('over').innerHTML = `<h3>일정${sc.length ? `<small>${K.dday(t, B.due)}</small>` : ''}</h3><div class="card">${sc.length ? row('납품', K.short(B.due)) + (next ? row('지금', esc(next.stage.name), K.short(next.end)) : row('지금', '모두 끝났습니다')) : '<p>납품일을 정하면 단계별 마감을 거꾸로 세어 줍니다.</p>'}</div>
     <h3>쪽</h3><div class="card">${row('전체', `${all}쪽`, all > real ? `내용 ${real} + 빈 쪽 ${all - real}` : '')}${P && st.binding !== 'nup' ? row(st.binding === 'saddle' ? '종이' : '대수', st.binding === 'saddle' ? `${P.sheets.length}장` : `${P.groups}대`, P.sizes.map(z => { const l = new Set(P.sheets.filter(q => q.S === z).map(q => `${q.sig}/${q.sub}`)); return `${z}쪽×${l.size}`; }).join(' + ')) : ''}${s === null ? '' : row('책등', `${r1(s)}mm`)}${fitText() ? row('대수 맞추기', fitText()) : ''}</div>
-    <h3>쪽 구성</h3><div class="card">${kinds.map(([m, a, c]) => row(`${mark(m)} ${a}`, `${c}쪽`)).join('') || '<p>아직 없습니다</p>'}</div>
+    <h3>쪽 구성</h3><div class="card kinds">${kinds.map(([m, a, c]) => row(`${mark(m)} ${a}`, `${c}쪽`)).join('') || '<p>아직 없습니다</p>'}</div>
     <h3>원고 진행<small>${items.length ? Math.round(done[3][1].length / items.length * 100) : 0}% 완료</small></h3><div class="card">${done.map(([a, l], k) => row(`<i class="step s${k}"></i>${a}`, `${l.length}개`)).join('')}</div>
     <h3>확인할 것</h3><ul class="card msgs">${(warn.length ? warn : ['없습니다']).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
 }

@@ -45,7 +45,8 @@
     const full = no => [...need].find(s => s.no === no).full;
     const emb = list.length ? await d.embedPages(list.map(n => pages[n - 1]), list.map(n => { const q = full(n); return { left: q.x - P, bottom: q.y - P, right: q.x + q.width + P, top: q.y + q.height + P }; }), list.map(() => [1, 0, 0, 1, 0, 0])) : [];
     list.forEach((n, k) => forms.set(n, emb[k]));
-    const face = {}, use = async bold => face[+!!bold] ||= await d.embedFont(fonts[+!!bold], { subset: true }), helv = await d.embedFont(PDFLib.StandardFonts.Helvetica);
+    /* pdf-lib로 골라 심으면 한글과 숫자가 빈칸으로 찍혀 글꼴을 통째로 심는다 */
+    const face = {}, use = async bold => face[+!!bold] ||= await d.embedFont(fonts[+!!bold], { subset: false }), helv = await d.embedFont(PDFLib.StandardFonts.Helvetica);
     let n = 0;
     for (const s of sheets) {
       const pg = d.addPage([s.w * MM, s.h * MM]), H = s.h; if (s.bleed) { const b = s.bleed * MM; pg.setTrimBox(b, b, (s.w - 2 * s.bleed) * MM, (s.h - 2 * s.bleed) * MM); }

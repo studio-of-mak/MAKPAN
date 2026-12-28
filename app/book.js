@@ -142,7 +142,7 @@
   /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
   function resize(b, w, h) {
     const kx = w / b.w, ky = h / b.h, half = v => Math.round(v * 10) / 10, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
-    for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); }
+    for (const m of b.masters) { m.R = m.R.map(f); m.L = m.L.map(f); m.m = { ...m.m, t: half(m.m.t * ky), b: half(m.m.b * ky), i: half(m.m.i * kx), o: half(m.m.o * kx) }; m.fx = half(m.fx * kx); m.fy = half(m.fy * ky); m.gd = (m.gd || []).map(g => ({ ...g, v: half(g.v * (g.a === 'x' ? kx : ky)) })); }
     b.w = w; b.h = h;
   }
   const masterOf = (b, it, k = 0) => b.masters.find(m => m.id === it.pm[k]) || b.masters.find(m => m.id === it.master) || b.masters.find(m => m.auto.includes(it.type)) || b.masters[0];
@@ -316,7 +316,7 @@
     const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
     const paraOf = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^\d{1,7}$/.test(k)).map(([k, v]) => [k, { ...(sids.includes(v?.s) ? { s: v.s } : {}), ...own(v) }]).filter(q => Object.keys(q[1]).length));
     const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ v: m?.v === 2 ? 2 : 1, id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
-      m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L),
+      m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L), gd: (Array.isArray(m?.gd) ? m.gd : []).slice(0, 100).map(g => ({ a: g?.a === 'x' ? 'x' : 'y', v: num(g?.v, 0, 0, 2000), s: g?.s === 'L' ? 'L' : 'R' })),
       font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
       folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), ink: one(m?.ink, INKS), ff: s(m?.ff), fi: one(m?.fi, INKS), fs: num(m?.fs, 8, 3, 200), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};

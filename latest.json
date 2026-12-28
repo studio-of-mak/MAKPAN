@@ -1,9 +1,9 @@
 {
- "version": "1.8.0",
+ "version": "1.9.0",
  "shell": "1.1.0",
- "notes": "자동 백업, 오늘의 그래픽, 만든 사람 화면을 넣고 왼쪽 메뉴를 묶었습니다. 백업과 그래픽 뽑기는 새 앱을 설치해야 켜집니다.",
+ "notes": "마스터에 안내선(네온그린)과 격자(네온블루)를 넣고, 포인트 컬러를 네온그린으로 바꿨습니다.",
  "files": {
-  "index.html": "2beac38cea9f038dca5d9f497aad540350a7999cc478769d29410de66e97d6cf",
+  "index.html": "0ad96c1a4d8c22858778e002b7770544f9dc8bac22e7dedc227537d3cdc6f5e7",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

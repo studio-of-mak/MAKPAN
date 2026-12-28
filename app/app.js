@@ -11,7 +11,7 @@ const BIND = [
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
   tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
-  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true };
+  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5 };
 
 
 /* ---------- 책 ---------- */
@@ -30,7 +30,7 @@ const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in
 function bind(b) { B = b; st = B.set = settings(B.set); store.cur = B.id; }
 bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 // 보기 상태(탭, 크기)는 되돌리기에 넣지 않는다
-const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags'];
+const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showGuides', 'mgrid', 'mstep'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze();
@@ -757,6 +757,7 @@ function screenFace(id) {
   return '';
 }
 /* 앉힌 글을 펼침면 둘로: { L, R, n, at, over }. 끄는 동안에는 보이는 쪽까지만 앉힌다 */
+let mg = null; // 고른 안내선
 function layMaster(m) {
   const src = srcOf(m); if (src === 'none') return null;
   const it = src === 'fill' ? null : itemOf(src), text = it ? it.text : K.FILL + '\n' + K.FILL;
@@ -782,14 +783,14 @@ function inkOf(lines, m, side) {
 const r3 = v => Math.round(v * 1000) / 1000;
 function drawMbar(lay) {
   const m = nowM(), src = srcOf(m), its = allItems().filter(i => i.text), mine = its.filter(i => K.masterOf(B, i) === m), rest = its.filter(i => !mine.includes(i)), o1 = i => `<option value="${i.id}"${i.id === src ? ' selected' : ''}>${esc(i.name || '이름 없음')}</option>`;
-  if (document.activeElement?.id !== 'msrc') $('mbar').innerHTML = `<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label><button type="button" class="chip" data-mb="write" aria-pressed="${mopen}">${lay?.it ? '글 고치기' : '글 넣기'}</button>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
+  if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label><button type="button" class="chip" data-mb="write" aria-pressed="${mopen}">${lay?.it ? '글 고치기' : '글 넣기'}</button>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 간격'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
 }
 function drawMtext() {
   $('mwrite').hidden = !mopen; if (!mopen) return; const src = srcOf(nowM()), it = itemOf(src), ta = $('mtext'); if (ta.value !== (it?.text || '')) ta.value = it?.text || '';
   $('mnote').innerHTML = it ? `이 글은 원고 ‘${esc(it.name || '이름 없음')}’입니다. 여기서 고치면 책에도 바로 들어갑니다.` : '여기에 쓰거나 붙여 넣으면 새 원고가 되어 이 마스터로 앉습니다.'; $('mgo').hidden = !it;
 }
-$('mbar').addEventListener('change', e => { e.stopPropagation(); if (e.target.id !== 'msrc') return; msrc.set(nowM().id, e.target.value); mat.set(nowM().id, 0); e.target.blur(); drawMaster(); });
-$('mbar').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.mb, m = nowM(); if (!a) return; if (a === 'write') { mopen = !mopen; drawMaster(); if (mopen) { $('mtext').focus(); $('mtext').setSelectionRange($('mtext').value.length, $('mtext').value.length); } return; } mat.set(m.id, Math.max(0, (mat.get(m.id) || 0) + (a === 'next' ? 1 : -1))); drawSpread(); });
+$('mbar').addEventListener('change', e => { e.stopPropagation(); if (e.target.id === 'mgrid' || e.target.id === 'mstep') { const v = +e.target.value; if (e.target.id === 'mgrid') st.mgrid = e.target.value; else st.mstep = Math.min(100, Math.max(1, v || 5)); e.target.blur(); drawMaster(); return keep(); } if (e.target.id !== 'msrc') return; msrc.set(nowM().id, e.target.value); mat.set(nowM().id, 0); e.target.blur(); drawMaster(); });
+$('mbar').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.mb, m = nowM(); if (!a) return; if (a === 'guides') { st.showGuides = !st.showGuides; mg = null; drawMaster(); return keep(); } if (a === 'write') { mopen = !mopen; drawMaster(); if (mopen) { $('mtext').focus(); $('mtext').setSelectionRange($('mtext').value.length, $('mtext').value.length); } return; } mat.set(m.id, Math.max(0, (mat.get(m.id) || 0) + (a === 'next' ? 1 : -1))); drawSpread(); });
 $('mtext').addEventListener('input', () => {
   const v = $('mtext').value, it = itemOf(srcOf(nowM())); if (it) { it.ps = K.shift(it.ps, it.text, v); it.text = v; if (!v) it.n = 0; } else if (v) { giveItem('새 글', v); drawMtext(); } else return;
   drawSpread(); clearTimeout(mtype); mtype = setTimeout(() => { mtype = 0; refresh(); }, 500);
@@ -805,18 +806,43 @@ document.addEventListener('paste', e => {
 });
 $('mspread').addEventListener('dblclick', e => { if (!e.target.dataset.i && !e.target.dataset.h) return; mopen = true; drawMaster(); $('mtext').focus(); });
 function drawMaster() {
-  const m = nowM(); mid = m.id; if (mf && !getF(m, mf.side, mf.i)) mf = null;
+  const m = nowM(); mid = m.id; if (mf && !getF(m, mf.side, mf.i)) mf = null; if (mf || !gds(m)[mg]) mg = null;
   $('mlist').innerHTML = B.masters.map(x => `<button type="button" data-m="${x.id}"${x === m ? ' class="on" aria-current="true"' : ''}><b>${K.letter(B, x)}</b>${esc(x.name)}</button>`).join('') + '<button type="button" data-m="+">+ 새 마스터</button><button type="button" class="idml">인디자인으로 내보내기</button>';
   drawMtext(); drawSpread(); drawMside();
+}
+/* 안내선과 격자. 화면에서만 보이고 저장하는 파일에는 들어가지 않는다.
+   m.gd는 직접 놓은 안내선 { a: 'x' | 'y', v: mm, s: 'R' | 'L' }. 뒤집어 쓰는 마스터에서는 세로선을 오른쪽 면 자리로만 적는다 */
+const GREEN = '#39ff14', BLUE = '#12b5ff', gds = m => m.gd ||= [];
+const guideAt = (m, side, g) => g.a === 'y' ? g.v : m.mirror ? (side === 'R' ? g.v : r2(B.w - g.v)) : g.s === side ? g.v : null;
+const putGuide = (m, g, side, v) => { g.v = r2(g.a === 'x' && m.mirror && side === 'L' ? B.w - v : v); g.s = g.a === 'y' || m.mirror ? 'R' : side; };
+function gridAt(m) {
+  if (st.mgrid === 'lead') { const Y = [], d = Math.max(1, m.lead * T.PT); for (let y = m.m.t; y <= B.h - m.m.b + .01 && Y.length < 600; y += d) Y.push(r2(y)); return [[], Y]; }
+  if (st.mgrid !== 'mm') return [[], []]; const d = Math.max(1, st.mstep), run = n => Array.from({ length: Math.min(2000, Math.ceil(n / d)) }, (_, k) => r2(k * d)); return [run(B.w), run(B.h)];
+}
+function gridPath(m, side, u) {
+  const [X, Y] = gridAt(m); if (!X.length && !Y.length) return ''; const q = m.m, l = X.length ? 0 : side === 'R' ? q.i : q.o, e = X.length ? B.w : B.w - (side === 'R' ? q.o : q.i), five = (v, k) => X.length && k % 5 === 0;
+  const path = big => X.filter((v, k) => k && !!five(v, k) === big).map(x => `M${side === 'L' ? B.w - x : x} 0v${B.h}`).join('') + Y.filter((v, k) => (k || !X.length) && !!five(v, k) === big).map(y => `M${l} ${y}H${e}`).join('');
+  return `<g fill="none" stroke="${BLUE}" pointer-events="none"><path d="${path(false)}" stroke-width="${u * .35}" opacity=".6"/><path d="${path(true)}" stroke-width="${u * .6}" opacity=".8"/></g>`;
+}
+function rulers(u, R0) {
+  const W = B.w, H = B.h, one = u > 1.1 ? 10 : 5, big = u > 1.1 ? 50 : 20; let t = '', n = '';
+  for (const x0 of [0, W]) for (let v = 0; v <= W; v += one) { t += `M${x0 + v} ${-u * 1.5}v${-u * (v % big ? 1.8 : 3.4)}`; if (v % big === 0 && v < W - big * .3) n += `<text x="${x0 + v + u * 1.2}" y="${-u * 5}" font-size="${u * 4.6}">${v}</text>`; }
+  for (let v = 0; v <= H; v += one) { t += `M${-u * 1.5} ${v}h${-u * (v % big ? 1.8 : 3.4)}`; if (v % big === 0 && v) n += `<text transform="translate(${-u * 5} ${v - u * 1.2}) rotate(-90)" font-size="${u * 4.6}">${v}</text>`; }
+  return `<g class="rul"><rect data-r="y" x="0" y="${-R0}" width="${2 * W}" height="${R0 - u}" fill="#0000" style="cursor:row-resize"><title>여기서 아래로 끌면 가로 안내선</title></rect><rect data-r="x" x="${-R0}" y="0" width="${R0 - u}" height="${H}" fill="#0000" style="cursor:col-resize"><title>여기서 오른쪽으로 끌면 세로 안내선</title></rect><g pointer-events="none"><path d="${t}" stroke="#8a8a8e" stroke-width="${u * .4}"/><g fill="#a9a9ae">${n}</g></g></g>`;
+}
+function guideLines(m, u) {
+  if (!st.showGuides) return ''; return gds(m).map((g, i) => { const on = mg === i, hit = d => `<path d="${d}" stroke="${GREEN}" stroke-width="${u * (on ? 1.6 : .9)}" pointer-events="none"/><path d="${d}" data-g="${i}" stroke="#0000" stroke-width="${u * 6}" pointer-events="stroke" style="cursor:${g.a === 'x' ? 'col' : 'row'}-resize"/>`;
+    return g.a === 'y' ? hit(`M0 ${g.v}h${2 * B.w}`) : ['L', 'R'].map(s => { const v = guideAt(m, s, g); return v === null ? '' : hit(`M${v + (s === 'R' ? B.w : 0)} 0v${B.h}`); }).join(''); }).join('');
 }
 function drawSpread() {
   const m = nowM(), W = B.w, Hh = B.h, u = Math.max(2 * W, Hh) / 400, lead = m.lead * T.PT, lay = layMaster(m); drawMbar(lay);
   const pg = side => { const x0 = side === 'R' ? W : 0, q = m.m, inn = side === 'R' ? q.i : q.o, out = side === 'R' ? q.o : q.i;
     const list = own(m, side).map((_, i) => getF(m, side, i));
-    return `<g transform="translate(${x0} 0)"><rect class="sheetp" data-side="${side}" width="${W}" height="${Hh}" fill="#fff"/><rect x="${inn}" y="${q.t}" width="${Math.max(0, W - inn - out)}" height="${Math.max(0, Hh - q.t - q.b)}" fill="none" stroke="#b9b9be" stroke-width="${u * .5}" stroke-dasharray="${u * 2}" pointer-events="none"/>${list.map((f, i) => { const on = mf && mf.side === side && mf.i === i; let ln = ''; for (let k = 0, n = lay ? 0 : T.grid(m, f).rows; k < Math.min(n, 200); k++) { const y = f.y + k * lead + m.size * T.PT * .86; ln += `M${f.x} ${y}h${f.w}`; }
-      return `<path d="${ln}" stroke="#c9c9ce" stroke-width="${u * .4}" pointer-events="none"/><rect class="mf" data-side="${side}" data-i="${i}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${on ? '#0000000c' : '#0000'}" stroke="${on || !lay ? '#1a1a1c' : '#8c8c92'}" stroke-width="${u * (on ? 1.2 : .5)}"/><g pointer-events="none"><circle cx="${Math.max(u * 5, f.x - u * 6.5)}" cy="${f.y + u * 4.6}" r="${u * 4.6}" fill="#1a1a1c"/><text x="${Math.max(u * 5, f.x - u * 6.5)}" y="${f.y + u * 6.8}" font-size="${u * 6.4}" text-anchor="middle" fill="#fff" font-weight="700">${i + 1}</text></g>${on ? [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].map(([a, b]) => `<rect class="hd" data-h="${a},${b}" x="${f.x + f.w * a - u * 2.6}" y="${f.y + f.h * b - u * 2.6}" width="${u * 5.2}" height="${u * 5.2}" fill="#fff" stroke="#1a1a1c" stroke-width="${u * .9}" style="cursor:${a === b ? 'nwse' : a + b === 1 && a !== .5 ? 'nesw' : a === .5 ? 'ns' : 'ew'}-resize"/>`).join('') + `<g pointer-events="none"><rect x="${f.x + f.w / 2 - u * 27}" y="${f.y + f.h - u * 20}" width="${u * 54}" height="${u * 12}" rx="${u * 6}" fill="#1a1a1c"/><text x="${f.x + f.w / 2}" y="${f.y + f.h - u * 11.4}" font-size="${u * 7}" text-anchor="middle" fill="#fff">${r1(f.w)} × ${r1(f.h)}mm</text></g>` : ''}`; }).join('')}
+    return `<g transform="translate(${x0} 0)"><rect class="sheetp" data-side="${side}" width="${W}" height="${Hh}" fill="#fff"/>${gridPath(m, side, u)}<rect x="${inn}" y="${q.t}" width="${Math.max(0, W - inn - out)}" height="${Math.max(0, Hh - q.t - q.b)}" fill="none" stroke="${GREEN}" stroke-width="${u * .7}" stroke-dasharray="${u * 2.4} ${u * 1.6}" pointer-events="none"/>${list.map((f, i) => { const on = mf && mf.side === side && mf.i === i; let ln = ''; for (let k = 0, n = lay ? 0 : T.grid(m, f).rows; k < Math.min(n, 200); k++) { const y = f.y + k * lead + m.size * T.PT * .86; ln += `M${f.x} ${y}h${f.w}`; }
+      return `<path d="${ln}" stroke="#c9c9ce" stroke-width="${u * .4}" pointer-events="none"/><rect class="mf" data-side="${side}" data-i="${i}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${on ? '#39ff141f' : '#0000'}" stroke="${GREEN}" stroke-width="${u * (on ? 1.9 : 1)}"/><g pointer-events="none"><circle cx="${Math.max(u * 5, f.x - u * 6.5)}" cy="${f.y + u * 4.6}" r="${u * 4.6}" fill="${GREEN}"/><text x="${Math.max(u * 5, f.x - u * 6.5)}" y="${f.y + u * 6.8}" font-size="${u * 6.4}" text-anchor="middle" fill="#000" font-weight="700">${i + 1}</text></g>${on ? [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].map(([a, b]) => `<rect class="hd" data-h="${a},${b}" x="${f.x + f.w * a - u * 2.6}" y="${f.y + f.h * b - u * 2.6}" width="${u * 5.2}" height="${u * 5.2}" fill="${GREEN}" stroke="#000" stroke-width="${u * .7}" style="cursor:${a === b ? 'nwse' : a + b === 1 && a !== .5 ? 'nesw' : a === .5 ? 'ns' : 'ew'}-resize"/>`).join('') + `<g pointer-events="none"><rect x="${f.x + f.w / 2 - u * 27}" y="${f.y + f.h - u * 20}" width="${u * 54}" height="${u * 12}" rx="${u * 6}" fill="${GREEN}"/><text x="${f.x + f.w / 2}" y="${f.y + f.h - u * 11.4}" font-size="${u * 7}" text-anchor="middle" fill="#000">${r1(f.w)} × ${r1(f.h)}mm</text></g>` : ''}`; }).join('')}
       <g pointer-events="none">${m.folio === 'none' ? '' : T.folio(m, { side, label: lay ? lay[side]?.label || '' : side === 'R' ? '13' : '12', head: m.head === 'none' || (lay && !lay[side]) ? '' : m.head === 'title' ? B.title : lay?.[side]?.head || '1장' }, W, Hh).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}"${mfaces.get(q.font) ? ` font-family="${mfaces.get(q.font)}"` : ''} text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="${T.inkCss(q.ink)}">${esc(q.t)}</text>`).join('')}</g>${lay?.[side] ? `<g class="typed" pointer-events="none">${inkOf(lay[side].lines, m, side)}</g>` : ''}</g>`; };
-  $('mspread').innerHTML = `<svg viewBox="${-u * 4} ${-u * 4} ${2 * W + u * 8} ${Hh + u * 8}" role="img" aria-label="마스터 ${esc(m.name)} 펼침면">${pg('L')}${pg('R')}<path d="M${W} 0v${Hh}" stroke="#a5a5aa" stroke-width="${u * .6}" pointer-events="none"/></svg>`;
+  const R0 = u * 11;
+  $('mspread').innerHTML = `<svg viewBox="${-R0} ${-R0} ${2 * W + R0 + u * 4} ${Hh + R0 + u * 4}" role="img" aria-label="마스터 ${esc(m.name)} 펼침면">${pg('L')}${pg('R')}<path d="M${W} 0v${Hh}" stroke="#a5a5aa" stroke-width="${u * .6}" pointer-events="none"/>${rulers(u, R0)}${guideLines(m, u)}</svg>`;
 }
 const mrow = (id, label, ctl, small = '') => `<label class="row" for="m-${id}"><span>${label}${small ? `<small>${small}</small>` : ''}</span><span class="ctl">${ctl}</span></label>`;
 const mnum = (id, label, v, unit, small, min = 0) => mrow(id, label, `<input id="m-${id}" type="number" step="any" min="${min}" inputmode="decimal" value="${r2(v)}"><em>${unit}</em>`, small);
@@ -828,6 +854,7 @@ function drawMside() {
   ${f ? `<h3>고른 글 영역<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면 ${mf.i + 1}번</small></h3><div class="card">${mnum('x', '왼쪽에서', f.x, 'mm', '', -50)}${mnum('y', '위에서', f.y, 'mm', '', -50)}${mnum('w', '폭', f.w, 'mm')}${mnum('h', '높이', f.h, 'mm')}<div class="acts2"><button type="button" data-ma="first"${mf.i ? '' : ' disabled'}>앞 순서로</button><button type="button" data-ma="last"${mf.i < own(m, mf.side).length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" data-ma="delf">지우기</button></div></div>` : '<p class="note" style="margin-top:14px">쪽 위에서 끌면 글이 들어갈 영역이 그려집니다. 글은 번호 순서대로 흘러갑니다.</p>'}
   <h3>단락 스타일${G ? `<small>본문 ${G.cols}자 × ${G.rows}행</small>` : ''}</h3>${styleChips(msid, 'ms')}<div class="card">${propRows('m', T.styleOf(m, msid))}</div>${styleLinks(m, msid)}
   <h3>여백과 단</h3><div class="card">${[['t', '위'], ['b', '아래'], ['i', '안쪽'], ['o', '바깥쪽']].map(([k, n]) => mnum('m' + k, n, m.m[k], 'mm')).join('')}${mnum('mc', '단 수', m.m.c, '단', '', 1)}${m.m.c > 1 ? mnum('mg', '단 사이', m.m.g, 'mm') : ''}<div class="acts2"><button type="button" data-ma="fill">이 여백으로 영역 다시 만들기</button></div></div>
+  <h3>안내선<small>화면에만 보임</small></h3><div class="card">${gds(m).map((g, i) => mrow('g' + i, `${g.a === 'x' ? '세로선' : '가로선'}`, `<input id="m-g${i}" type="number" step="any" inputmode="decimal" value="${g.v}"><em>mm</em><button type="button" class="round" data-gx="${i}" aria-label="안내선 지우기">×</button>`, g.a === 'x' ? (m.mirror ? '안쪽에서' : `${g.s === 'R' ? '오른쪽' : '왼쪽'} 면`) : '위에서')).join('')}<div class="acts2"><button type="button" data-ma="gx">세로선 추가</button><button type="button" data-ma="gy">가로선 추가</button></div></div>
   <h3>쪽번호와 면주</h3><div class="card">${msel('folio', '쪽번호', m.folio, [['outer', '바깥쪽'], ['center', '가운데'], ['inner', '안쪽'], ['none', '없음']])}${m.folio === 'none' ? '' : msel('ff', '쪽번호 글꼴', m.ff || m.font, fontList()) + msel('fi', '쪽번호 색', m.fi || 'k', INKLIST) + msel('head', '면주', m.head, [['none', '없음'], ['title', '책 제목'], ['part', '장 이름']]) + mnum('fs', '크기', m.fs, 'pt') + mnum('fy', '아래에서', m.fy, 'mm') + mnum('fx', '옆에서', m.fx, 'mm')}</div>
   <div class="links"><button type="button" class="link" data-ma="base">기본 조판으로 바꾸기</button><button type="button" class="link" data-ma="copy">이 마스터 복제</button>${B.masters.length > 1 ? '<button type="button" class="link" data-ma="del">이 마스터 지우기</button>' : ''}</div>`;
   if (focus?.startsWith('m-')) $(focus)?.focus();
@@ -839,7 +866,8 @@ $('mside').addEventListener('change', e => {
   else if (T.PROPS.includes(k)) { const s = msid; readProp(t, k, v => { putStyle(m, s, k, v); setTimeout(() => { drawMaster(); refresh(); }); }); return; }
   else if (t.classList.contains('sname')) nameStyle(msid, t.value);
   else if (k === 'name') m.name = t.value.trim() || '마스터';
-  else if (k === 'mirror') { m.mirror = t.checked; if (!t.checked) m.L = m.R.map(turnF).map(f => ({ ...f, x: r2(f.x) })); mf = null; }
+  else if (/^g\d+$/.test(k)) { const g = gds(m)[+k.slice(1)]; if (g && t.value !== '') g.v = r2(Math.min(g.a === 'x' ? B.w : B.h, Math.max(0, v))); st.showGuides = true; }
+  else if (k === 'mirror') { m.mirror = t.checked; m.gd = t.checked ? gds(m).filter(g => g.s !== 'L') : gds(m).flatMap(g => g.a === 'x' ? [g, { ...g, s: 'L', v: r2(B.w - g.v) }] : [g]); if (!t.checked) m.L = m.R.map(turnF).map(f => ({ ...f, x: r2(f.x) })); mf = null; }
   else if (/^[xywh]$/.test(k)) { if (t.value !== '') setF(m, mf.side, mf.i, { ...getF(m, mf.side, mf.i), [k]: k === 'w' || k === 'h' ? Math.max(1, v) : v }); }
   else if (/^m[tbiocg]$/.test(k)) m.m[k[1]] = k === 'mc' ? Math.min(8, Math.max(1, Math.round(v) || 1)) : Math.max(0, v || 0);
   else if (['folio', 'head', 'ff', 'fi'].includes(k)) m[k] = t.value;
@@ -850,7 +878,9 @@ $('mside').addEventListener('click', e => {
   const a = e.target.dataset?.ma, m = nowM(), ms = e.target.dataset?.ms, sa = e.target.dataset?.sa;
   if (ms) { msid = ms === '+' ? K.addStyle(B, newName(), x => ({ ...plain(T.styleOf(x, msid)) })) : ms; if (ms === '+') refresh(); return drawMaster(); }
   if (sa) { styleAct(sa, m, msid); if (!K.hasStyle(B, msid)) msid = 'body'; drawMaster(); return refresh(); }
+  if (e.target.dataset?.gx) { gds(m).splice(+e.target.dataset.gx, 1); mg = null; drawMaster(); return refresh(); }
   if (!a) return;
+  if (a === 'gx' || a === 'gy') { if (gds(m).length >= 100) return hint('안내선은 마스터마다 100개까지 둘 수 있습니다.'); gds(m).push({ a: a[1], v: r2((a === 'gx' ? B.w : B.h) / 2), s: 'R' }); mg = gds(m).length - 1; mf = null; st.showGuides = true; }
   if (a === 'fill') { const q = K.byMargins(m.m, B.w, B.h); if (!q.length) return hint('여백이 판형보다 큽니다.'); m.R = q; if (!m.mirror) m.L = q.map(turnF).map(f => ({ ...f, x: r2(f.x) })).reverse(); mf = null; }
   if (a === 'first' || a === 'last') { const l = own(m, mf.side), j = mf.i + (a === 'first' ? -1 : 1); [l[mf.i], l[j]] = [l[j], l[mf.i]]; mf.i = j; }
   if (a === 'delf') { own(m, mf.side).splice(mf.i, 1); mf = null; }
@@ -865,18 +895,28 @@ let grab = null;
 const spot = e => { const s = $('mspread').firstChild, p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x, p.y]; };
 function lines(m, side, skip) {
   const q = m.m, inn = side === 'R' ? q.i : q.o, out = side === 'R' ? q.o : q.i, X = [0, B.w, B.w / 2, inn, B.w - out], Y = [0, B.h, B.h / 2, q.t, B.h - q.b];
-  own(m, side).forEach((_, i) => { if (i === skip) return; const f = getF(m, side, i); X.push(f.x, f.x + f.w); Y.push(f.y, f.y + f.h); }); return [X, Y];
+  own(m, side).forEach((_, i) => { if (i === skip) return; const f = getF(m, side, i); X.push(f.x, f.x + f.w); Y.push(f.y, f.y + f.h); });
+  if (st.showGuides && skip !== 'g') for (const g of gds(m)) { const v = guideAt(m, side, g); if (v !== null) (g.a === 'x' ? X : Y).push(v); }
+  const [gx, gy] = gridAt(m); X.push(...(side === 'L' ? gx.map(x => r2(B.w - x)) : gx)); Y.push(...gy); return [X, Y];
 }
 const stick = (v, L, free) => { if (free) return v; const near = L.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, Infinity); return Math.abs(near - v) < 1.5 ? near : Math.round(v * 2) / 2; };
 $('mspread').addEventListener('pointerdown', e => {
   const t = e.target, m = nowM(), [x, y] = spot(e); if (e.button) return;
-  if (t.dataset.h) grab = { kind: 'size', side: mf.side, i: mf.i, h: t.dataset.h.split(',').map(Number), f: getF(m, mf.side, mf.i), x, y };
+  mg = null;
+  if (t.dataset.r) { if (gds(m).length >= 100) return; mf = null; st.showGuides = true; grab = { kind: 'guide', a: t.dataset.r }; }
+  else if (t.dataset.g) { mf = null; mg = +t.dataset.g; grab = { kind: 'guide', a: gds(m)[mg].a, i: mg }; }
+  else if (t.dataset.h) grab = { kind: 'size', side: mf.side, i: mf.i, h: t.dataset.h.split(',').map(Number), f: getF(m, mf.side, mf.i), x, y };
   else if (t.dataset.i) { mf = { side: t.dataset.side, i: +t.dataset.i }; grab = { kind: 'move', ...mf, f: getF(m, mf.side, mf.i), x, y }; }
   else if (t.dataset.side) { mf = null; grab = { kind: 'new', side: t.dataset.side, x: x - (t.dataset.side === 'R' ? B.w : 0), y }; }
   else { mf = null; return drawMaster(); }
   e.preventDefault(); $('mspread').setPointerCapture(e.pointerId); if (document.activeElement !== document.body) document.activeElement.blur(); drawSpread();
 });
 $('mspread').addEventListener('pointermove', e => {
+  if (grab?.kind === 'guide') {
+    const m = nowM(), [px, y] = spot(e), g = grab, side = px < B.w ? 'L' : 'R', x = side === 'R' ? px - B.w : px, inside = g.a === 'x' ? px >= 0 && px <= 2 * B.w : y >= 0 && y <= B.h;
+    if (g.i === undefined) { if (!inside) return; g.i = mg = gds(m).push({ a: g.a, v: 0, s: 'R' }) - 1; }
+    g.on = true; g.out = !inside; const [X, Y] = lines(m, side, 'g'); if (inside) putGuide(m, gds(m)[g.i], side, g.a === 'x' ? stick(x, X, e.altKey) : stick(y, Y, e.altKey)); return drawSpread();
+  }
   if (!grab) return; const m = nowM(), [px, y] = spot(e), g = grab, free = e.altKey, [X, Y] = lines(m, g.side, g.kind === 'new' ? g.i : g.i);
   if (g.kind === 'new') {
     const x = px - (g.side === 'R' ? B.w : 0); if (g.i === undefined) { if (Math.hypot(x - g.x, y - g.y) < 3) return; own(m, g.side).push({ x: 0, y: 0, w: 1, h: 1 }); g.i = own(m, g.side).length - 1; mf = { side: g.side, i: g.i }; g.x = stick(g.x, X, free); g.y = stick(g.y, Y, free); }
@@ -892,9 +932,14 @@ $('mspread').addEventListener('pointermove', e => {
   }
   drawSpread();
 });
-const letGo = () => { if (!grab) return; const g = grab, m = nowM(); grab = null; if (g.kind === 'new' && g.i !== undefined) { const f = getF(m, g.side, g.i); if (f.w < 3 || f.h < 3) { own(m, g.side).splice(g.i, 1); mf = null; } } drawMaster(); if (g.on || g.i !== undefined && g.kind === 'new') refresh(); };
+const letGo = () => { if (!grab) return; const g = grab, m = nowM(); grab = null; if (g.kind === 'guide' && g.out) { gds(m).splice(g.i, 1); mg = null; } if (g.kind === 'new' && g.i !== undefined) { const f = getF(m, g.side, g.i); if (f.w < 3 || f.h < 3) { own(m, g.side).splice(g.i, 1); mf = null; } } drawMaster(); if (g.on || g.i !== undefined && g.kind === 'new') refresh(); };
 $('mspread').addEventListener('pointerup', letGo); $('mspread').addEventListener('pointercancel', letGo);
 function masterKey(e) {
+  if (!mf && gds(nowM())[mg]) {
+    const m = nowM(), q = gds(m)[mg], d = (e.shiftKey ? 5 : .5) * ({ ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key] || 0);
+    if (d && (q.a === 'x') === /Left|Right/.test(e.key)) q.v = r2(Math.min(q.a === 'x' ? B.w : B.h, Math.max(0, q.v + d))); else if (e.key === 'Delete' || e.key === 'Backspace') { gds(m).splice(mg, 1); mg = null; } else if (e.key === 'Escape') mg = null; else return false;
+    drawMaster(); clearTimeout(masterKey.t); masterKey.t = setTimeout(refresh, 250); return true;
+  }
   if (!mf) return false; const m = nowM(), f = getF(m, mf.side, mf.i), d = e.shiftKey ? 5 : .5, v = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
   if (v) setF(m, mf.side, mf.i, { ...f, x: f.x + v[0], y: f.y + v[1] }); else if (e.key === 'Delete' || e.key === 'Backspace') { own(m, mf.side).splice(mf.i, 1); mf = null; } else if (e.key === 'Escape') { mf = null; drawMaster(); return true; } else return false;
   drawMaster(); clearTimeout(masterKey.t); masterKey.t = setTimeout(refresh, 250); return true;

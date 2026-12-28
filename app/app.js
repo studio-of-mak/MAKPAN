@@ -102,9 +102,12 @@ $('paper').innerHTML = H.GROUPS.filter(g => g[0]).map(([g, d, l]) => `<h3>${g}<s
 
 $('others').insertAdjacentHTML('beforeend', H.PAPERS.filter(p => !p.group).map(p => `<option value="${p.id}">${p.name} (${p.w}×${p.h})</option>`).join(''));
 
-const paperOf = s => s[paperKey()] === 'none' ? { id: 'none', name: '판 크기 종이', w: 0, h: 0 } : s[paperKey()] === 'custom' ? { name: `${s.cw}×${s.ch}`, w: +s.cw || 1, h: +s.ch || 1 } : H.PAPERS.find(p => p.id === s[paperKey()]);
-function options(s = st) {
-  const p = paperOf(s), base = { ...s, ...s[setKey()], paperW: p.w, paperH: p.h, noPaper: p.id === 'none', digital: !!p.group && !/국전/.test(p.group), bare: J.src.some(x => x.bleed < 2.95), thick: Math.max(0, +s.thick || 0) };
+// J.alt: 고른 용지에 판이 들어가지 않을 때 대신 쓰는 용지. 고른 값은 그대로 두므로 판형을 줄이면 원래 용지로 돌아온다
+const paperId = () => J.alt || st[paperKey()];
+const paperOf = (id = paperId()) => id === 'none' ? { id, name: '판 크기 종이', w: 0, h: 0 } : id === 'custom' ? { name: `${st.cw}×${st.ch}`, w: +st.cw || 1, h: +st.ch || 1 } : H.PAPERS.find(p => p.id === id);
+const sheetFed = p => !!p.id && !/국전/.test(p.group); // 재단된 낱장 용지. 국전 계열과 직접 입력한 용지는 크기를 보고 옵셋인지 정한다
+function options() {
+  const p = paperOf(), base = { ...st, ...st[setKey()], paperW: p.w, paperH: p.h, noPaper: p.id === 'none', digital: sheetFed(p), bare: J.src.some(x => x.bleed < 2.95), thick: Math.max(0, +st.thick || 0) };
   return isCover() ? { ...base, binding: 'cover', fitPages: false, cover: J.cover, duplex: Object.entries(J.cover.slots).some(([k, v]) => /In$/.test(k) && v > 0) } : base;
 }
 
@@ -205,19 +208,23 @@ function shapeSheet() {
   $('sheet').style.width = Math.max(10, w * k) + 'px'; $('sheet').style.height = Math.max(10, h * k) + 'px';
 }
 function syncRadios() {
-  const now = { tab: st.tab, view: st.view, binding: st.binding, paper: st[paperKey()] };
+  const now = { tab: st.tab, view: st.view, binding: st.binding, paper: paperId() };
   for (const k in now) for (const i of document.getElementsByName(k)) i.checked = i.value === now[k];
   $('bodybox').hidden = isCover(); $('coverwrap').hidden = !isCover();
   $('others').value = H.PAPERS.some(p => !p.group && p.id === now.paper) ? now.paper : '';
-  $('custom').hidden = now.paper !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster']) $(k).checked = st[k]; $('zoom').value = st.zoom;
+  $('custom').hidden = st[paperKey()] !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster']) $(k).checked = st[k]; $('zoom').value = st.zoom;
 }
 
 const firstPage = () => J.src[(J.list.find(Boolean) || 1) - 1];
+/* 들어가는 가장 작은 용지. 고른 것과 같은 갈래(국전 또는 낱장)를 먼저 본다 */
 function smallest() {
-  for (const p of [...H.PAPERS].sort((a, b) => !a.group - !b.group || a.w * a.h - b.w * b.h)) {
-    const r = H.auto({ ...options(), noPaper: false, paperW: p.w, paperH: p.h }, J.list.length, firstPage().w, firstPage().h);
-    if (r.ok) return p;
+  const kind = sheetFed(paperOf()), far = p => !p.group ? 2 : +(sheetFed(p) !== kind);
+  const list = [...H.PAPERS].sort((a, b) => far(a) - far(b) || a.w * a.h - b.w * b.h), at = firstPage(); let tight;
+  for (const p of list) {
+    const r = H.auto({ ...options(), noPaper: false, digital: sheetFed(p), paperW: p.w, paperH: p.h }, J.list.length, at.w, at.h);
+    if (r.ok && !r.noBleed) return p; if (r.ok) tight ||= p; // 도련까지 들어가는 용지가 먼저
   }
+  return tight;
 }
 
 function update() {
@@ -244,24 +251,23 @@ function update() {
     const m = J.cover = coverModel(J.src), text = st.spineText.trim(), fg = cmyk(st.spineInk), bg = cmyk(st.spineBg);
     if (!m.spread && !m.slots.spine && m.spine > 0) m.paint = { fg: fg || [0, 0, 0, 100], bg, text, mask: text ? spineMask(m.spine, m.h) : null };
   }
-  const res = H.auto(options(), J.list.length, tw, th); o = res.o; J.pl = H.plan(o, J.list.length, tw, th);
+  J.alt = null; let res = H.auto(options(), J.list.length, tw, th);
+  if (!res.ok) { J.alt = smallest()?.id || 'none'; res = H.auto(options(), J.list.length, tw, th); }
+  o = res.o; J.pl = H.plan(o, J.list.length, tw, th); syncRadios();
+  const wish = J.alt && paperOf(st[paperKey()]).name;
+  $('alt').textContent = !J.alt ? '' : J.alt === 'none' ? `판형에 맞춰 ${wish} 대신 ‘용지 없이’를 골랐습니다. 판 크기 그대로 저장됩니다.` : `판형에 맞춰 용지를 ${wish}에서 ${paperOf().name}로 바꿨습니다.`;
   if (shape && shape.shape !== 'pages') say(`${shape.shape === 'spreads' ? '펼침면으로 된 PDF라' : '낱쪽과 펼침면이 섞인 PDF라'} 한 쪽씩 나눠 ${J.src.length}쪽으로 만들었습니다.${shape.cover ? ' 첫 펼침면은 표지로 보고 앞표지를 맨 앞, 뒤표지를 맨 뒤에 두었습니다.' : ''}`, st.shape === 'auto' && ['나누지 않기', () => { st.shape = 'pages'; update(); }]);
-  const p = paperOf(st), s0 = J.pl.sheets[0], from = { trim: 'PDF의 재단 정보', page: '쪽 크기', manual: '입력한 도련' }[a.from];
+  const p = paperOf(), s0 = J.pl.sheets[0], from = { trim: 'PDF의 재단 정보', page: '쪽 크기', manual: '입력한 도련' }[a.from];
   $('fname').textContent = J.isSample ? 'PDF를 끌어다 놓거나 눌러서 고르기' : J.name;
   $('finfo').textContent = J.isSample ? (isCover() ? '지금은 빈 견본 표지로 보여 줍니다.' : '지금은 원고 탭에 적은 글과 쪽수로 책을 만들어 보여 줍니다. 완성한 PDF가 있으면 넣으세요.') : `${J.src.length}쪽, 재단 크기 ${r1(tw)}×${r1(th)}mm (${from} 기준)`;
   $('dropout').hidden = J.isSample; $('trim').hidden = !J.isSample || isCover(); drawTrim();
 
-  if (!J.pl.ok) {
-    const q = smallest();
-    $('sum').textContent = `${p.name}에는 들어가지 않습니다.`;
-    say(`이 설정에는 적어도 ${Math.ceil(J.pl.need[0])}×${Math.ceil(J.pl.need[1])}mm가 필요합니다.${q ? '' : ' 준비된 용지 중에는 맞는 것이 없습니다. 판 크기대로 종이를 쓰거나 용지 크기를 직접 입력해 보세요.'}`, [q ? `${q.name}로 바꾸기` : '판 크기 종이로 바꾸기', () => { st[paperKey()] = q ? q.id : 'none'; update(); }]);
-  } else {
-    const per = s0.up * (o.turn ? 2 : 1), cnt = J.pl.sheets.length;
+  if (!J.pl.ok) $('sum').textContent = '이 설정으로는 앉힐 수 없습니다. 직접 고친 설정을 자동으로 되돌려 주세요.';
+  else {
+    const per = s0.up * (o.turn ? 2 : 1);
     if (isCover()) coverNotes(say, p, per);
     else {
-      $('sum').textContent = st.binding === 'nup'
-        ? `${p.name} 한 장에 ${per}개씩, ${o.duplex ? '양면' : '단면'}으로 ${cnt}종류의 판을 만듭니다.`
-        : `${p.name}에 ${J.pl.sizes[0]}쪽 접지를 ${per > 1 ? `${per}벌씩 ` : ''}앉혀 종이 ${cnt}종류, 인쇄판 ${J.pl.plates}개가 나옵니다.`;
+      $('sum').textContent = H.describe(J.pl, o, p.name);
       if (st.binding !== 'nup' && J.pl.sizes.length > 1) say(`${J.pl.sizes[0]}쪽으로 나누고 남는 쪽은 ${J.pl.sizes.slice(1).join('쪽, ')}쪽 접지로 따로 앉혔습니다.`);
       if (st.binding !== 'nup' && J.pl.sizes[0] >= 64) say(`${J.pl.sizes[0]}쪽 접지는 ${Math.log2(J.pl.sizes[0]) - 1}번 접어야 합니다. 종이 두께에 따라 접지기가 받지 못할 수 있으니 제본소에 먼저 확인하세요.`);
     }
@@ -950,7 +956,7 @@ $('save').onclick = async () => {
   const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중';
   try {
     const plates = J.pl.plates, base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), data = await H.write(PDFLib, J.doc, J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; });
-    const ok = await saveFile(`${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf(st).name.replace(/ /g, '-')}.pdf`, data, 'application/pdf');
+    const ok = await saveFile(`${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`, data, 'application/pdf');
     s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
   b.disabled = !J.pl?.ok;

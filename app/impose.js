@@ -7,10 +7,10 @@
   const GROUPS = [
     ['국전 계열', 'A판형 책과 인쇄물', [['guk1', '국전지', 939, 636], ['guk2', '국2절', 636, 468], ['guk4', '국4절', 468, 318], ['guk8', '국8절', 318, 234]]],
     ['프린터', '집, 학교, 사무실', [['a4', 'A4', 297, 210], ['a3', 'A3', 420, 297], ['b5', 'B5', 257, 182], ['b4', 'B4', 364, 257]]],
-    ['디지털 인쇄', '도련까지 앉히는 큰 용지', [['sra4', 'SRA4', 320, 225], ['sra3', 'SRA3', 450, 320], ['d1218', '12×18인치', 457, 305], ['a3p', 'A3+', 483, 329],
-      ['d1319', '13×19.2', 488, 330], ['long', '긴 용지', 660, 330], ['b3', 'B3', 515, 364], ['db2', '디지털 B2', 750, 530]]],
-    ['', '', [['a5', 'A5', 210, 148], ['a2', 'A2', 594, 420], ['a1', 'A1', 841, 594], ['a0', 'A0', 1189, 841], ['b2', 'B2', 728, 515],
-      ['b1', 'B1', 1030, 728], ['b0', 'B0', 1456, 1030], ['letter', 'Letter', 279.4, 215.9], ['tabloid', 'Tabloid', 431.8, 279.4]]],
+    ['디지털 인쇄', '출력소의 책자와 포스터', [['sra3', 'SRA3', 450, 320], ['a3p', 'A3+', 483, 329], ['a2', 'A2', 594, 420], ['a1', 'A1', 841, 594], ['a0', 'A0', 1189, 841], ['b3', 'B3', 515, 364], ['b2', 'B2', 728, 515], ['b1', 'B1', 1030, 728]]],
+    // 목록에는 없지만 '다른 규격 고르기'에서 쓸 수 있는 용지
+    ['', '', [['a5', 'A5', 210, 148], ['b0', 'B0', 1456, 1030], ['letter', 'Letter', 279.4, 215.9], ['tabloid', 'Tabloid', 431.8, 279.4], ['sra4', 'SRA4', 320, 225], ['d1218', '12×18인치', 457, 305],
+      ['d1319', '13×19.2인치', 488, 330], ['long', '긴 용지', 660, 330], ['db2', '디지털 B2', 750, 530]]],
   ];
   const PAPERS = GROUPS.flatMap(([group, , list]) => list.map(([id, name, w, h]) => ({ id, name, w, h, group })));
 
@@ -402,6 +402,24 @@
     return d.save();
   }
 
-  const api = { MM, GROUPS, PAPERS, scheme, plan, auto, marks, readSource, splitSpreads, padList, fitScale, parseRange, write, sample, sampleCover };
+  /* 맨 위 요약 문장. 한 장에 여러 벌이 앉으면 한 권이 아니라 몇 권 단위로 종이를 센다.
+     접지마다 앉는 벌 수가 다르면 모두 딱 떨어지는 가장 작은 권수를 찾고, 너무 크면 한 권 평균으로 적는다 */
+  function describe(p, o, name) {
+    const per = p.sheets.map(s => s.up * (s.sides[0].key === 'WORK-TURN' ? 2 : 1)), turn = p.sheets[0].sides[0].key === 'WORK-TURN', n = p.sheets.length;
+    const faces = turn ? `인쇄판 ${p.plates}개` : p.sheets[0].sides.length > 1 ? `양면 ${p.plates}면` : `단면 ${p.plates}면`, tail = turn ? ' 앞면과 뒷면을 같은 판으로 찍는 돈땡입니다.' : '';
+    if (o.binding === 'nup') {
+      const head = `${name} 한 장에 ${per[0]}개씩 앉힙니다. 종이 ${n}장, ${faces}`;
+      if (o.arrange === 'repeat') return n > 1 ? `${head}으로 ${n}종류가 ${per[0]}개씩 나옵니다.${tail}`.replace(/개으로/, '개로') : `${head}으로 ${per[0]}개가 나옵니다.${tail}`.replace(/개으로/, '개로');
+      return `${head}으로 ${turn ? '2벌' : '한 벌'}이 나옵니다.${tail}`.replace(/개으로/, '개로');
+    }
+    const gcd = (a, b) => b ? gcd(b, a % b) : a, books = per.reduce((a, b) => a * b / gcd(a, b), 1), same = per.every(q => q === per[0]);
+    const head = `${name} 한 장에 ${p.sizes[0]}쪽${per[0] > 1 ? `짜리 접지를 ${per[0]}벌` : ''}씩 앉힙니다.`;
+    if (books === 1) return `${head} 한 권에 종이 ${n}장, ${faces}${turn ? '가' : '이'} 듭니다.${tail}`;
+    if (same) return `${head} 종이 ${n}장, ${faces}${turn ? '로' : '으로'} ${books}권이 나옵니다.${tail}`;
+    const need = per.reduce((a, q) => a + books / q, 0), kinds = `서로 다른 종이가 ${n}가지(${faces})이고, `;
+    return books <= 16 ? `${head} ${kinds}${books}권에 모두 ${need}장이 듭니다.${tail}` : `${head} ${kinds}한 권에 평균 ${(q => q < 1 ? Math.round(q * 100) / 100 : Math.round(q * 10) / 10)(need / books)}장이 듭니다.${tail}`;
+  }
+
+  const api = { MM, GROUPS, PAPERS, scheme, plan, auto, marks, readSource, splitSpreads, padList, fitScale, parseRange, describe, write, sample, sampleCover };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Harikomi = api;
 })(typeof self !== 'undefined' ? self : this);

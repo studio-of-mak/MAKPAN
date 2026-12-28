@@ -2,11 +2,12 @@
    원고의 글(text)은 그대로 두고 어디부터 어디까지인지를 따로 적는다: item.cs = [[시작, 끝, { s, b, ink, dot }]]
    s는 이름 붙인 글자 스타일(book.cstyles)의 id, 나머지는 그 위에 따로 준 값. 하나도 없는 원고는 type.js의 원래 길로만 지나가므로 줄바꿈이 바뀌지 않는다 */
 (function (root) {
+  const N = typeof module !== 'undefined' && module.exports ? require('./note.js') : root.HKNote;
   const PT = 25.4 / 72, MM = 72 / 25.4;
   /* 굵은 짝이 있는 글꼴은 그 글꼴로, 없는 글꼴은 같은 글자에 얇은 테두리를 둘러 굵게 한다. FAT는 이미 굵은 글꼴 */
   const BOLD = { nm: 'nmb', pl: 'plb', plt: 'plb' }, FAT = ['nmb', 'plb'], HEAVY = .035;
   const DOTS = { dot: '점', ring: '고리' }, INKS = ['k', 'k3', 'navy', 'green', 'blue', 'pink', 'red', 'white'], KEYS = ['s', 'b', 'ink', 'dot'];
-  const AUTO = ['toc', 'toc2']; // 저절로 쓰는 단락 스타일
+  const AUTO = ['foot', 'toc', 'toc2']; // 저절로 쓰는 단락 스타일
   const LETTER = /[\p{L}\p{N}]/u;
 
   /* ---------- 고른 자리 ---------- */
@@ -44,29 +45,35 @@
   function dropStyle(B, id) { B.cstyles = B.cstyles.filter(s => s.id !== id); if (!B.cstyles.length) delete B.cstyles; for (const p of B.parts) for (const it of p.items) if (it.cs) put(it, norm(it.cs.map(([a, b, o]) => { const { s, ...r } = o; return [a, b, s === id ? r : o]; }))); }
   const put = (it, cs) => { if (cs.length) it.cs = cs; else delete it.cs; };
   /* 원고의 글을 통째로 바꿀 때 글에 딸린 값을 버린다 */
-  const strip = it => { delete it.cs; delete it.toc; };
+  const strip = it => { delete it.cs; delete it.toc; delete it.fn; };
 
   /* ---------- 조판 ---------- */
   /* compose와 IDML에 넘길 값. 글자에 준 것이 없는 원고는 빈 값이라 예전과 똑같이 앉는다 */
-  const opts = (B, it) => it?.cs?.length || it?.toc ? { rich: { cs: it.cs, styles: B.cstyles || [], toc: it.toc } } : {};
-  const begin = rich => rich && { ...rich, i: 0, looks: new Map() };
+  const opts = (B, it) => { const fn = it && N.marks(it.text, it.fn).length ? it.fn : null; return fn || it?.cs?.length || it?.toc ? { rich: { cs: it.cs, styles: B.cstyles || [], toc: it.toc, fn, tail: N.tailOf(B) } } : {}; };
+  const begin = rich => rich && { ...rich, i: 0, no: 0, looks: new Map() };
   /* 문단 하나. s는 단락 스타일, raw는 소제목 표시를 뗀 글, base는 원고 안에서 그 글이 시작하는 자리. 줄 것이 없으면 null */
   function para(X, raw, base, s) {
-    let tail; if (X.toc && AUTO.includes(s) && raw.includes('\t')) { const i = raw.lastIndexOf('\t'); tail = raw.slice(i + 1).trim(); raw = raw.slice(0, i); }
+    let tail; if (X.toc && /^toc/.test(s) && raw.includes('\t')) { const i = raw.lastIndexOf('\t'); tail = raw.slice(i + 1).trim(); raw = raw.slice(0, i); }
     const end = base + raw.length, cs = X.cs || []; while (X.i < cs.length && cs[X.i][1] <= base) X.i++;
     const looks = Array(raw.length).fill(null); let any = false;
     for (let i = X.i; i < cs.length && cs[i][0] < end; i++) { let L = X.looks.get(cs[i]); if (!L) X.looks.set(cs[i], L = look(cs[i][2], X.styles)); for (let k = Math.max(0, cs[i][0] - base); k < Math.min(raw.length, cs[i][1] - base); k++) { looks[k] = L; any = true; } }
+    // 각주 자리는 글자 하나(MARK)로 바꾸고 번호를 매긴다
+    const ms = X.fn ? N.marks(raw, X.fn) : [], refs = ms.length ? new Map() : null; let text = raw, L = looks;
+    if (refs) { text = ''; L = []; let at = 0; for (const m of [...ms, null]) { const to = m ? m.index : raw.length; text += raw.slice(at, to); L.push(...looks.slice(at, to)); if (m) { refs.set(text.length, { id: m[1], no: ++X.no }); text += N.MARK; L.push(null); at = to + m[0].length; } } }
+    if (refs) return { text, looks: L, refs, mark: X.tail, fn: X.fn, tail, dots: X.toc?.dots };
     return any || tail !== undefined ? { text: raw, looks, tail, dots: X.toc?.dots } : null;
   }
   /* 한 스타일로 앉히는 동안의 글자 재기와, 한 줄의 조각을 모양이 바뀌는 자리에서 나누기 */
   function pen(R, S, faceOf) {
     const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, base = faceOf(S), pair = BOLD[S.font], bold = pair && faceOf({ font: pair });
-    const faceAt = i => R.looks[i]?.b && bold || base, adv = (ch, i) => (faceAt(i).adv(ch) + tr) * em * hs;
+    const label = i => { const r = R.refs?.get(i); return r && r.no + R.mark; }, sum = t => [...t].reduce((a, ch) => a + base.adv(ch), 0);
+    const faceAt = i => R.looks[i]?.b && bold || base, adv = (ch, i) => R.refs?.has(i) ? (sum(label(i)) * N.SMALL + tr) * em * hs : (faceAt(i).adv(ch) + tr) * em * hs;
     const wd = (t, at) => { let v = 0, i = at; for (const ch of t) { v += adv(ch, i); i += ch.length; } return v; };
     /* char는 양끝 맞추기로 글자마다 더하는 폭(mm) */
     function cut(seg, char) {
       const out = []; let x = seg.x, i = seg.at, now = null, L;
       for (const ch of seg.t) {
+        const no = label(i); if (no) { out.push({ t: no, x, size: size * N.SMALL, tc: 0, up: em * N.UP }); now = null; x += adv(ch, i) + char; i += ch.length; continue; }
         if (!now || R.looks[i] !== L) {
           L = R.looks[i]; now = { t: '', x }; out.push(now);
           if (L) { if (L.b) { if (pair) now.font = pair; else if (!FAT.includes(S.font)) now.heavy = HEAVY * size; } if (L.ink) now.ink = L.ink; if (L.dot) now.dot = { k: L.dot, r: em * .062, up: em * .98, at: [] }; }
@@ -99,13 +106,14 @@
   const dotSvg = (s, x0, y, css) => s.dot.at.map(q => `<circle cx="${F(x0 + q)}" cy="${F(y - s.dot.up)}" r="${F(s.dot.r)}" ${s.dot.k === 'ring' ? `fill="none" stroke="${css}" stroke-width="${F(s.dot.r * .42)}"` : `fill="${css}"`}/>`).join('');
 
   /* ---------- 인디자인 ----------
-     q: { t, trim, chars, S, A, h: { x, flat, fontProps, colorOf, font(id) }, br }. 문단 하나를 모양이 같은 토막마다 CharacterStyleRange로 */
+     q: { chars, S, font, lead, foot(각주 단락 스타일), h: { x, flat, fontProps, colorOf, font(id) }, br }. 문단 하나를 모양이 같은 토막마다 CharacterStyleRange로 */
   const KENTEN = { dot: 'KentenSmallBlackCircle', ring: 'KentenSmallWhiteCircle' };
   function idml(R, q) {
-    const { x, flat, fontProps, colorOf, font } = q.h, runs = []; let i = q.trim, L, on;
-    for (const ch of R.tail === undefined ? q.t : q.t.slice(0, R.text.trimEnd().length - q.trim)) { const l = R.looks[i] || null, letter = !l?.dot || LETTER.test(ch); if (!runs.length || l !== L || letter !== on) { L = l; on = letter; runs.push({ t: '', l, letter }); } runs[runs.length - 1].t += ch; i += ch.length; }
+    const { x, flat, fontProps, colorOf, font } = q.h, runs = []; let i = R.text.length - R.text.trimStart().length, L, on;
+    for (const ch of R.text.trim().replace(/[^\S \u3000]/g, ' ')) { const r = R.refs?.get(i); if (r) { runs.push({ r }); L = NaN; i += ch.length; continue; } const l = R.looks[i] || null, letter = !l?.dot || LETTER.test(ch); if (!runs.length || l !== L || letter !== on) { L = l; on = letter; runs.push({ t: '', l, letter }); } runs[runs.length - 1].t += ch; i += ch.length; }
     if (R.tail) runs.push({ t: '\t' + R.tail });
     return runs.map((r, k) => {
+      if (r.r) return `<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"${flat(q.chars)} Position="Superscript">${fontProps(q.font, q.lead)}${N.idml(R.fn[r.r.id], q.foot, x)}${q.br && k === runs.length - 1 ? '<Br/>' : ''}</CharacterStyleRange>`;
       const a = { ...q.chars }, l = r.l || {}; let fam = q.font;
       if (l.b) { const f = BOLD[q.S.font] && font(BOLD[q.S.font]); if (f) { a.FontStyle = f.style; fam = f.family; } else if (!FAT.includes(q.S.font)) { a.StrokeWeight = F(HEAVY * q.S.size); a.StrokeColor = colorOf(l.ink || q.S.ink); } }
       if (l.ink) a.FillColor = colorOf(l.ink); if (l.dot) { a.KentenKind = r.letter ? KENTEN[l.dot] : 'None'; a.KentenAlignment = 'AlignKentenCenter'; a.KentenPosition = 'AboveRight'; }

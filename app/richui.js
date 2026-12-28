@@ -30,7 +30,7 @@ function HKRichUI(c) {
       <span class="rtg" role="group" aria-label="글자 색">${R.INKS.map(i => `<button type="button" class="rtc" data-r="ink" data-v="${i}" aria-pressed="${n.ink === i}" title="${T.INK[i][0]}" aria-label="${T.INK[i][0]}" style="--c:${T.INK[i][1]}"${dis}></button>`).join('')}</span>
       <span class="rtg" role="group" aria-label="방점">${Object.entries(R.DOTS).map(([k, t]) => `<button type="button" class="chip" data-r="dot" data-v="${k}" aria-pressed="${n.dot === k}" title="글자 위에 ${t} 찍기"${dis}>방점 ${k === 'dot' ? '●' : '○'}</button>`).join('')}</span>
       <span class="rtg rts" role="group" aria-label="글자 스타일">${styles().map(s => `<button type="button" class="chip" data-r="s" data-v="${s.id}" aria-pressed="${n.s === s.id}"${dis}>${esc(s.name)}</button>`).join('')}<button type="button" class="chip" data-r="new" title="고른 글자의 모양을 이름 붙여 저장하기"${dis}>+ 글자 스타일</button></span>
-      <button type="button" class="link" data-r="clear"${n.any ? '' : ' disabled'}>글자 모양 지우기</button>${it && !it.text ? '<button type="button" class="chip" data-r="toc">자동 차례로 만들기</button>' : ''}`;
+      <button type="button" class="link" data-r="clear"${n.any ? '' : ' disabled'}>글자 모양 지우기</button><button type="button" class="chip" data-r="note" title="커서가 있는 자리에 번호를 달고 쪽 아래에 주를 놓기"${dis}>각주 넣기</button>${it && !it.text ? '<button type="button" class="chip" data-r="toc">자동 차례로 만들기</button>' : ''}`;
   }
   bar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // 글에서 고른 자리를 잃지 않게
   bar.addEventListener('click', e => {
@@ -41,6 +41,7 @@ function HKRichUI(c) {
     if (d.r === 's') set(() => on ? {} : { s: d.v });
     if (d.r === 'clear') set(() => ({}));
     if (d.r === 'new') make();
+    if (d.r === 'note') addNote();
     if (d.r === 'toc') toToc(c.item());
   });
   function make() {
@@ -49,6 +50,25 @@ function HKRichUI(c) {
     const id = K.id(); B.cstyles = [...styles(), { id, name: `글자 스타일 ${n}`, ...(Object.keys(L).length ? L : { b: 1 }) }];
     set(() => ({ s: id })); const i = $('pside').querySelector('.rtname'); i?.focus(); i?.select();
   }
+
+  /* ---------- 각주 ---------- */
+  const typeIn = t => { if (document.execCommand(t ? 'insertText' : 'delete', false, t)) return; ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); };
+  function addNote() {
+    c.flush(); const it = c.item(), v = ta.value; let i = ta.selectionEnd; for (const m of HKNote.list(it, v)) if (i > m.at && i < m.at + m.len) i = m.at + m.len; // 다른 번호 한가운데면 그 뒤로
+    const line = v.slice(v.lastIndexOf('\n', i - 1) + 1).split('\n')[0]; if (!line.trim() || /^-{3,}\s*$/.test(line)) return c.hint('번호를 달 글 뒤에 커서를 놓아 주세요.');
+    const id = HKNote.next(c.book()); it.fn = { ...it.fn, [id]: '' }; ta.focus({ preventScroll: true }); ta.setSelectionRange(i, i); typeIn(`[^${id}]`); c.flush(); c.drawProps(); $('pside').querySelector(`[data-rn="${id}"]`)?.focus();
+  }
+  function noteCard() {
+    const it = c.item(), l = it?.fn ? HKNote.list(it, ta.value) : []; if (!l.length) return ''; const tail = HKNote.tailOf(c.book());
+    return `<h3>각주<small>${l.length}개</small></h3><div class="card">${l.map(n => `<div class="rtn"><button type="button" data-rgo="${n.at}" title="글에서 보기">${n.no}${tail}</button><textarea data-rn="${n.id}" rows="1" spellcheck="false" placeholder="쪽 아래에 놓일 글" aria-label="각주 ${n.no}">${esc(n.t)}</textarea><button type="button" class="round" data-rx="${n.at}" aria-label="각주 ${n.no} 지우기">×</button></div>`).join('')}<label class="row"><span>번호 모양</span><span class="ctl"><select data-rtail>${[[')', '1)'], ['', '1']].map(([k, t]) => `<option value="${k}"${k === tail ? ' selected' : ''}>${t}</option>`).join('')}</select></span></label></div><p class="note" style="margin-top:8px">글 속 파란 칸이 번호 자리입니다. 칸 안의 숫자는 이름표이고, 찍히는 번호는 앞에서부터 저절로 매겨집니다.</p>`;
+  }
+  let late = 0; const later = () => { clearTimeout(late); late = setTimeout(() => { late = 0; c.refresh(); }, 500); };
+  $('pside').addEventListener('input', e => { const id = e.target.dataset.rn, it = c.item(); if (!id || !it?.fn) return; it.fn[id] = HKNote.flat(e.target.value); later(); });
+  $('pside').addEventListener('change', e => { if (e.target.dataset.rtail === undefined) return; c.book().fnote = { tail: e.target.value }; c.refresh(); });
+  $('pside').addEventListener('click', e => {
+    const d = e.target.dataset, at = d?.rgo ?? d?.rx; if (at === undefined) return; const n = HKNote.list(c.item(), ta.value).find(q => q.at === +at); if (!n) return;
+    ta.focus(); ta.setSelectionRange(n.at, n.at + n.len); if (d.rx !== undefined) { typeIn(''); c.flush(); c.drawProps(); }
+  });
 
   /* ---------- 자동 차례 ---------- */
   function toToc(it) { const B = c.book(); c.flush(); it = HKToc.put(B, it); c.openWriter(it.id); c.refresh(); }
@@ -63,7 +83,7 @@ function HKRichUI(c) {
 
   /* ---------- 오른쪽 칸 ---------- */
   function side() {
-    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = tocCard() + (HKToc.auto(c.item()) ? '' : styleCard()); $('pside').prepend(box);
+    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = tocCard() + (HKToc.auto(c.item()) ? '' : styleCard() + noteCard()); $('pside').prepend(box);
   }
   function styleCard() {
     const s = styles().find(q => q.id === now().s); if (!s) return '';
@@ -79,10 +99,10 @@ function HKRichUI(c) {
 
   /* ---------- 글 칸 뒤의 판 ---------- */
   function paint() {
-    const v = ta.value, on = cs.length > 0 && v.length < 3e5; back.parentNode.classList.toggle('rt', on); if (!on) { back.firstChild.textContent = ''; return; }
-    let at = 0, h = ''; const S = styles();
-    for (const [a, b, o] of cs) { const L = R.look(o, S), col = L.ink && L.ink !== 'k' ? T.inkCss(L.ink) : '#39ff14'; h += esc(v.slice(at, a)) + `<mark${L.b ? ' class="b"' : ''} style="--c:${col}">${esc(v.slice(a, b))}</mark>`; at = b; }
-    back.firstChild.innerHTML = h + esc(v.slice(at)) + '\n'; place();
+    const v = ta.value, ns = HKNote.marks(v, c.item()?.fn), on = (cs.length > 0 || ns.length > 0) && v.length < 3e5; back.parentNode.classList.toggle('rt', on); if (!on) { back.firstChild.textContent = ''; return; }
+    let at = 0, h = ''; const S = styles(), ex = (a, b) => { let o = '', p = a; for (const m of ns) if (m.index >= a && m.index + m[0].length <= b) { o += esc(v.slice(p, m.index)) + `<mark class="n">${m[0]}</mark>`; p = m.index + m[0].length; } return o + esc(v.slice(p, b)); };
+    for (const [a, b, o] of cs) { const L = R.look(o, S), col = L.ink && L.ink !== 'k' ? T.inkCss(L.ink) : '#39ff14'; h += ex(at, a) + `<mark${L.b ? ' class="b"' : ''} style="--c:${col}">${ex(a, b)}</mark>`; at = b; }
+    back.firstChild.innerHTML = h + ex(at, v.length) + '\n'; place();
   }
   const place = () => { back.style.width = ta.clientWidth + 'px'; back.style.height = ta.clientHeight + 'px'; back.style.left = ta.offsetLeft + 'px'; back.style.top = ta.offsetTop + 'px'; back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; };
   ta.addEventListener('scroll', () => { back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; }); new ResizeObserver(place).observe(ta);
@@ -96,7 +116,7 @@ function HKRichUI(c) {
     typed(was, v) { cs = R.shift(cs, was, v); paint(); },
     flush(it) { R.put(it, cs); draw(); },
     /* 붙여 넣은 글은 글자 모양도 받지 않고 마스터 설정대로 앉는다 */
-    pasted(t, a, z) { if (t === ta) { cs = R.wipe(cs, a, z); paint(); return; } const it = c.itemAt(t); if (it?.cs) { R.put(it, R.wipe(it.cs, a, z)); c.drawSpread(); } },
+    pasted(t, a, z) { const i0 = c.itemAt(t); if (i0) HKNote.adopt(c.book(), i0, t.value.slice(a, z)); if (t === ta) { cs = R.wipe(cs, a, z); paint(); return; } const it = c.itemAt(t); if (it?.cs) { R.put(it, R.wipe(it.cs, a, z)); c.drawSpread(); } },
     side,
   };
 }

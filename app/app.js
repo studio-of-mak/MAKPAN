@@ -470,7 +470,7 @@ async function loadFace(id) {
   try { faces.set(id, T.face(fontkit, bytes)); return true; } catch (e) { console.error(e); return false; }
 }
 const faceOf = m => faces.get(m.font) || faces.get('nm');
-const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, HKToc.auto(i) ? '' : i.text, i.master, i.pm, HKToc.auto(i) ? '' : i.ps, i.cs, i.toc])])]);
+const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, B.fnote, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, HKToc.auto(i) ? '' : i.text, i.master, i.pm, HKToc.auto(i) ? '' : i.ps, i.cs, i.toc, i.fn])])]);
 
 /* 지금 배열과, 4의 배수로 맞추려고 끼운 빈 쪽. idx는 자리마다 seq의 몇 번째(1부터)인지이고 0은 맞춤 빈 쪽 */
 function arrange(mine = jobs.body.isSample) {
@@ -778,9 +778,9 @@ function layMaster(m) {
 function inkOf(lines, m, side) {
   const fr = T.areas(m, side, B.w); let out = '';
   for (const l of lines) {
-    const f = fr[l.f]; if (!f) continue; const hs = l.hs / 100, tc = l.tc * T.PT;
-    for (const s of l.segs) { const A = faces.get(s.font || l.font) || faces.get('nm'), fam = mfaces.get(faces.has(s.font || l.font) ? s.font || l.font : 'nm'), css = T.inkCss(s.ink || l.ink); if (!fam) continue; let x = 0; const xs = []; for (const ch of s.t) { xs.push(Math.round(x * 1000) / 1000); if (ch.length > 1) xs.push(xs.at(-1)); x += A.adv(ch) * l.size * T.PT + tc; }
-      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y)})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(l.size * T.PT)}" fill="${css}"${s.heavy ? ` stroke="${css}" stroke-width="${r3(s.heavy * T.PT)}"` : ''}>${esc(s.t)}</text>${s.dot ? HKRich.dotSvg(s, f.x, f.y + l.y, css) : ''}`; }
+    const f = fr[l.f]; if (!f) continue; const hs = l.hs / 100, tc0 = l.tc * T.PT; if (l.rule) out += `<rect x="${r3(f.x)}" y="${r3(f.y + l.y - l.rule[1])}" width="${r3(l.rule[0])}" height="${l.rule[1]}" fill="${T.inkCss(l.ink)}"/>`;
+    for (const s of l.segs) { const A = faces.get(s.font || l.font) || faces.get('nm'), fam = mfaces.get(faces.has(s.font || l.font) ? s.font || l.font : 'nm'), css = T.inkCss(s.ink || l.ink); tc = s.tc === undefined ? tc0 : s.tc * T.PT, size = s.size || l.size; if (!fam) continue; let x = 0; const xs = []; for (const ch of s.t) { xs.push(Math.round(x * 1000) / 1000); if (ch.length > 1) xs.push(xs.at(-1)); x += A.adv(ch) * size * T.PT + tc; }
+      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y - (s.up || 0))})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(size * T.PT)}" fill="${css}"${s.heavy ? ` stroke="${css}" stroke-width="${r3(s.heavy * T.PT)}"` : ''}>${esc(s.t)}</text>${s.dot ? HKRich.dotSvg(s, f.x, f.y + l.y, css) : ''}`; }
   }
   return out;
 }
@@ -1886,7 +1886,7 @@ async function toInDesign() {
       const m = K.masterOf(B, w.item, w.k); return { side, master: m, item: w.item.id, k: w.k, label: K.folio(B, i + 1), head: headOf(m, w), part: w.part.name };
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
-    const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
+    const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!l.fn && !tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
     const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
@@ -1971,7 +1971,7 @@ async function shoot(bytes, dpi, type, each) {
     const blob = await new Promise(r => c.toBlob(r, type, .92)); if (!blob) throw new Error('big'); await each(new Uint8Array(await blob.arrayBuffer()), i - 1, doc.numPages); c.width = c.height = 0; p.cleanup();
   } } finally { doc.destroy(); }
 }
-const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) }) })) }));
+const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: HKNote.plain(B, i, i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) })) })) }));
 async function runOut() {
   const k = out.kind, name = fileName(B.title), say = t => { $('outnote').textContent = t; }, enc = t => new TextEncoder().encode(t), mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
   if (k === 'plate') { $('outbox').close(); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }

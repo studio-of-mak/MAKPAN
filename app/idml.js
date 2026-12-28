@@ -2,7 +2,7 @@
    원고 하나가 이어진 글 한 줄기(스토리)가 되므로 인디자인에서 고치면 뒤쪽으로 다시 흐른다.
    앱의 길이는 mm, IDML은 pt. 펼침면의 원점은 책등 한가운데. */
 (function (root) {
-  const T = root.Type || require('./type.js'), X = root.HKRich || require('./rich.js');
+  const T = root.Type || require('./type.js'), X = root.HKRich || require('./rich.js'), N = root.HKNote || require('./note.js');
   const MM = 72 / 25.4, PT = 1 / MM, ASC = .86, BLEED = 3;
   const n = v => String(Math.round(v * 1e4) / 1e4 || 0);
   const x = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -36,7 +36,7 @@
           pages: [{ side, master, item, k, label, head, part }], items: [{ id, name, text, ps, starts, tops }] }
      starts는 문단(줄)마다 시작한 쪽, tops는 '쪽:영역'마다 첫 줄의 글자 크기 */
   function files(d) {
-    const { w, h } = d, W = w * MM, H = h * MM, out = [], stories = [], designs = { masters: [], spreads: [] };
+    const { w, h } = d, noted = d.items.find(i => i.rich?.fn), W = w * MM, H = h * MM, out = [], stories = [], designs = { masters: [], spreads: [] };
     const sty = (m, s = 'body') => `ParagraphStyle/hk-${m.id}-${s}`, face = m => d.fonts.get(m.font) || d.fonts.get('nm'), help = { x, flat, fontProps, colorOf, font: i => d.fonts.get(i) };
     const story = (id, name, body) => { stories.push(id); out.push([`Stories/Story_${id}.xml`, pkg('Story', `<Story Self="${id}" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="${x(name)}" AppliedNamedGrid="n"><StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection"/>${body}</Story>`)]); };
     const range = (style, content, attr = '', br = false, chars = '', props = '') => `<ParagraphStyleRange AppliedParagraphStyle="${style}"${attr}><CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"${chars}>${props}${content ? `<Content>${content}</Content>` : ''}${br ? '<Br/>' : ''}</CharacterStyleRange></ParagraphStyleRange>`;
@@ -86,7 +86,7 @@
       story(st, it.name, list.map((p, a) => { k = it.starts?.[p.at] ?? k; const m = mOf(k);
         const jump = p.jump ? ' StartParagraph="NextPage"' : '', br = a < list.length - 1; if (!p.t) return range(sty(m), '', jump + ' SpaceBefore="0" SpaceAfter="0"', br);
         const base = T.styleOf(m, p.s), s = T.styleOf(m, p.s, p.own), A = attrs(m, base, face(base)), Z = attrs(m, s, face(s)), R = Q && X.para(Q, p.bare, p.base, p.s);
-        if (R) return `<ParagraphStyleRange AppliedParagraphStyle="${sty(m, p.s)}"${jump}${flat(differ(Z.p, A.p))}>${X.tabs(R, (T.areas(m, 'R', w)[0].w - s.right) * MM)}${X.idml(R, { t: p.t, trim: p.bare.length - p.bare.trimStart().length, chars: differ(Z.c, A.c), S: s, font: Z.font === A.font ? undefined : Z.font, lead: Z.lead === A.lead ? undefined : Z.lead, h: help, br })}</ParagraphStyleRange>`;
+        if (R) return `<ParagraphStyleRange AppliedParagraphStyle="${sty(m, p.s)}"${jump}${flat(differ(Z.p, A.p))}>${X.tabs(R, (T.areas(m, 'R', w)[0].w - s.right) * MM)}${X.idml(R, { foot: sty(m, 'foot'), chars: differ(Z.c, A.c), S: s, font: Z.font === A.font ? undefined : Z.font, lead: Z.lead === A.lead ? undefined : Z.lead, h: help, br })}</ParagraphStyleRange>`;
         return range(sty(m, p.s), x(p.t), jump + flat(differ(Z.p, A.p)), br, flat(differ(Z.c, A.c)), fontProps(Z.font === A.font ? undefined : Z.font, Z.lead === A.lead ? undefined : Z.lead)); }).join('\n'));
     });
 
@@ -114,7 +114,7 @@
 <RootParagraphStyleGroup Self="hkPS"><ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]" Imported="false" FillColor="Color/Black" PointSize="10" Justification="LeftAlign"><Properties><Leading type="enumeration">Auto</Leading><AppliedFont type="string">${x([...fams.keys()][0])}</AppliedFont></Properties></ParagraphStyle>
 ${styles}</RootParagraphStyleGroup>
 <RootObjectStyleGroup Self="hkOS"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0"/></RootObjectStyleGroup>`)]);
-    out.push(['Resources/Preferences.xml', pkg('Preferences', `<DocumentPreference PageHeight="${n(H)}" PageWidth="${n(W)}" PagesPerDocument="${d.pages.length}" FacingPages="true" DocumentBleedTopOffset="${n(BLEED * MM)}" DocumentBleedBottomOffset="${n(BLEED * MM)}" DocumentBleedInsideOrLeftOffset="${n(BLEED * MM)}" DocumentBleedOutsideOrRightOffset="${n(BLEED * MM)}" DocumentBleedUniformSize="true" AllowPageShuffle="true" PageBinding="${d.rtl ? 'RightToLeft' : 'LeftToRight'}" ColumnDirection="Horizontal" Intent="PrintIntent"/><TextPreference SmartTextReflow="false"/><ViewPreference HorizontalMeasurementUnits="Millimeters" VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin"/>`)]);
+    out.push(['Resources/Preferences.xml', pkg('Preferences', `<DocumentPreference PageHeight="${n(H)}" PageWidth="${n(W)}" PagesPerDocument="${d.pages.length}" FacingPages="true" DocumentBleedTopOffset="${n(BLEED * MM)}" DocumentBleedBottomOffset="${n(BLEED * MM)}" DocumentBleedInsideOrLeftOffset="${n(BLEED * MM)}" DocumentBleedOutsideOrRightOffset="${n(BLEED * MM)}" DocumentBleedUniformSize="true" AllowPageShuffle="true" PageBinding="${d.rtl ? 'RightToLeft' : 'LeftToRight'}" ColumnDirection="Horizontal" Intent="PrintIntent"/><TextPreference SmartTextReflow="false"${noted ? ` SuperscriptSize="${N.SMALL * 100}" SuperscriptPosition="${N.UP * 100}"` : ''}/>${noted ? N.option(T.styleOf(d.masters[0], 'foot'), noted.rich.tail, sty(d.masters[0], 'foot'), n) : ''}<ViewPreference HorizontalMeasurementUnits="Millimeters" VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin"/>`)]);
     out.push(['XML/BackingStory.xml', pkg('BackingStory', '<XmlStory Self="hkBack" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n"/>')]);
     const src = (tag, dir, id) => `<idPkg:${tag} src="${dir}/${tag}_${id}.xml"/>`;
     out.unshift(['mimetype', 'application/vnd.adobe.indesign-idml-package'],

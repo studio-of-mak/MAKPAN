@@ -1,7 +1,7 @@
 /* 조판: 원고 글을 마스터의 글 영역에 흘려 앉히고 PDF 쪽으로 그린다.
    길이는 mm, 원점은 쪽의 왼쪽 위. 글자 크기와 행간은 pt. */
 (function (root) {
-  const X = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich;
+  const X = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich, N = typeof module !== 'undefined' && module.exports ? require('./note.js') : root.HKNote;
   const MM = 72 / 25.4, PT = 1 / MM;
   const NO_START = new Set([..."!%),.:;?]}¢°’”†‡℃〆〉》」』】〕…‥·、。々〜～！％），．：；？］｝"]), NO_END = new Set([..."([{£¥‘“〈《「『【〔（［｛"]);
   const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
@@ -18,13 +18,13 @@
   }
 
   /* 한 문단을 나눌 수 있는 덩어리로. 줄 머리와 줄 끝에 올 수 없는 문장 부호는 옆 글자에 붙인다 */
-  function units(text, byWord) {
+  function units(text, byWord, mark) {
     const out = []; let glue = false, open = false, i = 0;
     for (const ch of text) {
       const at = i; i += ch.length;
       if (/\s/.test(ch)) { if (out.length) out[out.length - 1].sp++; glue = open = false; continue; }
       const last = out[out.length - 1], fresh = !last || last.sp > 0, wide = WIDE.test(ch);
-      const join = !fresh && (byWord || open || NO_START.has(ch) || (glue && !wide && !NO_END.has(ch)));
+      const join = !fresh && (byWord || open || ch === mark || NO_START.has(ch) || (glue && !wide && !NO_END.has(ch)));
       if (join) last.t += ch; else out.push({ t: ch, sp: 0, at });
       open = NO_END.has(ch); glue = !wide && !open;
     }
@@ -46,8 +46,9 @@
     quote: m => ({ font: OTHER[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead, after: m.lead, indent: 0, left: Math.round((m.R?.[0]?.w || 80) * .23 * 2) / 2 }),
     note: m => ({ font: m.font === 'nm' ? 'pl' : m.font, size: Math.round(m.size * 7.6) / 10, lead: m.lead * .75, gap: m.lead * .25, after: 0, indent: 0, align: 'left' }),
   };
-  /* 자동 차례의 두 단계 */
+  /* 각주와 자동 차례의 두 단계 */
   const MORE = {
+    foot: m => { const size = Math.round(Math.min(8, m.size * .78) * 10) / 10; return { size, lead: Math.round(size * 15.5) / 10, gap: 0, after: 0, indent: 0, left: 0, right: 0, align: m.align === 'justify' ? 'justify' : 'left' }; },
     toc: m => ({ font: BOLD[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead * .5, after: 0, indent: 0, align: 'left', brk: 'word' }),
     toc2: m => ({ size: m.size, lead: m.lead, gap: 0, after: 0, indent: 0, left: Math.round(m.size * PT * 12) / 10, align: 'left', brk: 'word' }),
   };
@@ -71,22 +72,25 @@
 
   /* text를 쪽마다 앉힌다. masterAt(k): k번째 쪽의 마스터, sideAt(k): 'L'|'R', face(m): 글꼴
      줄은 영역 안의 자리(mm)로 돌려주므로, 대칭인 쪽은 어느 쪽에 놓여도 그대로 쓴다 */
-  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {}, rich }) {
+  function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {}, rich, trace }) {
     const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
-    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false; const starts = [], Q = X.begin(rich); let next = 0;
+    let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false; const starts = [], Q = X.begin(rich), foot = Q?.fn && N.feet(Q, { styleOf, compose, faceOf }); let next = 0;
     const page = () => {
+      foot?.close(pages[k].lines, fi);
       dead = pages[k].lines.length ? 0 : dead + 1;
       if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
-      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); pages.push({ lines: [] }); return true;
+      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); pages.push({ lines: [] }); foot?.open(m, fr[0]); return true;
     };
+    const skip = () => { if (fi + 1 >= fr.length) return page(); foot?.close(pages[k].lines, fi); fi++; y = 0; foot?.open(m, fr[fi]); return true; }; // 다음 영역으로
+    foot?.open(m, fr[0]);
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
-    const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h + 1e-6) return f; if (f && fi + 1 < fr.length) { fi++; y = 0; } else if (!page()) return null; } };
+    const room = (size, need) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= f.h - (foot ? foot.used : 0) + 1e-6) return f; if (!skip()) return null; } };
     for (let at = 0; at < paras.length; at++) {
       let raw = paras[at]; const own = ps[at], base = next; next += raw.length + 1;
       if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
       const sid = nameOf(raw, own), full = raw.length; raw = raw.replace(HASH, ''); const R = Q && X.para(Q, raw, base + full - raw.length, sid); if (R) raw = R.text;
       if (!raw.trim()) { starts[at] = k; if (y > 0) y += m.lead * PT; continue; }
-      let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word');
+      let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word', R?.refs && N.MARK);
       if (y > 0) y += S.gap * PT;
       while (i < us.length) {
         const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0); if (!f) break;
@@ -104,6 +108,7 @@
           if (n < cs.length) us.splice(j, 1, { t: cs.slice(0, n).join(''), sp: 0, at: a0 }, { t: cs.slice(n).join(''), sp: us[j].sp, at: p });
           run.push({ t: us[j].t, sp: us[j].sp, x: 0, w: v, at: a0 }); x = v; j++;
         }
+        if (R?.refs) { const n = foot.refs(R, run); if (n.length && !foot.take(n, y + em, y > 0)) { if (!skip()) break; continue; } } // 주가 들어갈 자리가 없으면 줄을 다음 영역으로
         x -= tr * em * hs; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
         // 양끝 맞추기: 낱말 사이를 먼저 벌리고, 반 글자를 넘는 몫은 자간으로 나눈다
         let extra = W - x, char = 0, space = 0; const segs = [];
@@ -117,12 +122,13 @@
           if (!t) sa = r.at; t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push(pen ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}) });
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
       y += S.after * PT;
     }
+    if (foot) { while (!over && foot.rest() && skip()); foot.close(pages[k].lines, fi); }
     return { pages, over, empty: over && dead > 40, starts };
   }
 
@@ -144,7 +150,7 @@
       if (p.lines?.length) {
         const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
         const fr = areas(m, p.side, w);
-        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, l.size, s.tc ?? l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } }
+        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; if (l.rule) ops.push(`${at(f.x, f.y + l.y)} ${F(l.rule[0] * MM)} ${F(l.rule[1] * MM)} re f`); for (const s of l.segs) { if (s.font) need(s); const ink = s.ink || l.ink || 'k'; paint(ink); if (s.heavy) ops.push(`${inkCmyk(ink).map(v => F(v / 100)).join(' ')} K ${F(s.heavy)} w 2 Tr`); text(s.font || l.font, s.size || l.size, s.tc ?? l.tc, f.x + s.x, f.y + l.y - (s.up || 0), s.t, l.hs); if (s.heavy) ops.push('0 Tr'); if (s.dot) ops.push(...X.dotOps(s, f.x, f.y + l.y, inkCmyk(ink), at)); } }
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
         for (const q of line || []) { need(q); paint(q.ink); const A = used.get(q.font).A, wd = [...q.t].reduce((a, c) => a + A.adv(c), 0) * q.size * PT; text(q.font, q.size, 0, q.x - (q.a === 'r' ? wd : q.a === 'c' ? wd / 2 : 0), q.y, q.t); }
       } else if (p.num) {

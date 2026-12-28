@@ -4,6 +4,7 @@
   const Board = typeof module !== 'undefined' && module.exports ? require('./board.js') : root.HKBoard;
   const Rich = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich;
   const Riso = typeof module !== 'undefined' && module.exports ? require('./riso.js') : root.HKRiso;
+  const Spec = typeof module !== 'undefined' && module.exports ? require('./spec.js') : root.HKSpec;
   const DAY = 864e5, id = () => Math.random().toString(36).slice(2, 9);
   const TYPES = { front: [0, '앞붙이'], title: [1, '장 시작'], text: [2, '본문'], plate: [3, '도판'], image: [4, '사진'], back: [5, '뒤붙이'] };
   const STATUS = ['대기', '작업 중', '교정', '완료'];
@@ -42,7 +43,7 @@
   }
   function newBook(title, w, h, due = '', set = {}, tpl = 'book') {
     if (!Object.hasOwn(LOOKS, tpl)) tpl = 'book';
-    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], riso: null, masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
+    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], riso: null, press: Spec.clean(), masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
   }
   /* 템플릿마다 처음 놓아 두는 차례 */
   const OPEN = {
@@ -342,7 +343,7 @@
     return refill({ masters: ms, styles: ss, ...Rich.cleanBook(x), flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), hue: 2, tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ ...Object.fromEntries(['bx', 'by'].map(k => [k, Number.isFinite(p?.bx) && Number.isFinite(p?.by) ? Math.max(-1e5, Math.min(1e5, p[k])) : ''])), id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, plan: long(p?.plan), memo: long(p?.memo), aim: opt(p?.aim) === '' ? '' : Math.min(5000, Math.round(opt(p.aim))) || '', items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), ...Rich.cleanItem(i, x), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
-      board: Board.clean(x.board), riso: Riso.clean(x.riso), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
+      board: Board.clean(x.board), riso: Riso.clean(x.riso), press: Spec.clean(x.press), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }

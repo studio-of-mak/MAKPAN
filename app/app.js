@@ -2228,6 +2228,7 @@ const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get 
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
 HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, pageName, sideOf, spineNow, cmyk,
+  fxRows, rowName, insertWhere, saveFile, hint, today, keep,
   showPage: i => { go2('body'); openPage(i); }, openAt: (tab, id) => { if (tab === 'master' && id) mid = id; go2(tab); if (tab === 'text' && id) openWriter(id); } });
 const embedded = $('pdf-worker');
 pdfjsLib.GlobalWorkerOptions.workerSrc = embedded ? URL.createObjectURL(new Blob([embedded.textContent], { type: 'text/javascript' })) : 'vendor/pdf.worker.min.js';

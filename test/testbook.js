@@ -33,3 +33,17 @@ B.autoDates(b.stages);A.deepEqual(at(b).at(-1),[was.at(-1).stage.name,was.at(-1)
 const c=mk(),o0=at(c),t=B.addStage(c,'새',B.add(B.schedule(c)[3].end,1),B.add(B.schedule(c)[3].end,2));A(c.stages.includes(t)&&c.stages.at(-1)!==t);A.deepEqual(at(c).filter(x=>!x.startsWith('새,')),o0);
 B.setStep(t,3);A(!t.done);B.setStep(t,4);A(t.done);t.color='blue';const j=B.clean(JSON.parse(JSON.stringify(c)));A.equal(j.stages.find(x=>x.name==='새').color,'blue');
 const old=JSON.parse(JSON.stringify(mk()));old.stages.forEach((x,i)=>{delete x.start;delete x.step;delete x.color;x.done=i===0;x.color='<b>'});const m=B.clean(old);A.equal(m.stages[0].step,4);A.equal(m.stages[1].step,0);A.equal(m.stages[0].color,'');A.deepEqual(at(m),at(mk()));console.log('타임라인 ok')}
+
+/* ---------- 가공과 삽지 ---------- */
+{
+  const K = require('../app/book.js'), as = require('assert'), b = K.newBook('t', 148, 210), it = b.parts[1].items[1], kind = b.kinds[0].id, mark = k => ({ id: K.id(), t: `${it.id}:${k}`, kind, note: '', done: false });
+  b.marks = [mark(0), mark(3), mark(7)]; b.inserts = [K.insert({ t: `${it.id}:3` })];
+  const at = k => K.planSeq(b).indexOf(`${it.id}:${k}`);
+  K.growPlan(b, at(1)); as.deepEqual(b.marks.map(m => m.t.split(':')[1]), ['0', '4', '8']); as.equal(b.inserts[0].t, `${it.id}:4`);
+  K.removePlan(b, [at(4)]); as.deepEqual(b.marks.map(m => m.t.split(':')[1]), ['0', '7']); as.equal(b.inserts[0].t, `${it.id}:3`); // 사라진 쪽의 삽지는 앞쪽에 남는다
+  const c = K.clean(JSON.parse(JSON.stringify({ ...b, marks: [...b.marks, { t: 'cover:front', kind }, { t: 'x y', kind }, { t: 3, kind: 'nope' }] })));
+  as.equal(c.marks.length, 3); as.equal(c.inserts.length, 1); as.equal(K.clean({ ...b, kinds: undefined }).kinds.length, 11); as.equal(K.clean({ ...b, kinds: [], marks: [] }).kinds.length, 0);
+  const S = [[1, 16], [17, 32]], s = (h, f, n, q = S) => K.slip(h, f, n, 32, q);
+  as.ok(s('tip', 2, 6).ok); as.equal(s('tip', 2, 7).near, 6); as.ok(s('between', 4, 16).ok); as.equal(s('between', 4, 10).near, 16); as.ok(s('center', 4, 8).ok); as.ok(s('center', 4, 24).ok); as.equal(s('center', 4, 16).near, 8); as.ok(!s('center', 2, 8).ok); as.ok(!s('between', 2, 16, null).ok);
+  console.log('가공·삽지 ok');
+}

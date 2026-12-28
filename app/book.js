@@ -20,8 +20,25 @@
   const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', from: '', color: '', status: 0, text: '', master: '', pm: {}, ps: {}, n: 0, ...more });
   const part = (name, items) => ({ id: id(), name, items });
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', start: '', step: 0, color: '', done: false }));
+  /* 별색과 후가공. marks의 t는 원고 쪽 이름표, 넣은 PDF의 쪽번호, 표지의 자리('cover:front') 가운데 하나 */
+  const SORTS = ['잉크', '표면', '따내기', '접기', '종이', '기타'];
+  const KINDS = [['별색', 0, 'pink'], ['형광 잉크', 0, 'yellow'], ['백색 잉크', 0, 'gray'], ['박', 1, 'orange'], ['형압', 1, 'purple'], ['부분 UV', 1, 'blue'], ['도무송', 2, 'red'], ['타공', 2, 'red'], ['레이저 커팅', 2, 'red'], ['접어 넣기', 3, 'green'], ['다른 종이', 4, 'brown']];
+  const kinds = () => KINDS.map(([name, s, color]) => ({ id: id(), name, sort: SORTS[s], color }));
+  /* 삽지. t쪽에서 d쪽 더 간 자리의 뒤에 들어간다. t가 비면 책 맨 앞에서 센다 */
+  const HOWS = [['tip', '낱장 붙이기'], ['between', '대와 대 사이에 넣기'], ['center', '접지 한가운데 끼우기'], ['loose', '붙이지 않고 끼우기']];
+  const FACES = [[1, '한 면만'], [2, '2면 (낱장)'], [4, '4면 (한 번 접음)'], [6, '6면'], [8, '8면'], [12, '12면'], [16, '16면']];
+  const insert = (more = {}) => ({ id: id(), name: '삽지', t: '', d: 0, w: '', h: '', faces: 2, paper: '', how: 'tip', note: '', done: false, ...more });
+  /* n쪽 뒤에 넣을 수 있는지. sigs는 대마다의 [첫 쪽, 끝 쪽]이고 대가 없는 제본이면 null */
+  function slip(how, faces, n, total, sigs) {
+    if ((how === 'between' || how === 'center') && !sigs) return { ok: false, why: '이 방식은 접지가 있는 제본에서만 됩니다. ‘낱장 붙이기’를 고르세요.' };
+    const fits = how === 'between' ? k => k === 0 || k === total || sigs.some(s => s[1] === k) : how === 'center' ? k => sigs.some(s => (s[1] - s[0] + 1) % 4 === 0 && (s[0] - 1 + s[1]) / 2 === k) : k => k % 2 === 0 || k === total;
+    if (how === 'center' && faces % 4) return { ok: false, why: '한가운데에 끼우는 종이는 반으로 접으므로 4면, 8면처럼 4의 배수여야 합니다.' };
+    if (fits(n)) return { ok: true };
+    let near = null; for (let d = 1; d <= total && near === null; d++) near = n - d > 0 && fits(n - d) ? n - d : n + d < total && fits(n + d) ? n + d : null;
+    return { ok: false, near, why: how === 'between' ? '이 자리는 한 대의 안쪽이라 대와 대 사이가 아닙니다.' : how === 'center' ? '이 자리는 접지 한가운데가 아닙니다.' : '앞뒤 두 쪽이 같은 종이의 양면이라 그 사이에는 넣을 수 없습니다.' };
+  }
   function newBook(title, w, h, due = '', set = {}) {
-    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
+    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), kinds: kinds(), marks: [], inserts: [], masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
       part('앞붙이', [item('front', '속표지', 2), item('front', '차례', 2)]),
       part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
       part('뒤붙이', [item('back', '판권', 1)])] };
@@ -113,12 +130,19 @@
   /* 고른 자리(at)를 to 앞으로 옮긴다 */
   function move(seq, at, to) { const s = new Set(at), pick = seq.filter((_, i) => s.has(i)), before = seq.slice(0, to).filter((_, i) => !s.has(i)), rest = seq.slice(to).filter((_, i) => !s.has(i + to)); return [...before, ...pick, ...rest]; }
   /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
+  /* 원고의 쪽 번호가 바뀌면 그 쪽에 붙인 가공과 삽지도 따라간다. to(k)가 null이면 없어진 쪽 */
+  function carry(b, it, to) {
+    const go = t => { if (typeof t !== 'string' || t.startsWith('cover:') || split(t)[0] !== it) return t; const k = to(split(t)[1]); return k === null ? null : `${it}:${k}`; };
+    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; });
+    for (const s of b.inserts) if (s.t) { let t = go(s.t); if (t === null) { let k = split(s.t)[1]; while (k-- > 0 && (t = go(`${it}:${k}`)) === null); s.d = 0; } if (t !== null) s.t = t; }
+  }
   function removePlan(b, at) {
     const seq = planSeq(b), s = new Set(at.filter(i => { const o = owner(b, seq[i]); return !o || !o.item.text; })), hit = new Set([...s].filter(i => seq[i]).map(i => split(seq[i])[0]));
     const rest = seq.filter((_, i) => !s.has(i));
     for (const i of hit) {
       const mine = rest.filter(t => t && split(t)[0] === i).map(t => split(t)[1]).sort((x, y) => x - y), { item: it } = itemById(b, i), pm = {};
       mine.forEach((k, q) => { if (it.pm[k]) pm[q] = it.pm[k]; }); it.pages = mine.length; it.pm = pm;
+      carry(b, i, k => { const q = mine.indexOf(k); return q < 0 ? null : q; });
       rest.forEach((t, q) => { if (t && split(t)[0] === i) rest[q] = `${i}:${mine.indexOf(split(t)[1])}`; });
     }
     setPlan(b, rest); return s.size;
@@ -128,7 +152,7 @@
     const seq = planSeq(b), o = owner(b, seq[at]); if (!o || o.item.text) return false;
     const it = o.item, n = pagesOf(b, it), pm = {}; for (const k in it.pm) pm[+k > o.k ? +k + 1 : k] = it.pm[k];
     const next = seq.flatMap((t, i) => { if (!t) return [t]; const [q, k] = split(t); if (q !== it.id) return [t]; const u = `${q}:${k > o.k ? k + 1 : k}`; return i === at ? [u, `${q}:${o.k + 1}`] : [u]; });
-    it.pages = n + 1; it.pm = pm; setPlan(b, next); return true;
+    it.pages = n + 1; it.pm = pm; carry(b, it.id, k => k > o.k ? k + 1 : k); setPlan(b, next); return true;
   }
   /* 원고 목록에서 옮긴 원고는 배열에서도 새 이웃을 따라가게 이름표를 떼어 둔다 */
   const loosen = (b, ids) => { if (b.flow.plan) b.flow.plan = b.flow.plan.filter(t => t === 0 || !ids.includes(split(t)[0])); };
@@ -241,12 +265,16 @@
       font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
       folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), fs: num(m?.fs, 8, 3, 72), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
+    const ks = Array.isArray(x.kinds) ? x.kinds.slice(0, 100).map(k => ({ id: okId(k?.id), name: s(k?.name) || '이름 없음', sort: one(k?.sort, SORTS), color: hue(k?.color) })) : kinds();
+    const at = t => isNo(t) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t));
     return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
       id: okId(x.id), title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
+      kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
+      inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { FILL, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
+  const api = { SORTS, HOWS, FACES, insert, slip, FILL, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

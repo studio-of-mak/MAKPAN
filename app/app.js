@@ -11,7 +11,7 @@ const BIND = [
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
   tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '',
-  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true };
+  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true };
 
 
 /* ---------- 책 ---------- */
@@ -30,7 +30,7 @@ const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in
 function bind(b) { B = b; st = B.set = settings(B.set); store.cur = B.id; }
 bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 // 보기 상태(탭, 크기)는 되돌리기에 넣지 않는다
-const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers'];
+const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze();
@@ -214,7 +214,7 @@ function syncRadios() {
   for (const k in now) for (const i of document.getElementsByName(k)) i.checked = i.value === now[k];
   $('bodybox').hidden = isCover(); $('coverwrap').hidden = !isCover();
   $('others').value = H.PAPERS.some(p => !p.group && p.id === now.paper) ? now.paper : '';
-  $('custom').hidden = st[paperKey()] !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster']) $(k).checked = st[k]; $('zoom').value = st.zoom;
+  $('custom').hidden = st[paperKey()] !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags']) $(k).checked = st[k]; $('zoom').value = st.zoom;
 }
 
 const firstPage = () => J.src[(J.list.find(Boolean) || 1) - 1];
@@ -244,7 +244,7 @@ function update() {
     if (!J.isSample && !H.parseRange(st.range, J.src.length)) say(`사용할 쪽을 읽지 못해 전체를 씁니다. 1부터 ${J.src.length} 사이로, 예를 들어 3-98처럼 적어 주세요.`);
     const A = arrange(), plan = J.isSample ? null : K.planSeq(B); blanks = A.blanks; where = A.where;
     grid = A.idx.map((q, i) => { const f = q ? q - 1 : null, tok = q ? A.seq[f] : 0; return { no: tok === 0 ? 0 : J.isSample ? q : tok, f, tok, own: K.owner(B, plan ? plan[tok - 1] : tok), label: K.folio(B, i + 1) }; });
-    J.list = grid.map(g => g.no);
+    J.list = grid.map(g => g.no); findSpots();
     J.seq = A.seq;
   }
   const a = firstPage(), tw = a.w, th = a.h;
@@ -281,6 +281,7 @@ function update() {
   }
   if (!isCover() && !J.isSample && J.src.length !== K.planSeq(B).length) say(`원고로 짠 책은 ${K.planSeq(B).length}쪽인데 넣은 PDF는 ${J.src.length}쪽입니다.`);
   if (!isCover() && J.isSample) setNotes.forEach(q => say(...q));
+  if (!isCover() && J.pl.ok) { const bad = B.inserts.filter(q => !insertState(q).ok); if (bad.length) say(`삽지 ${bad.map(q => `‘${q.name}’`).join(', ')}의 자리를 확인해 주세요. ${insertState(bad[0]).why}`, ['가공 탭에서 고치기', () => go2('fx')]); }
   const odd = isCover() ? [] : J.list.filter(i => i && (Math.abs(J.src[i - 1].w - tw) > 0.5 || Math.abs(J.src[i - 1].h - th) > 0.5));
   if (odd.length) say(`${odd.slice(0, 5).join(', ')}쪽${odd.length > 5 ? ` 등 ${odd.length}개 쪽` : ''}의 크기가 첫 쪽과 다릅니다. ${st.fitPages ? '판형에 맞춰 줄이거나 늘렸습니다.' : '가운데를 맞춰 앉히고, 넘치는 부분은 잘립니다.'}`);
   $('msgs').innerHTML = (msgs.length ? msgs : [['없습니다']]).map(([t, b], i) => `<li>${esc(t)}${b ? `<button type="button" data-i="${i}">${esc(b[0])}</button>` : ''}</li>`).join('');
@@ -289,7 +290,7 @@ function update() {
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
-  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw();
+  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx();
 }
 
 function coverNotes(say, p, per) {
@@ -355,7 +356,7 @@ function drawGrid() {
   const page = i => {
     const g = grid[i], it = g.own?.item, t = it && K.TYPES[it.type], head = it && (!g.own.k || (i && grid[i - 1].own?.item !== it)), has = g.no && st.showImage && (!J.isSample || J.full[g.no - 1]);
     const text = g.f === null ? '채움 빈 쪽' : !g.no ? '빈 쪽' : it ? `${t[1]} ${it.name}` : '여분';
-    return `<button type="button" draggable="${g.f !== null}" class="pg ${sideOf(i)}${g.no ? '' : ' none'}${has ? ' has' : ''}${picks.has(i) ? ' pick' : ''}" data-p="${i}" aria-pressed="${picks.has(i)}" aria-label="${i + 1}쪽, ${esc(text)}"${it ? ` data-item="${it.id}"` : ''}><span class="im" data-no="${has ? g.no : 0}"></span>${boxes(i)}${it ? `<i class="ix" style="--k:${t[0]}"></i>` : ''}${head ? `<span class="tt"><span>${esc(it.name)}</span></span>` : ''}${it ? `<span class="step s${it.status}"></span>` : ''}<b>${g.label || `<s>${i + 1}</s>`}${st.showMaster && it ? `<u>${K.letter(B, K.masterOf(B, it, g.own.k))}</u>` : ''}</b></button>`;
+    return `<button type="button" draggable="${g.f !== null}" class="pg ${sideOf(i)}${g.no ? '' : ' none'}${has ? ' has' : ''}${picks.has(i) ? ' pick' : ''}" data-p="${i}" aria-pressed="${picks.has(i)}" aria-label="${i + 1}쪽, ${esc(text)}"${it ? ` data-item="${it.id}"` : ''}><span class="im" data-no="${has ? g.no : 0}"></span>${boxes(i)}${it ? `<i class="ix" style="--k:${t[0]}"></i>` : ''}${head ? `<span class="tt"><span>${esc(it.name)}</span></span>` : ''}${it ? `<span class="step s${it.status}"></span>` : ''}${pageFx(i)}<b>${g.label || `<s>${i + 1}</s>`}${st.showMaster && it ? `<u>${K.letter(B, K.masterOf(B, it, g.own.k))}</u>` : ''}</b></button>`;
   };
   const line = (i, over) => `<span class="ln${mark[i].turn ? ' dot' : ''}${mark[i].first ? ' first' : ''}">${mark[i].first ? `<em>${name(i)}</em>` : over ? `<em class="mid">${over}</em>` : ''}</span>`;
   const rtl = st.direction === 'rtl';
@@ -435,7 +436,7 @@ async function draw() {
       return `${art}<clipPath id="${id}k"><rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#${id}k)"><g id="${id}"></g></g>
         <rect x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="none" stroke="#222" ${open.includes(c.page - 1) ? `stroke-width="${t * 5}"` : `stroke-opacity=".45" stroke-width="${t * .7}"`}/>
         ${!no ? (isCover() && (c.paint || c.w < 20)) ? '' : `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${z * .11}" fill="#777">${isCover() ? '비움' : '빈 쪽'}</text>` : st.numbers && lab ? `<g transform="rotate(${c.rot} ${cx} ${cy})"><circle cx="${cx}" cy="${cy - c.h * .38}" r="${z * .09}" fill="#222"/><text x="${cx}" y="${cy - c.h * .38 + z * .032}" text-anchor="middle" font-size="${z * .09}" font-weight="700" fill="#fff">${lab}</text></g>` : ''}${stampAt(c).map(q => `<text transform="rotate(${c.rot} ${cx} ${cy})" x="${cx + c.shift * (c.rot ? -1 : 1) - c.w / 2 + q.x}" y="${cy - c.h / 2 + q.y}" font-size="${q.size * T.PT}" text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="#111">${q.t}</text>`).join('')}${hasBook() && c.page ? `<rect class="hit" data-p="${c.page - 1}" x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="#0000"/>` : ''}`;
-    }).join('');
+    }).join('') + side.cells.map(c => cellTags(c, si % 2 === 1)).join('');
     const reg = m.reg.map(([x, y]) => `<circle cx="${x}" cy="${Y(y)}" r="1.5"/>${line([x - 2.3, y, x + 2.3, y])}${line([x, y - 2.3, x, y + 2.3])}`).join('');
     const up = sh.tumble && side.key === 'BACK' ? ` transform="rotate(180 ${sh.W / 2} ${sh.H / 2})"` : '';
     const grip = o.gripper ? `<rect x="0" y="${sh.H - o.gripper}" width="${sh.W}" height="${o.gripper}" fill="#ececec"/>` : '';
@@ -564,11 +565,11 @@ function paintPicks() { document.querySelectorAll('#book .pg').forEach(p => { co
 function drawActs() {
   const n = picks.size, has = [...picks].some(i => grid[i]?.own), ms = new Set([...picks].map(i => grid[i]?.own).filter(Boolean).map(w => K.masterOf(B, w.item, w.k).id));
   $('acts').hidden = !n || !hasBook() || st.view === 'plates'; if (!n) return;
-  $('acts').innerHTML = `<b>${n}쪽 고름</b><button type="button" data-a="prev" title="앞으로 (⌥←)" aria-label="한 쪽 앞으로">←</button><button type="button" data-a="next" title="뒤로 (⌥→)" aria-label="한 쪽 뒤로">→</button><button type="button" data-a="blank">앞에 빈 쪽</button>${J.isSample ? '<button type="button" data-a="grow">쪽 늘리기</button>' : ''}<button type="button" data-a="drop">빼기</button>${has ? `<label><select id="actm" aria-label="마스터"><option value="">기본 마스터</option>${B.masters.map(m => `<option value="${m.id}"${ms.size === 1 && ms.has(m.id) ? ' selected' : ''}>${K.letter(B, m)} ${esc(m.name)}</option>`).join('')}</select></label>` : ''}<button type="button" data-a="none" aria-label="고르기 풀기">×</button>`;
+  $('acts').innerHTML = `<b>${n}쪽 고름</b><button type="button" data-a="prev" title="앞으로 (⌥←)" aria-label="한 쪽 앞으로">←</button><button type="button" data-a="next" title="뒤로 (⌥→)" aria-label="한 쪽 뒤로">→</button><button type="button" data-a="blank">앞에 빈 쪽</button>${J.isSample ? '<button type="button" data-a="grow">쪽 늘리기</button>' : ''}<button type="button" data-a="drop">빼기</button>${has ? `<label><select id="actm" aria-label="마스터"><option value="">기본 마스터</option>${B.masters.map(m => `<option value="${m.id}"${ms.size === 1 && ms.has(m.id) ? ' selected' : ''}>${K.letter(B, m)} ${esc(m.name)}</option>`).join('')}</select></label>` : ''}${has || !J.isSample ? `<label><select id="actk" aria-label="가공 붙이기"><option value="">가공</option>${B.kinds.map(k => { const on = [...picks].every(i => B.marks.some(m => m.kind === k.id && spots.get(m.t) === i)); return `<option value="${k.id}">${on ? '✓ ' : ''}${esc(k.name)}</option>`; }).join('')}</select></label><button type="button" data-a="slip">뒤에 삽지</button>` : ''}<button type="button" data-a="none" aria-label="고르기 풀기">×</button>`;
 }
 const act = a => { const at = picked(), S = J.seq; if (a === 'prev' && at.length && at[0] > 0) movePicks(at[0] - 1); if (a === 'next' && at.length && at.at(-1) < S.length - 1) movePicks(at.at(-1) + 2); if (a === 'blank') insertBlank(); if (a === 'grow') growPage(); if (a === 'drop') dropPages(); if (a === 'none') { picks.clear(); paintPicks(); } };
-$('acts').onclick = e => { const a = e.target.dataset.a; if (a) act(a); };
-$('acts').onchange = e => { e.stopPropagation(); setMaster(e.target.value); };
+$('acts').onclick = e => { const a = e.target.dataset.a; if (a === 'slip') return addInsert(Math.max(...picks) + 1); if (a) act(a); };
+$('acts').onchange = e => { e.stopPropagation(); if (e.target.id === 'actk') return e.target.value && markPicks(e.target.value); setMaster(e.target.value); };
 const pageKey = e => { const a = { Delete: 'drop', Backspace: 'drop', Escape: 'none' }[e.key] || (e.altKey && { ArrowLeft: st.direction === 'rtl' ? 'next' : 'prev', ArrowRight: st.direction === 'rtl' ? 'prev' : 'next' }[e.key]); if (a) act(a); return !!a; };
 let anchor = 0;
 $('book').onclick = e => {
@@ -934,6 +935,151 @@ function drawOver() {
     <h3>확인할 것</h3><ul class="card msgs">${(warn.length ? warn : ['없습니다']).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
 }
 
+/* ---------- 가공: 별색, 후가공, 삽지 ---------- */
+let spots = new Map(); // 쪽 이름표 → 지금 책에서 몇 번째 쪽(0부터). PDF를 넣거나 빼도 같은 쪽을 찾게 두 이름을 모두 담는다
+function findSpots() {
+  const plan = K.planSeq(B), sample = jobs.body.isSample; spots = new Map();
+  grid.forEach((g, i) => { if (!g.tok) return; spots.set(g.tok, i); const other = sample ? plan.indexOf(g.tok) + 1 : plan[g.tok - 1]; if (other) spots.set(other, i); });
+}
+const kindOf = m => B.kinds.find(k => k.id === m.kind), coverSlot = t => typeof t === 'string' && t.startsWith('cover:') ? t.slice(6) : '';
+const pageName = i => grid[i]?.label || String(i + 1);
+/* 적은 쪽번호가 몇 번째 쪽인지. 책에 찍히는 번호가 먼저고, 없으면 앞에서부터 센 순서 */
+const pageAt = v => { v = String(v).trim(); const i = grid.findIndex(g => g.label === v); return i >= 0 ? i : /^\d+$/.test(v) && +v >= 1 && +v <= grid.length ? +v - 1 : -1; };
+function pagesIn(text) {
+  const out = new Set();
+  for (const part of text.replace(/쪽/g, '').split(',').map(x => x.trim()).filter(Boolean)) {
+    const [a, b] = part.split(/\s*[-–~]\s*/).map(pageAt), z = b ?? a; if (a < 0 || z < a) return null; for (let i = a; i <= z; i++) out.add(i);
+  }
+  return out.size ? [...out] : null;
+}
+/* 삽지가 몇 쪽 뒤에 들어가는지(0이면 맨 앞). 기준 쪽이 없어졌으면 -1 */
+const insertAt = s => { if (!s.t) return Math.min(s.d, grid.length); const i = spots.get(s.t); return i === undefined ? -1 : Math.min(i + 1 + s.d, grid.length); };
+function setInsertAt(s, n) { let i = n - 1, d = 0; while (i >= 0 && !grid[i].tok) { i--; d++; } s.t = i < 0 ? '' : grid[i].tok; s.d = i < 0 ? n : d; }
+function sigs() {
+  const P = jobs.body.pl; if (!P?.ok || st.binding === 'nup') return null; if (st.binding === 'saddle') return [[1, grid.length]];
+  const m = new Map(); for (const s of P.sheets) m.set(s.sig, [s.first, s.last]); return [...m.values()];
+}
+function insertState(s) {
+  const n = insertAt(s); if (n < 0) return { ok: false, why: '기준이 되던 쪽이 없어졌습니다. 자리를 다시 정해 주세요.' };
+  const { w, h } = jobs.body.src[(jobs.body.list.find(Boolean) || 1) - 1] || { w: B.w, h: B.h }, r = K.slip(s.how, s.faces, n, grid.length, sigs());
+  if (r.ok && +s.h > h + .5) return { ok: false, why: `책보다 ${r1(s.h - h)}mm 높아서 위아래로 접거나 잘라야 합니다.` };
+  return r.ok && +s.w > w + .5 ? { ...r, note: `책보다 넓으니 접었을 때 폭이 ${r1(w)}mm 안으로 들어와야 합니다.` } : r;
+}
+const insertWhere = s => { const n = insertAt(s); return n < 0 ? '자리 없음' : n === 0 ? '맨 앞' : `${pageName(n - 1)}쪽 뒤`; };
+
+/* 인쇄판 위에 얹는 태그. 거꾸로 앉은 쪽에서도 읽을 수 있게 바로 세운다. 화면에만 그리고 저장하는 PDF에는 넣지 않는다 */
+function tagSvg(list, cx, cy, w, h, rot, size) {
+  if (!list.length) return '';
+  const f = size || Math.min(Math.max(Math.min(w, h) * .12, 5), h * .12), rh = f * 1.5, max = size ? 3 : Math.max(1, Math.min(5, Math.floor(h * .5 / rh))), show = list.length > max ? [...list.slice(0, max - 1), { name: `외 ${list.length - max + 1}개`, color: '' }] : list;
+  const len = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? .95 : .58), 0);
+  return `<g transform="rotate(${rot || 0} ${cx} ${cy})" pointer-events="none">${show.map((q, i) => {
+    let t = q.name; const room = w * .92 / f - 1; if (len(t) > room) { while (t.length > 1 && len(t) + .95 > room) t = t.slice(0, -1); t += '…'; }
+    const tw = Math.min(w, (len(t) + 1) * f), y = size ? cy + (i - show.length / 2) * rh * 1.12 : cy + h * .38 - (show.length - i) * rh * 1.12;
+    return `<g class="tag c-${q.color || 'none'}"><rect x="${cx - tw / 2}" y="${y}" width="${tw}" height="${rh}" rx="${q.slip ? 0 : rh / 2}" fill="${q.slip ? '#fff' : 'var(--c)'}" stroke="${q.slip ? '#111' : '#fff'}" stroke-width="${f * .1}"/><text x="${cx}" y="${y + rh * .7}" text-anchor="middle" font-size="${f}" font-weight="600" fill="${q.slip ? '#111' : '#fff'}">${esc(t)}</text></g>`;
+  }).join('')}</g>`;
+}
+const tagOf = m => { const k = kindOf(m); return { name: k.name, color: k.color }; };
+function cellTags(c, inside) {
+  if (!st.showTags) return '';
+  const cy = J.pl.sheets[J.cur].H - (c.y + c.h / 2);
+  if (!isCover()) {
+    if (!c.page) return ''; const i = c.page - 1;
+    return tagSvg([...B.marks.filter(m => spots.get(m.t) === i).map(tagOf), ...B.inserts.filter(s => { const n = insertAt(s); return n >= 0 && Math.max(0, n - 1) === i; }).map(s => ({ name: `삽지 ${s.name}`, slip: true }))], c.x + c.w / 2, cy, c.w, c.h);
+  }
+  const on = slot => B.marks.filter(m => coverSlot(m.t) === slot).map(tagOf);
+  if (c.slot) return c.w < 30 ? tagSvg(on(c.slot), c.x + c.w / 2, cy, c.h * .8, 0, 90, 9) : tagSvg(on(c.slot), c.x + c.w / 2, cy, c.w, c.h);
+  // 펼친 표지 한 장이면 앞표지, 책등, 뒤표지가 놓이는 자리를 어림해 나눠 얹는다
+  const cv = J.cover, k = inside ? 'In' : '', bw = cv.bodyW || (c.w - cv.spine) / 2, off = { front: (cv.spine + bw) / 2, back: -(cv.spine + bw) / 2, spine: 0, flapFront: (cv.spine + c.w / 2 + bw) / 2, flapBack: -(cv.spine + c.w / 2 + bw) / 2 }, way = inside !== (st.direction === 'rtl') ? -1 : 1;
+  return Object.entries(off).map(([slot, x]) => tagSvg(on(slot + k), c.x + c.w / 2 + x * way, cy, slot === 'spine' ? c.h * .8 : bw, slot === 'spine' ? 0 : c.h, slot === 'spine' ? 90 : 0, slot === 'spine' ? 9 : 0)).join('');
+}
+/* 책 띠의 쪽에 얹는 작은 표시 */
+function pageFx(i) {
+  const l = B.marks.filter(m => spots.get(m.t) === i), slips = B.inserts.filter(s => insertAt(s) === i + 1 || (i === 0 && insertAt(s) === 0));
+  if (!st.showTags || !(l.length + slips.length)) return '';
+  return (l.length ? `<span class="fx" title="${esc(l.map(m => kindOf(m).name).join(', '))}">${l.slice(0, 6).map(m => `<i class="c-${kindOf(m).color || 'none'}"></i>`).join('')}</span>` : '')
+    + slips.map(s => { const n = insertAt(s), left = n === 0 ? sideOf(0) === 'R' : n % 2 ? sideOf(i) === 'L' : sideOf(i) === 'R'; return `<span class="slip${left ? ' lf' : ''}" title="삽지 ${esc(s.name)}"></span>`; }).join('');
+}
+function markPicks(kind) {
+  const at = [...picks].filter(i => grid[i]?.tok), has = i => B.marks.filter(m => m.kind === kind && spots.get(m.t) === i);
+  if (!at.length) return hint('빈 쪽에는 가공을 붙일 수 없습니다.');
+  const name = B.kinds.find(k => k.id === kind).name;
+  if (at.every(i => has(i).length)) { const drop = new Set(at.flatMap(has)); B.marks = B.marks.filter(m => !drop.has(m)); hint(`‘${name}’을 뗐습니다.`); }
+  else { for (const i of at) if (!has(i).length) B.marks.push({ id: K.id(), t: grid[i].tok, kind, note: '', done: false }); hint(`${at.length}쪽에 ‘${name}’을 붙였습니다. 메모는 가공 탭에서 적습니다.`); }
+  update();
+}
+function addInsert(n) {
+  const S = sigs(), two = n ?? (S && S.length > 1 ? S[0][1] : Math.floor(grid.length / 4) * 2), s = K.insert({ name: `삽지 ${B.inserts.length + 1}`, w: B.w, h: B.h }); setInsertAt(s, two);
+  B.inserts.push(s); go2('fx'); $('fslips').lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
+
+/* 같은 가공, 같은 메모끼리 한 줄로 묶는다 */
+function fxRows() {
+  const m = new Map();
+  for (const x of B.marks) { const i = spots.get(x.t), slot = coverSlot(x.t), zone = slot ? 'cover' : i === undefined ? 'lost' : 'page', key = [zone, x.kind, x.note, x.done].join('\n'); if (!m.has(key)) m.set(key, { zone, l: [] }); m.get(key).l.push({ x, i: slot ? SLOTS.findIndex(s => s[0] === slot) : i ?? 0 }); }
+  const order = { cover: 0, page: 1, lost: 2 };
+  return [...m.values()].map(r => { r.l.sort((a, b) => a.i - b.i); return r; }).sort((a, b) => order[a.zone] - order[b.zone] || a.l[0].i - b.l[0].i);
+}
+function rowName(r) {
+  if (r.zone === 'lost') return `없어진 쪽 ${r.l.length}개`; const at = [...new Set(r.l.map(q => q.i))];
+  if (r.zone === 'cover') return at.map(i => SLOTS[i][1]).join(', ');
+  const runs = []; for (const i of at) { const q = runs[runs.length - 1]; if (q && q[1] === i - 1) q[1] = i; else runs.push([i, i]); }
+  return runs.map(([a, b]) => a === b ? pageName(a) : `${pageName(a)}–${pageName(b)}`).join(', ') + '쪽';
+}
+function drawFx() {
+  const act = document.activeElement, back = act?.closest?.('[data-tab=fx] #mid,#fside') && act.dataset.k ? [act.closest('[data-id]')?.dataset.id, act.dataset.k] : null;
+  const n = grid.length, S = sigs(), rows = fxRows(), kindOpts = v => opt(B.kinds.map(k => [k.id, esc(k.name)]), v);
+  // 책 전체를 한 줄로: 대마다 바탕을 번갈아 칠하고, 가공은 색 칸으로, 삽지는 위에 꽂힌 종이로
+  const stack = new Map(); for (const m of B.marks) { const i = spots.get(m.t); if (i !== undefined) stack.set(i, [...stack.get(i) || [], kindOf(m)]); }
+  $('fmap').innerHTML = !n ? '' : `<svg viewBox="0 0 ${n} 60" preserveAspectRatio="none" role="img" aria-label="책 ${n}쪽 가운데 ${stack.size}쪽에 가공, 삽지 ${B.inserts.length}장">${(S || [[1, n]]).map(([a, b], i) => `<rect x="${a - 1}" y="14" width="${b - a + 1}" height="46" fill="${i % 2 ? '#ffffff24' : '#ffffff14'}"/>`).join('')}${[...stack].map(([i, l]) => l.slice(0, 6).map((k, q, a) => `<rect class="c-${k.color || 'none'}" data-p="${i}" x="${i + .06}" y="${14 + q * 46 / a.length}" width="${Math.max(.88, n / 400)}" height="${46 / a.length}" fill="var(--c)"/>`).join('')).join('')}${B.inserts.map(s => { const q = insertAt(s); return q < 0 ? '' : `<rect x="${Math.min(q, n - n / 300) - n / 600}" y="0" width="${n / 300}" height="60" fill="${insertState(s).ok ? '#fff' : '#ff5a4f'}"/>`; }).join('')}</svg><div><span>1쪽</span><span>${pageName(n - 1)}쪽</span></div>`;
+  $('fkind').innerHTML = kindOpts($('fkind').value); $('fzone').innerHTML = opt([['page', '본문 쪽'], ...SLOTS.map(([k, t]) => [k, t])], $('fzone').value || 'page'); $('fpages').hidden = $('fzone').value !== 'page';
+  $('flist').innerHTML = rows.length ? rows.map(r => { const x = r.l[0].x, k = kindOf(x); return `<li data-id="${r.l.map(q => q.x.id).join(' ')}" class="c-${k.color || 'none'}${x.done ? ' done' : ''}"><label class="ok" title="파일에 넣었으면 켜기"><input type="checkbox" data-k="done" aria-label="파일에 넣음"${x.done ? ' checked' : ''}></label><button type="button" class="at" data-k="go"${r.zone === 'lost' ? ' disabled' : ''}>${esc(rowName(r))}</button><select data-k="kind" aria-label="가공">${kindOpts(x.kind)}</select><input data-k="note" value="${esc(x.note)}" placeholder="메모 (색 번호, 자리, 크기)" aria-label="메모" maxlength="500"><button type="button" class="round" data-k="del" aria-label="떼기" title="떼기">×</button></li>`; }).join('') : '<li class="none">아직 없습니다. 위에서 쪽과 가공을 골라 붙이거나, 인쇄판 탭 아래의 책에서 쪽을 고르고 ‘가공’을 누르세요.</li>';
+  const doneN = B.marks.filter(m => m.done).length + B.inserts.filter(s => s.done).length, all = B.marks.length + B.inserts.length; $('fcount').textContent = all ? `${all}개 가운데 ${doneN}개를 파일에 넣음` : '';
+  $('fslips').innerHTML = B.inserts.map(s => { const r = insertState(s), q = insertAt(s), f = (k, label, html) => `<label><small>${label}</small>${html}</label>`, num = (k, v, a) => `<input type="number" min="1" max="3000" step="any" data-k="${k}" value="${v}" aria-label="${a}">`;
+    return `<li data-id="${s.id}" class="${s.done ? 'done' : ''}"><div class="sh1"><label class="ok" title="파일에 넣었으면 켜기"><input type="checkbox" data-k="done" aria-label="파일에 넣음"${s.done ? ' checked' : ''}></label><input data-k="name" class="nm" value="${esc(s.name)}" aria-label="삽지 이름" maxlength="60"><button type="button" class="round" data-k="del" aria-label="${esc(s.name)} 지우기" title="지우기">×</button></div>
+      <div class="sh2">${f('n', '몇 쪽 뒤', `<input data-k="n" value="${q < 0 ? '' : q === 0 ? '0' : esc(pageName(q - 1))}" inputmode="numeric" title="0을 적으면 책 맨 앞">`)}${f('w', '크기 (mm)', `<span class="wh2">${num('w', s.w, '가로')}<i>×</i>${num('h', s.h, '세로')}</span>`)}${f('faces', '면 수', `<select data-k="faces">${opt(K.FACES, s.faces)}</select>`)}${f('how', '넣는 방법', `<select data-k="how">${opt(K.HOWS, s.how)}</select>`)}${f('paper', '종이', `<input data-k="paper" value="${esc(s.paper)}" placeholder="예: 트레싱지 90g" maxlength="80">`)}${f('note', '메모', `<input data-k="note" value="${esc(s.note)}" maxlength="500">`)}</div>
+      <p class="${r.ok ? 'good' : 'bad'}">${r.ok ? `넣을 수 있는 자리입니다.${r.note ? ' ' + r.note : ''}` : esc(r.why)}${r.near ? `<button type="button" data-k="near" data-n="${r.near}">${pageName(r.near - 1)}쪽 뒤로 옮기기</button>` : ''}</p></li>`; }).join('') || '<li class="none">아직 없습니다. 엽서, 화보, 정오표처럼 본문과 따로 인쇄해 끼우는 종이를 넣으세요.</li>';
+  $('fside').innerHTML = `<h3>가공 종류</h3><p class="note">색은 인쇄판의 태그와 인디자인의 쪽 색으로 쓰입니다.</p><ul class="fkinds">${B.kinds.map(k => `<li data-id="${k.id}" class="c-${k.color || 'none'}"><label class="sw"><select data-k="color" aria-label="${esc(k.name)}의 색">${opt(K.COLORS, k.color)}</select></label><input data-k="name" value="${esc(k.name)}" aria-label="이름" maxlength="30"><select data-k="sort" aria-label="구분">${opt(K.SORTS.map(x => [x, x]), k.sort)}</select><button type="button" class="round" data-k="del" aria-label="${esc(k.name)} 지우기" title="지우기">×</button></li>`).join('')}</ul><button type="button" class="link" id="fnew">종류 추가</button>`;
+  if (back) document.querySelector(`#fpane [data-id="${back[0]}"] [data-k="${back[1]}"],#fside [data-id="${back[0]}"] [data-k="${back[1]}"]`)?.focus();
+}
+$('fadd').onsubmit = e => {
+  e.preventDefault(); const kind = $('fkind').value, zone = $('fzone').value, note = $('fnote').value.trim(); if (!kind) return hint('오른쪽에서 가공 종류를 먼저 추가하세요.');
+  let ts = ['cover:' + zone];
+  if (zone === 'page') { const at = pagesIn($('fpages').value); if (!at) { $('fpages').focus(); return hint(`쪽번호를 12-15, 20처럼 적어 주세요. 이 책은 ${grid.length}쪽입니다.`); } ts = at.map(i => grid[i].tok).filter(Boolean); if (!ts.length) return hint('빈 쪽에는 가공을 붙일 수 없습니다.'); }
+  const have = new Set(B.marks.filter(m => m.kind === kind).map(m => coverSlot(m.t) ? m.t : spots.get(m.t)));
+  const fresh = ts.filter(t => !have.has(coverSlot(t) ? t : spots.get(t))); if (!fresh.length) return hint('이미 같은 가공이 붙어 있습니다.');
+  B.marks.push(...fresh.map(t => ({ id: K.id(), t, kind, note, done: false }))); $('fpages').value = $('fnote').value = ''; update();
+};
+$('fzone').onchange = e => { e.stopPropagation(); $('fpages').hidden = e.target.value !== 'page'; };
+$('fslip').onclick = () => addInsert();
+$('fmap').onclick = e => { const p = e.target.dataset?.p; if (p !== undefined) { go2('body'); openPage(+p); } };
+$('flist').onchange = e => { e.stopPropagation(); const li = e.target.closest('li'), ids = new Set(li.dataset.id.split(' ')), k = e.target.dataset.k, v = k === 'done' ? e.target.checked : e.target.value; for (const m of B.marks) if (ids.has(m.id)) m[k] = v; update(); };
+$('flist').onclick = e => {
+  const k = e.target.dataset.k, li = e.target.closest('li'); if (!li?.dataset.id) return; const ids = new Set(li.dataset.id.split(' '));
+  if (k === 'del') { B.marks = B.marks.filter(m => !ids.has(m.id)); update(); }
+  if (k === 'go') { const m = B.marks.find(x => ids.has(x.id)); if (coverSlot(m.t)) return go2('cover'); const i = Math.min(...B.marks.filter(x => ids.has(x.id)).map(x => spots.get(x.t))); go2('body'); openPage(i); }
+};
+$('fslips').onchange = e => {
+  e.stopPropagation(); const s = B.inserts.find(x => x.id === e.target.closest('li').dataset.id), k = e.target.dataset.k, v = e.target.value;
+  if (k === 'n') { const i = v.trim() === '0' ? 0 : pageAt(v.replace(/쪽/g, '')) + 1; if (!i && v.trim() !== '0') { hint(`책에 없는 쪽입니다. 이 책은 ${grid.length}쪽입니다.`); return drawFx(); } setInsertAt(s, i); }
+  else if (k === 'w' || k === 'h') s[k] = v === '' ? '' : Math.min(3000, Math.max(1, +v || 1)); else s[k] = k === 'done' ? e.target.checked : k === 'faces' ? +v : k === 'name' ? v.trim() || '삽지' : v;
+  update();
+};
+$('fslips').onclick = e => { const k = e.target.dataset.k, s = B.inserts.find(x => x.id === e.target.closest('li')?.dataset.id); if (!s) return; if (k === 'del') { B.inserts.splice(B.inserts.indexOf(s), 1); update(); } if (k === 'near') { setInsertAt(s, +e.target.dataset.n); update(); } };
+$('fside').onchange = e => { e.stopPropagation(); const k = B.kinds.find(x => x.id === e.target.closest('li').dataset.id), f = e.target.dataset.k; k[f] = f === 'name' ? e.target.value.trim() || k.name : e.target.value; update(); };
+$('fside').onclick = e => {
+  if (e.target.id === 'fnew') { B.kinds.push({ id: K.id(), name: '새 가공', sort: '기타', color: '' }); update(); const q = $('fside').querySelector('li:last-child [data-k=name]'); q.focus(); q.select(); return; }
+  if (e.target.dataset.k !== 'del') return; const id = e.target.closest('li').dataset.id, n = B.marks.filter(m => m.kind === id).length;
+  B.kinds = B.kinds.filter(k => k.id !== id); B.marks = B.marks.filter(m => m.kind !== id); update(); if (n) hint(`이 종류를 붙여 둔 ${n}곳에서도 뗐습니다. 위의 되돌리기 단추로 살릴 수 있습니다.`);
+};
+/* 인쇄소나 디자이너에게 건네는 글로 된 목록 */
+function fxText() {
+  const out = [B.title, `판형 ${r1(B.w)}×${r1(B.h)}mm, 본문 ${grid.length}쪽, ${BIND.find(b => b[0] === st.binding)[1]}`, '', '[별색과 후가공]'], done = x => x.done ? ' (파일에 넣음)' : '';
+  for (const r of fxRows()) { const x = r.l[0].x, k = kindOf(x); out.push(`- ${rowName(r)}: ${k.name} (${k.sort})${x.note ? `, ${x.note}` : ''}${done(x)}`); } if (!B.marks.length) out.push('없음');
+  out.push('', '[삽지] 본문 대수에는 들어 있지 않습니다'); for (const s of B.inserts) { const r = insertState(s); out.push(`- ${insertWhere(s)}: ${s.name}, ${s.w || '?'}×${s.h || '?'}mm, ${K.FACES.find(f => f[0] === s.faces)[1]}, ${K.HOWS.find(h => h[0] === s.how)[1]}${s.paper ? `, ${s.paper}` : ''}${s.note ? `, ${s.note}` : ''}${done(s)}${r.ok ? '' : ` ※ ${r.why}`}`); } if (!B.inserts.length) out.push('없음');
+  return out.join('\r\n') + '\r\n';
+}
+$('fsave').onclick = async () => { try { if (await saveFile(`${B.title.replace(/[\/\\:*?"<>|]+/g, '-')}_가공 목록.txt`, new TextEncoder().encode('\ufeff' + fxText()), 'text/plain')) hint('목록을 저장했습니다.'); } catch (e) { console.error(e); hint('목록을 저장하지 못했습니다.'); } };
+
 /* ---------- 원고 탭 ---------- */
 const opt = (l, v) => l.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('');
 const hintPages = it => it.text ? K.pagesOf(B, { ...it, pages: '' }) : +it.chars ? `어림 ${Math.ceil(it.chars / B.perPage)}` : '–';
@@ -1129,7 +1275,7 @@ let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); 
 function drawAll() {
   if (document.activeElement !== $('title')) $('title').value = B.title;
   document.title = `${B.title} – 하리꼬미`;
-  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = st.tab === 'text' || st.tab === 'plan';
+  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = ['text', 'plan', 'fx'].includes(st.tab);
   drawList(); drawOver(); drawChips();
 }
 function go2(tab, focus) {
@@ -1226,10 +1372,12 @@ async function toInDesign() {
       const w = q ? K.owner(B, A.seq[q - 1]) : null, side = sideOf(i); if (!w) return { side };
       const m = K.masterOf(B, w.item, w.k); return { side, master: m, item: w.item.id, k: w.k, label: K.folio(B, i + 1), head: headOf(m, w), part: w.part.name };
     });
+    { const UI = { gray: 'Gray', brown: 'Brown', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), c = UI[kindOf(m).color]; if (c && pages[i]) pages[i].color ||= c; } }
     const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, starts: c?.starts, tops }; });
     const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), fonts, pages, items: list };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
+    if (B.marks.length || B.inserts.length) pack.push([`${name}/가공 목록.txt`, '\ufeff' + fxText()]);
     const live = new Set(usedFonts().keys()); for (const [id, , file] of BUILTIN) if (live.has(id)) pack.push([`${name}/Document fonts/${file}`, faces.get(id).bytes]);
     const ok = await saveFile(`${name}_인디자인.zip`, HKIdml.zip(pack), 'application/zip');
     s.textContent = ''; if (ok) hint('인디자인 파일을 저장했습니다. 압축을 풀고 안에 있는 idml 파일을 인디자인에서 열어 주세요.');
@@ -1288,7 +1436,7 @@ document.addEventListener('change', e => {
   else if (k.startsWith('slot-')) { const m = { ...st.cSlots }; if (t.value === '') delete m[k.slice(5)]; else m[k.slice(5)] = +t.value; st.cSlots = m; }
   else if (t.id === 'cw' || t.id === 'ch') st[t.id] = t.value ? Math.min(3000, Math.max(50, +t.value)) : st[t.id];
   else if (/^spine(Ink|Bg)-\d$/.test(k)) { const [q, i] = k.split('-'), a = cmyk(st[q]) || [0, 0, 0, 0]; a[i] = Math.min(100, Math.max(0, +t.value || 0)); st[q] = a.join(' '); }
-  else if (['numbers', 'showImage', 'showText', 'showStep', 'showMaster'].includes(t.id)) { st[t.id] = t.checked; }
+  else if (['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags'].includes(t.id)) { st[t.id] = t.checked; }
   else if (AUTOS.some(a => a[0] === k)) {
     const set = { ...st[setKey()] }, kind = AUTOS.find(a => a[0] === k)[3];
     if (t.value === '') delete set[k];

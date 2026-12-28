@@ -22,7 +22,7 @@
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', start: '', step: 0, color: '', done: false }));
   /* 별색과 후가공. marks의 t는 원고 쪽 이름표, 넣은 PDF의 쪽번호, 표지의 자리('cover:front') 가운데 하나 */
   const SORTS = ['잉크', '표면', '따내기', '접기', '종이', '기타'];
-  const KINDS = [['별색', 0, 'pink'], ['형광 잉크', 0, 'yellow'], ['백색 잉크', 0, 'gray'], ['박', 1, 'orange'], ['형압', 1, 'purple'], ['부분 UV', 1, 'blue'], ['도무송', 2, 'red'], ['타공', 2, 'red'], ['레이저 커팅', 2, 'red'], ['접어 넣기', 3, 'green'], ['다른 종이', 4, 'brown']];
+  const KINDS = [['별색', 0, 'pink'], ['형광 잉크', 0, 'yellow'], ['백색 잉크', 0, 'white'], ['박', 1, 'orange'], ['형압', 1, 'purple'], ['부분 UV', 1, 'blue'], ['도무송', 2, 'red'], ['타공', 2, 'gray'], ['레이저 커팅', 2, 'brown'], ['접어 넣기', 3, 'green'], ['다른 종이', 4, '']];
   const kinds = () => KINDS.map(([name, s, color]) => ({ id: id(), name, sort: SORTS[s], color }));
   /* 삽지. t쪽에서 d쪽 더 간 자리의 뒤에 들어간다. t가 비면 책 맨 앞에서 센다 */
   const HOWS = [['tip', '낱장 붙이기'], ['between', '대와 대 사이에 넣기'], ['center', '접지 한가운데 끼우기'], ['loose', '붙이지 않고 끼우기']];
@@ -38,7 +38,7 @@
     return { ok: false, near, why: how === 'between' ? '이 자리는 한 대의 안쪽이라 대와 대 사이가 아닙니다.' : how === 'center' ? '이 자리는 접지 한가운데가 아닙니다.' : '앞뒤 두 쪽이 같은 종이의 양면이라 그 사이에는 넣을 수 없습니다.' };
   }
   function newBook(title, w, h, due = '', set = {}) {
-    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), kinds: kinds(), marks: [], inserts: [], masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
+    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
       part('앞붙이', [item('front', '속표지', 2), item('front', '차례', 2)]),
       part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
       part('뒤붙이', [item('back', '판권', 1)])] };
@@ -230,7 +230,7 @@
     was.forEach((o, i) => { o.stage.start = o.start; if (i < was.length - 1) o.stage.date = o.end; }); b.stages.splice(at, 0, t); place(b, t, start, end); return t;
   }
   const autoDates = l => l.forEach(t => { t.start = t.date = ''; });
-  const COLORS = [['', '기본'], ['gray', '회색'], ['brown', '갈색'], ['orange', '주황'], ['yellow', '노랑'], ['green', '초록'], ['blue', '파랑'], ['purple', '보라'], ['pink', '분홍'], ['red', '빨강']];
+  const COLORS = [['', '네온그린'], ['gray', '하늘'], ['brown', '살구'], ['orange', '주황'], ['yellow', '노랑'], ['green', '민트'], ['blue', '파랑'], ['purple', '보라'], ['pink', '분홍'], ['red', '빨강'], ['white', '흰색']];
   function nextWork(d, off) { do d = add(d, 1); while (!works(d, off)); return d; }
   const dday = (today, d) => { const n = diff(today, d); return n === 0 ? '오늘' : n > 0 ? `${n}일 남음` : `${-n}일 지남`; };
   const short = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${'일월화수목금토'[dow(d)]})`;
@@ -266,9 +266,11 @@
       folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), fs: num(m?.fs, 8, 3, 72), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
     const ks = Array.isArray(x.kinds) ? x.kinds.slice(0, 100).map(k => ({ id: okId(k?.id), name: s(k?.name) || '이름 없음', sort: one(k?.sort, SORTS), color: hue(k?.color) })) : kinds();
+    // 1.5.0에서는 처음 색이 겹쳤다. 그때 색 그대로인 종류만 새 처음 색으로 옮긴다
+    if (x.hue !== 2) for (const [name, was, now] of [['백색 잉크', 'gray', 'white'], ['타공', 'red', 'gray'], ['레이저 커팅', 'red', 'brown'], ['다른 종이', 'brown', '']]) for (const k of ks) if (k.name === name && k.color === was) k.color = now;
     const at = t => isNo(t) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t));
     return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
-      id: okId(x.id), title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
+      id: okId(x.id), hue: 2, title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
       kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),

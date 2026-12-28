@@ -1,9 +1,9 @@
 {
- "version": "1.9.0",
+ "version": "1.9.1",
  "shell": "1.1.0",
- "notes": "마스터에 안내선(네온그린)과 격자(네온블루)를 넣고, 포인트 컬러를 네온그린으로 바꿨습니다.",
+ "notes": "만든 사람 화면을 새로 만들고, 예전 설치본이면 새로 설치하는 방법을 알려 줍니다.",
  "files": {
-  "index.html": "0ad96c1a4d8c22858778e002b7770544f9dc8bac22e7dedc227537d3cdc6f5e7",
+  "index.html": "c02d1f10f206ce42f60d58ad7cc03008fdc276129d1026b0c6c6981f6bc49413",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

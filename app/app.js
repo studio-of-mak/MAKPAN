@@ -1796,7 +1796,7 @@ if (vault) {
 
 /* ---------- 넓은 화면 ----------
    책의 옆 칸 없이 화면 전체를 쓰는 탭. 여는 함수와 닫는 함수를 적어 둔다 */
-const WIDE = { graphic: { open: openGraphic }, maker: { open: () => { maker ||= HKMaker.start($('balls'), () => { const a = $('makername').getBoundingClientRect(), b = $('balls').getBoundingClientRect(); return [a.left - b.left, a.top - b.top, a.width, a.height]; }); }, shut: () => { maker?.stop(); maker = null; } } };
+const WIDE = { graphic: { open: openGraphic }, maker: { open: () => { maker ||= HKMaker.start($('balls')); }, shut: () => { maker?.stop(); maker = null; } } };
 let maker = null, wideNow = '';
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
@@ -1804,9 +1804,14 @@ function widen() {
 }
 /* 바깥 주소는 새 앱이면 기본 브라우저로, 웹이면 새 창으로 연다 */
 async function visit(url) {
-  if (window.harikomiApp) { if (harikomiApp.link && await harikomiApp.link(url)) return; try { await navigator.clipboard.writeText(url); hint('주소를 복사했습니다. 브라우저에 붙여 넣어 주세요.'); } catch { hint(url); } return; }
+  if (window.harikomiApp?.link) { if (!await harikomiApp.link(url)) hint(`열지 못했습니다. ${url}`); return; }
+  if (window.harikomiApp) { // 1.7까지의 설치본은 바깥 주소를 열 수 없다
+    const t = document.createElement('textarea'); t.value = url; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); $('oldbox').showModal();
+    $('oldlink').textContent = ok ? `방금 누른 주소는 복사해 두었습니다. 브라우저에 붙여 넣으면 열립니다. ${url}` : url; return;
+  }
   window.open(url, '_blank', 'noopener');
 }
+$('oldapp').hidden = !window.harikomiApp || !!harikomiApp.link; $('oldapp').onclick = () => { $('oldlink').textContent = ''; $('oldbox').showModal(); };
 document.addEventListener('click', e => { const a = e.target.closest?.('a[data-out]'); if (a) { e.preventDefault(); visit(a.href); } });
 
 /* ---------- 오늘의 그래픽 ---------- */

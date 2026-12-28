@@ -122,8 +122,12 @@
   function mount(A) {
     const $ = id => document.getElementById(id), { esc, opt, H } = A, look = { of: 'all', slip: true, dot: false, area: true, cover: false, more: false }; let sel = new Set(), job = 0, held = null, busy = false, whose = '';
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
-    $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="rpane" aria-label="리소"><div class="ph"><div><h2>리소</h2><p>쪽마다 잉크를 고르면 색을 잉크별 판으로 나눕니다. 하리꼬미는 인쇄판 탭에서 정한 그대로 이어집니다. 화면의 잉크 색은 어림값입니다.</p></div></div><div id="rtools"></div><div id="rview"></div><p id="rcov" class="note" role="status"></p><div id="rpages"></div></section>`);
+    $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="rpane" aria-label="리소"><div class="ph"><div><h2>리소</h2><p>쪽마다 잉크를 고르면 색을 잉크별 판으로 나눕니다. 하리꼬미는 인쇄판 탭에서 정한 그대로 이어집니다. 화면의 잉크 색은 어림값입니다.</p></div><button type="button" class="chip" id="rabout" aria-expanded="false" aria-controls="rguide">리소 알아보기</button></div><div id="rguide" hidden>${GUIDE}</div><div id="rtools"></div><div id="rview"></div><p id="rcov" class="note" role="status"></p><div id="rpages"></div></section>`);
     $('right').insertAdjacentHTML('beforeend', '<div id="rside"></div>');
+    // 설명은 처음 들어왔을 때 펼쳐 두고, 한 번 닫으면 다시 부를 때만 연다
+    const GKEY = 'makpan-riso-guide', guide = on => { $('rguide').hidden = !on; $('rabout').setAttribute('aria-expanded', on); try { localStorage[GKEY] = on ? 'on' : 'off'; } catch {} };
+    let shut = false; try { shut = localStorage[GKEY] === 'off'; } catch {} guide(!shut);
+    $('rabout').onclick = () => { guide($('rguide').hidden); if (!$('rguide').hidden) $('rpane').scrollTop = 0; }; $('rgx').onclick = () => { guide(false); $('rabout').focus(); };
     const cfg = () => A.B.riso || fresh(), edit = f => { const r = A.B.riso ||= fresh(); f(r); A.update(); };
     const ink = (r, id) => r.inks.find(i => i.id === id), title = i => KO.has(i.id) ? `${i.name} <small>${KO.get(i.id)}</small>` : esc(i.name);
     const isRiso = m => /^리소/.test(A.B.kinds.find(k => k.id === m.kind)?.name || '');
@@ -294,7 +298,17 @@
     return { draw, save, get cover() { return look.cover; } };
   }
 
-  const CSS = `[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside),[data-tab=riso] #save{display:none}
+  const GUIDE = `<div class="rgh"><h3>리소로 찍는다는 것</h3><button type="button" class="round" id="rgx" aria-label="설명 닫기" title="닫기">×</button></div>
+<div class="rglead"><p>리소그래프는 1980년대에 나온 공판 인쇄기입니다. 얇은 원지에 작은 구멍을 뚫어 드럼에 감고, 그 구멍으로 잉크를 밀어내 종이에 찍습니다. 복사기처럼 쓰지만 원리는 실크스크린에 가깝습니다.</p><p>잉크마다 판을 따로 만들어 한 색씩 겹쳐 찍습니다. 잉크가 비쳐서 분홍 위에 파랑을 얹으면 보라가 됩니다. 형광 분홍처럼 보통의 4색 인쇄로는 내기 어려운 색도 씁니다.</p></div>
+<div class="rgs"><section><h4>왜 리소인가</h4><ul><li>같은 것을 여러 장 찍을 때 비용이 낮아 진, 포스터, 작은 책에 잘 맞습니다.</li><li>한 장마다 조금씩 어긋나고 질감이 다릅니다. 그 차이까지 결과물의 표정이 됩니다.</li><li>색을 몇 가지로 줄이고 어떻게 겹칠지 정하는 일이 곧 디자인이 됩니다.</li></ul></section>
+<section><h4>이 화면이 하는 일</h4><ul><li>리소는 잉크마다 흑백 파일이 따로 필요합니다. 조판한 책을 그대로 잉크별 판으로 나눠, 색마다 파일을 다시 만드는 수고를 덜어 줍니다.</li><li>인쇄소에 맡기기 전에 색이 겹치고 어긋난 모습을 미리 봅니다.</li><li>하리꼬미가 이어지므로, 찍은 종이를 접으면 바로 책이 됩니다.</li></ul></section></div>
+<h4>쓰는 차례</h4><ol><li><b>쓸 잉크 고르기</b>잉크 28가지에서 맡길 인쇄소에 있는 것만 골라 둡니다. 없는 색은 직접 더합니다.</li><li><b>찍을 잉크 정하기</b>책 전체에 1~4가지를 정합니다. 아래에서 쪽이나 대를 누르면 그 자리만 다르게 할 수 있고, 표지도 따로 봅니다.</li><li><b>미리보기</b>겹친 모습과 잉크별 판을 번갈아 봅니다. 어긋난 모습과 망점은 화면에서만 보이고 파일에는 들어가지 않습니다.</li><li><b>잉크별 PDF 저장</b>판을 잉크마다, 앞뒷면마다 흑백 PDF로 나눠 zip 하나에 담습니다. 맞춤표는 모두 같은 자리에 찍힙니다.</li></ol>
+<p class="rgn">책의 일부만 리소로 찍으려면 가공 탭에서 그 쪽에 ‘리소’를 붙이고, 오른쪽 ‘리소로 찍을 쪽’에서 고르세요.</p>
+<p class="rgn">사진을 원본과 똑같이 옮기는 일에는 맞지 않습니다. 잉크 색은 어림값이고, 인쇄 가능 영역 404×281mm는 한 스튜디오의 값입니다. 맡길 인쇄소의 값으로 고쳐 주세요. 어긋나거나 묻은 장이 나올 수 있으니 필요한 것보다 10~20% 넉넉히 찍는 편이 좋습니다.</p>`;
+
+  const CSS = `#rguide{margin:0 0 22px;padding:18px 22px 20px;border-radius:18px;background:#ffffff0d;box-shadow:var(--rim2);font-size:14px;line-height:1.65}#rguide>*{max-width:980px}.rgh{display:flex;align-items:center;justify-content:space-between;max-width:none!important}.rgh h3{font-size:19px;font-weight:700;letter-spacing:-.02em}#rguide h4{margin:18px 0 6px;font-size:14px;font-weight:700;color:var(--pt)}.rglead,.rgs{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}.rglead{margin-top:6px}#rguide ul{padding-left:17px}#rguide li+li{margin-top:4px}#rguide ol{list-style:none;counter-reset:rg;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 22px;margin:0;padding:0}#rguide ol li{counter-increment:rg;margin:0;font-size:13px;line-height:1.55;color:var(--mute)}#rguide ol b{display:block;margin-bottom:2px;color:var(--ink);font-size:14px}#rguide ol b::before{content:counter(rg) ". "}.rgn{margin-top:14px;color:var(--mute);font-size:13px}#rabout[aria-expanded=true]{background:var(--on)}
+@media(max-width:1300px){#rguide ol{grid-template-columns:1fr 1fr}}@media(max-width:760px){.rglead,.rgs,#rguide ol{grid-template-columns:minmax(0,1fr)}.rglead p+p{margin-top:8px}}
+[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside),[data-tab=riso] #save{display:none}
 #rtools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#rtools .stl{width:150px;margin:0}.rnav{display:flex;align-items:center;gap:4px}.rnav select{min-width:104px;background-color:var(--card);border-radius:99px;padding-left:14px}
 .rof{display:flex;flex-wrap:wrap;gap:5px}.rof button{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 13px;border-radius:99px;background:var(--card);box-shadow:var(--rim2);color:var(--mute);font-size:13px}.rof button:hover{background:var(--on)}.rof [aria-pressed=true]{background:#39ff141f;color:var(--pt);box-shadow:inset 0 0 0 1px #39ff1480}
 #rpane i,#rside i{flex:none;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}

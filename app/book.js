@@ -18,7 +18,7 @@
   const STAGES = [['원고·이미지 마감', 0], ['디자인·조판', 12], ['1교', 5], ['2교', 4], ['3교와 확정', 3], ['하리꼬미·데이터 전달', 1], ['인쇄', 5], ['제본', 6], ['납품', 1]];
 
   const item = (type, name, pages = '', more = {}) => ({ id: id(), type, name, pages, chars: '', who: '', due: '', from: '', color: '', status: 0, text: '', master: '', pm: {}, ps: {}, n: 0, ...more });
-  const part = (name, items) => ({ id: id(), name, items });
+  const part = (name, items) => ({ id: id(), name, items, plan: '', memo: '', aim: '' });
   const stages = () => STAGES.map(([name, days]) => ({ id: id(), name, days, date: '', start: '', step: 0, color: '', done: false }));
   /* 별색과 후가공. marks의 t는 원고 쪽 이름표, 넣은 PDF의 쪽번호, 표지의 자리('cover:front') 가운데 하나 */
   const SORTS = ['잉크', '표면', '따내기', '접기', '종이', '기타'];
@@ -37,29 +37,51 @@
     let near = null; for (let d = 1; d <= total && near === null; d++) near = n - d > 0 && fits(n - d) ? n - d : n + d < total && fits(n + d) ? n + d : null;
     return { ok: false, near, why: how === 'between' ? '이 자리는 한 대의 안쪽이라 대와 대 사이가 아닙니다.' : how === 'center' ? '이 자리는 접지 한가운데가 아닙니다.' : '앞뒤 두 쪽이 같은 종이의 양면이라 그 사이에는 넣을 수 없습니다.' };
   }
-  function newBook(title, w, h, due = '', set = {}) {
-    return { id: id(), title, w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], masters: masters(w, h), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: [
+  function newBook(title, w, h, due = '', set = {}, tpl = 'book') {
+    if (!Object.hasOwn(LOOKS, tpl)) tpl = 'book';
+    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
+  }
+  /* 템플릿마다 처음 놓아 두는 차례 */
+  const OPEN = {
+    book: () => [
       part('앞붙이', [item('front', '속표지', 2), item('front', '차례', 2)]),
       part('1장', [item('title', '1장 제목', 2), item('text', '1장 본문', 8)]),
-      part('뒤붙이', [item('back', '판권', 1)])] };
-  }
+      part('뒤붙이', [item('back', '판권', 1)])],
+    zine: () => [
+      part('시작', [item('title', '제목', 1)]),
+      part('내용', [item('text', '글', 6), item('image', '사진', 8)]),
+      part('끝', [item('back', '만든 사람', 1)])],
+    mag: () => [
+      part('앞부분', [item('front', '차례', 2), item('front', '편집장의 글', 2)]),
+      part('기사 1', [item('title', '기사 1 시작', 2), item('text', '기사 1 본문', 6), item('image', '기사 1 화보', 4)]),
+      part('기사 2', [item('title', '기사 2 시작', 2), item('text', '기사 2 본문', 6), item('image', '기사 2 화보', 4)]),
+      part('뒷부분', [item('text', '짧은 소식', 3), item('back', '판권', 1)])],
+    photo: () => [
+      part('앞부분', [item('front', '속표지', 2), item('front', '여는 글', 2)]),
+      part('도판', [item('title', '도판 시작', 2), item('image', '사진', 36)]),
+      part('뒷부분', [item('text', '해설', 4), item('back', '도판 목록과 판권', 2)])],
+  };
   /* 예시 책에 채우는 임의의 글 */
-  const one = '이곳에는 본문이 들어갑니다. 지금 보이는 글은 글자 크기와 줄 길이, 행간을 가늠해 보려고 넣은 임의의 글이며 특별한 뜻은 없습니다. 짧은 문장도 있습니다. 조금 더 긴 문장은 줄이 바뀌는 자리와 문장 부호가 놓이는 모양을 살펴보기에 알맞습니다. “따옴표”와 (괄호), 숫자 1234도 함께 두었습니다.', two = '문단이 바뀌면 첫 줄을 들여 씁니다. 원고 탭에서 이 글을 지우고 준비한 원고를 붙여 넣으면 쪽수와 펼침면, 인쇄판이 함께 바뀝니다. 글의 양이 늘면 쪽이 저절로 늘고, 줄면 쪽도 줄어듭니다. 글이 들어갈 자리와 글꼴은 마스터 탭에서 정합니다. 이 문단도 자리를 채우기 위한 글입니다.';
-  const FILL = Array.from({ length: 24 }, (_, i) => i % 5 === 0 ? `# ${i / 5 + 1}\n${one}` : i % 2 ? two : one).join('\n');
+  const one = '이곳에는 본문이 들어갑니다. 지금 보이는 글은 글자 크기와 줄 길이, 행간을 가늠해 보려고 넣은 임의의 글이며 특별한 뜻은 없습니다. 짧은 문장도 있습니다. 조금 더 긴 문장은 줄이 바뀌는 자리와 문장 부호가 놓이는 모양을 살펴보기에 알맞습니다. “따옴표”와 (괄호), 숫자 1234도 함께 두었습니다.', two = '문단과 문단 사이는 마스터에서 정한 대로 나뉩니다. 원고 탭에서 이 글을 지우고 준비한 원고를 붙여 넣으면 쪽수와 펼침면, 인쇄판이 함께 바뀝니다. 글의 양이 늘면 쪽이 저절로 늘고, 줄면 쪽도 줄어듭니다. 글이 들어갈 자리와 글꼴은 마스터 탭에서 정합니다. 이 문단도 자리를 채우기 위한 글입니다.';
+  const FILL = Array.from({ length: 24 }, (_, i) => i % 5 === 0 ? `# ${['작은 제목', '두 번째 작은 제목', '세 번째 작은 제목', '네 번째 작은 제목', '다섯 번째 작은 제목'][i / 5]}\n${one}` : i % 2 ? two : one).join('\n');
+  const FILL_PS = { 3: { s: 'quote' }, 16: { s: 'quote' } }; // 임의의 글에서 인용문으로 앉힐 줄
   /* 1.1.0까지의 예시 책에 들어 있던 글을 임의의 글로 바꾼다. 옛 글은 여기 적지 않고 해시로만 알아보며, 쓰는 사람이 고친 글은 맞지 않으므로 그대로 남는다 */
-  const OLD = { '8950ra': '책 제목', '1iqppyk': '1장 제목', '1tihqge': '1장\n제목', 'mydjn4': '본문 1', '1atwqah': FILL, '1s0vdop': '2장 제목', '1f1xm2f': '2장\n제목', 'te0ztg': '본문 2', '1r2f62v': '3장 제목', '28eflx': '3장\n제목', '1kyqi5p': '본문 3' };
+  const OPENER = /^(# \d\n)?((첫째|둘째) 묶음|\d장\n제목)$/;
+  const OLD = { '1wurbqp': FILL, '15rl6ym': '# 1\n첫째 묶음', '1fdhxi7': '# 2\n둘째 묶음', '8950ra': '책 제목', '1iqppyk': '1장 제목', '1tihqge': '1장\n제목', 'mydjn4': '본문 1', '1atwqah': FILL, '1s0vdop': '2장 제목', '1f1xm2f': '2장\n제목', 'te0ztg': '본문 2', '1r2f62v': '3장 제목', '28eflx': '3장\n제목', '1kyqi5p': '본문 3' };
   const hash = t => { let v = 2166136261; for (let i = 0; i < t.length; i++) v = Math.imul(v ^ t.charCodeAt(i), 16777619); return (v >>> 0).toString(36); };
   function refill(b) {
     const swap = t => { const k = hash(t); return Object.hasOwn(OLD, k) ? OLD[k] : t; };
     if (b.example) { b.title = swap(b.title); for (const p of b.parts) for (const it of p.items) { it.name = swap(it.name); if (it.text) it.text = swap(it.text); } if (untouched(b)) b.parts = sample(); }
+    // 기본 조판이 바뀌었다. 아직 제 글을 넣지 않은 책에서, 손대지 않은 마스터만 새 값으로 바꾼다
+    if (!b.parts.some(p => p.items.some(i => i.text && i.text !== FILL && !OPENER.test(i.text)))) for (const m of oldMasters(b)) resetMaster(b, m);
     return b;
   }
   /* 예시 책의 차례. 이름은 모두 자리 표시이다 */
   const sample = () => [
     part('여는 쪽', [item('front', '제목 쪽', 1), item('front', '일러두기', 1), item('front', '차례', 2)]),
-    part('첫째 묶음', [item('title', '첫째 묶음 시작', 1, { text: '첫째\n묶음' }), item('text', '글 하나', '', { text: FILL, status: 2 }), item('text', '글 둘', '', { chars: 7200, status: 1 })]),
+    part('첫째 묶음', [item('title', '첫째 묶음 시작', 1, { text: '# 1\n첫째 묶음' }), item('text', '글 하나', '', { text: FILL, ps: { ...FILL_PS }, status: 2 }), item('text', '글 둘', '', { chars: 7200, status: 1 })]),
     part('화보', [item('image', '화보 1–8', 8, { status: 1 })]),
-    part('둘째 묶음', [item('title', '둘째 묶음 시작', 1, { text: '둘째\n묶음' }), item('text', '글 셋', '', { chars: 9000 }), item('text', '글 넷', '', { chars: 5400 }), item('plate', '도표', 2)]),
+    part('둘째 묶음', [item('title', '둘째 묶음 시작', 1, { text: '# 2\n둘째 묶음' }), item('text', '글 셋', '', { chars: 9000 }), item('text', '글 넷', '', { chars: 5400 }), item('plate', '도표', 2)]),
     part('닫는 쪽', [item('back', '찾아보기', 3), item('back', '판권', 1)])];
   /* 1.1.3까지의 예시 차례 그대로이면 새 차례로 바꾼다. 하나라도 고친 책은 건드리지 않는다 */
   const FIRST = '속표지/2,차례/2,1장 제목/2,본문 1/,도판 1–4/4,2장 제목/2,본문 2/,펼침면 사진/2,3장 제목/2,본문 3/,판권/1';
@@ -78,13 +100,45 @@
     const { t, b, i, o, c, g } = m, cw = (w - i - o - (c - 1) * g) / c, fh = h - t - b; if (cw < 2 || fh < 2) return [];
     return Array.from({ length: c }, (_, k) => ({ x: Math.round((i + k * (cw + g)) * 100) / 100, y: t, w: Math.round(cw * 100) / 100, h: fh }));
   }
-  function master(name, w, h, more = {}) {
-    const k = Math.min(w / 148, h / 210), m = { t: half(20 * k), b: half(26 * k), i: half(20 * k), o: half(17 * k), c: 1, g: 5, ...more.m };
-    return { id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: 'nm', size: 10, lead: 17.5, track: -3, indent: 1, gap: 0, after: 0, hs: 100, left: 0, right: 0, styles: {}, align: 'justify', brk: 'char', folio: 'outer', head: 'none', fs: 8, fx: m.o, fy: half(13 * k), ...more, m };
+  /* 시작 템플릿. 새 책의 처음 값만 정하고, 그 뒤로는 모두 고칠 수 있다. base는 이 값들을 맞춰 본 판형이고 다른 판형에서는 비례로 옮긴다.
+     단행본: 얇은 고딕을 왼끝에 맞추고 들여쓰지 않으며, 좁은 여백에 넉넉한 행간, 바깥 아래에 크고 얇은 쪽번호 */
+  const LOOKS = {
+    book: { name: '단행본', note: '얇은 고딕 1단', size: [148, 210], binding: 'perfect', text: [10, 19], small: [9.5, 18], m: { t: 14, b: 15, i: 18, o: 14 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'plt', fs: 26, fi: 'k3', fx: 8, fy: 7 },
+    zine: { name: '진', note: '두 색, 좁은 여백', size: [148, 210], binding: 'saddle', text: [9.5, 16], small: [8.5, 14], m: { t: 9, b: 19, i: 12, o: 9 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ink: 'navy', ff: 'plt', fs: 44, fi: 'green', fx: 7, fy: 7 },
+    mag: { name: '잡지', note: '3단 명조', size: [210, 297], binding: 'perfect', text: [9, 14.5], small: [8.5, 13.5], m: { t: 24, b: 22, i: 18, o: 15, c: 3, g: 5 }, font: 'nm', align: 'justify', brk: 'char', indent: 1, track: -4, hs: 98, ff: 'plb', fs: 9, fi: 'k', head: 'title', fx: 15, fy: 11 },
+    photo: { name: '사진집·도록', note: '도판 먼저, 글은 작게', size: [203.2, 254], binding: 'perfect', text: [9, 16.5], small: [8.5, 15.5], m: { t: 22, b: 22, i: 20, o: 82 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'pl', fs: 8, fi: 'k', fx: 12, fy: 11 },
+  };
+  /* 글 영역의 높이는 행간의 배수로 맞춰 마주 보는 두 쪽의 줄이 나란하게 한다 */
+  const PT = 25.4 / 72;
+  function master(name, w, h, more = {}, tpl = 'book') {
+    const L = LOOKS[tpl] || LOOKS.book, kx = w / L.size[0], ky = h / L.size[1], k = Math.min(kx, ky), [s0, l0] = k < .92 ? L.small : L.text, size = more.size ?? s0, lead = more.lead ?? l0, t = more.m?.t ?? half(L.m.t * ky), rows = Math.max(1, Math.floor((h - t - L.m.b * ky - size * PT) / (lead * PT) + 1e-6) + 1);
+    const m = { t, b: Math.floor((h - t - ((rows - 1) * lead + size) * PT) * 10) / 10, i: half(L.m.i * kx), o: half(L.m.o * kx), c: L.m.c || 1, g: L.m.g || 5, ...more.m };
+    return { v: 2, id: id(), name, auto: [], mirror: true, m, R: byMargins(m, w, h), L: [], font: L.font, track: L.track, indent: L.indent, gap: 0, after: 0, hs: L.hs, left: 0, right: 0, styles: {}, align: L.align, brk: L.brk, ink: L.ink || 'k', folio: 'outer', head: L.head || 'none', ff: L.ff, fi: L.fi, fs: Math.max(5, half(L.fs * (L.fs > 12 ? Math.min(1.3, k) : 1))), fx: half(L.fx * kx), fy: half(L.fy * ky), ...more, size, lead, m };
   }
-  const masters = (w, h) => [master('본문', w, h, { auto: ['front', 'text', 'back'] }),
-    master('장 표제', w, h, { auto: ['title'], font: 'nmb', size: 20, lead: 32, indent: 0, align: 'left', brk: 'word', folio: 'none', m: { t: half(h * .26) } }),
-    master('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', R: [] })];
+  const TITLE = { book: [15, 26, 0], zine: [40, 46, 0], mag: [34, 42, .08], photo: [15, 26, .62] };
+  function chapter(w, h, tpl = 'book') {
+    const [size, lead, down] = TITLE[tpl] || TITLE.book, L = LOOKS[tpl] || LOOKS.book, k = Math.min(1.4, Math.max(.6, Math.min(w / L.size[0], h / L.size[1]))), z = half(size * k);
+    return master('장 표제', w, h, { auto: ['title'], font: 'plb', size: z, lead: half(lead * k), track: -3, hs: 100, indent: 0, align: 'left', brk: 'word', folio: 'none', head: 'none', m: { t: half(h * down + L.m.t * h / L.size[1]), c: 1, ...(tpl === 'photo' ? { o: half(20 * w / L.size[0]) } : {}) }, styles: { head: { font: 'pl', size: Math.max(8, half(10 * k)), lead: half(lead * k), track: 0, gap: 0, after: 0 } } }, tpl);
+  }
+  const plain = (w, h, tpl = 'book') => {
+    if (tpl !== 'photo') return master('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', head: 'none', R: [] }, tpl);
+    const y = half(h - 30 * h / 254), x = half(20 * w / 203.2); return master('도판과 캡션', w, h, { auto: ['plate', 'image'], size: 7.5, lead: 12, R: [{ x, y, w: half(w * .4), h: Math.min(16, h - y - 2) }] }, tpl);
+  };
+  const masters = (w, h, tpl = 'book') => [master('본문', w, h, { auto: ['front', 'text', 'back'] }, tpl), chapter(w, h, tpl), plain(w, h, tpl), ...(tpl === 'mag' ? [master('본문 2단', w, h, { m: { c: 2 } }, tpl)] : [])];
+  /* 마스터를 기본 조판으로. 이름, 자동으로 쓸 원고, 안내선은 그대로 둔다 */
+  function resetMaster(b, m) {
+    const f = m.auto.includes('title') ? chapter : m.auto.length && m.auto.every(t => t === 'plate' || t === 'image') ? plain : (w, h, t) => master('', w, h, m.m.c === 2 && t === 'mag' ? { m: { c: 2 } } : {}, t), n = f(b.w, b.h, b.tpl);
+    for (const k in n) if (!['id', 'name', 'auto', 'guides', 'net', 'styles'].includes(k)) m[k] = n[k];
+    m.styles = { ...Object.fromEntries(Object.entries(m.styles).filter(([k]) => !STYLES.some(s => s[0] === k))), ...n.styles };
+  }
+  /* 1.5까지의 기본 조판에서 하나도 고치지 않은 마스터인지. 판형을 바꾸며 비례로 옮겨진 것도 알아본다 */
+  function untuned(b, m) {
+    const kind = { '본문': [10, 17.5, 'nm', 20, 'outer'], '장 표제': [20, 32, 'nmb', 210 * .26, 'none'], '빈 판': [10, 17.5, 'nm', 20, 'none'] }[m.name], k = Math.min(b.w / 148, b.h / 210); if (!kind || m.v === 2 || Object.keys(m.styles).length) return false;
+    const near = (v, a, z) => Math.abs(v - a * k) <= .6 || Math.abs(v - a * z) <= .6, kx = b.w / 148, ky = b.h / 210, title = m.name === '장 표제', R = m.name === '빈 판' ? [] : byMargins(m.m, b.w, b.h);
+    return m.size === kind[0] && m.lead === kind[1] && m.font === kind[2] && m.folio === kind[4] && m.track === -3 && m.hs === 100 && m.gap === 0 && m.after === 0 && m.left === 0 && m.right === 0 && m.indent === (title ? 0 : 1) && m.align === (title ? 'left' : 'justify') && m.brk === (title ? 'word' : 'char') && m.head === 'none' && m.fs === 8 && m.mirror
+      && near(m.m.t, kind[3], ky) && near(m.m.b, 26, ky) && near(m.m.i, 20, kx) && near(m.m.o, 17, kx) && m.m.c === 1 && m.R.length === R.length && m.R.every((f, i) => ['x', 'y', 'w', 'h'].every(q => Math.abs(f[q] - R[i][q]) <= .6));
+  }
+  const oldMasters = b => b.masters.filter(m => untuned(b, m));
   /* 판형을 바꾸면 영역도 같은 비율로 옮긴다 */
   function resize(b, w, h) {
     const kx = w / b.w, ky = h / b.h, half = v => Math.round(v * 10) / 10, f = q => ({ x: half(q.x * kx), y: half(q.y * ky), w: half(q.w * kx), h: half(q.h * ky) });
@@ -94,6 +148,7 @@
   const masterOf = (b, it, k = 0) => b.masters.find(m => m.id === it.pm[k]) || b.masters.find(m => m.id === it.master) || b.masters.find(m => m.auto.includes(it.type)) || b.masters[0];
   /* 단락 스타일의 이름. 스타일은 모든 마스터에 같은 이름으로 있고 값만 마스터마다 다르다 */
   const STYLES = [['body', '본문'], ['head', '소제목'], ['quote', '인용문'], ['note', '캡션']];
+  const INKS = ['k', 'k3', 'navy', 'green', 'blue', 'pink', 'red', 'white']; // 색은 type.js의 INK
   const LIM = { size: [3, 200], lead: [3, 400], track: [-30, 100], hs: [30, 300], indent: [0, 20], left: [0, 900], right: [0, 900], gap: [0, 200], after: [0, 200] };
   const styles = b => [...STYLES, ...b.styles.map(s => [s.id, s.name])], hasStyle = (b, i) => styles(b).some(s => s[0] === i);
   function addStyle(b, name, valueOf) { const i = id(); b.styles.push({ id: i, name }); for (const m of b.masters) (m.styles = m.styles || {})[i] = valueOf(m); return i; }
@@ -129,13 +184,13 @@
   const owner = (b, t) => { if (!t) return null; const [i, k] = split(t), f = itemById(b, i); return f && { ...f, k }; };
   /* 고른 자리(at)를 to 앞으로 옮긴다 */
   function move(seq, at, to) { const s = new Set(at), pick = seq.filter((_, i) => s.has(i)), before = seq.slice(0, to).filter((_, i) => !s.has(i)), rest = seq.slice(to).filter((_, i) => !s.has(i + to)); return [...before, ...pick, ...rest]; }
-  /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
   /* 원고의 쪽 번호가 바뀌면 그 쪽에 붙인 가공과 삽지도 따라간다. to(k)가 null이면 없어진 쪽 */
   function carry(b, it, to) {
     const go = t => { if (typeof t !== 'string' || t.startsWith('cover:') || split(t)[0] !== it) return t; const k = to(split(t)[1]); return k === null ? null : `${it}:${k}`; };
     b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; });
     for (const s of b.inserts) if (s.t) { let t = go(s.t); if (t === null) { let k = split(s.t)[1]; while (k-- > 0 && (t = go(`${it}:${k}`)) === null); s.d = 0; } if (t !== null) s.t = t; }
   }
+  /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
   function removePlan(b, at) {
     const seq = planSeq(b), s = new Set(at.filter(i => { const o = owner(b, seq[i]); return !o || !o.item.text; })), hit = new Set([...s].filter(i => seq[i]).map(i => split(seq[i])[0]));
     const rest = seq.filter((_, i) => !s.has(i));
@@ -253,30 +308,30 @@
   /* 남이 만든 파일이나 오래된 저장 내용도 화면이 믿고 쓸 수 있는 꼴로 */
   function clean(x) {
     if (!x || typeof x !== 'object' || !Array.isArray(x.parts)) throw new Error('책 파일이 아닙니다');
-    const s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
+    const long = v => typeof v === 'string' ? v.slice(0, 20000) : '', s = v => typeof v === 'string' ? v.slice(0, 500) : '', num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== '' && v !== null ? +v : d)), opt = v => v === '' || v == null || !Number.isFinite(+v) ? '' : Math.max(0, +v), date = v => valid(s(v)) ? v : '', okId = v => /^[a-z0-9]{1,12}$/.test(v) ? v : id();
     const F = l => (Array.isArray(l) ? l : []).slice(0, 60).map(f => ({ x: num(f?.x, 0, -50, 3000), y: num(f?.y, 0, -50, 3000), w: num(f?.w, 10, 1, 3000), h: num(f?.h, 10, 1, 3000) })), one = (v, l) => l.includes(v) ? v : l[0];
     const hue = v => COLORS.some(c => c[0] === v) ? v : '', stepOf = t => Math.round(num(t?.step, t?.done ? 4 : 0, 0, 4));
-    const own = o => { const r = {}; if (o && typeof o === 'object') { for (const k in LIM) if (Number.isFinite(o[k])) r[k] = num(o[k], 0, ...LIM[k]); if (s(o.font)) r.font = s(o.font); if (['justify', 'left', 'center', 'right'].includes(o.align)) r.align = o.align; if (['char', 'word'].includes(o.brk)) r.brk = o.brk; } return r; };
+    const own = o => { const r = {}; if (o && typeof o === 'object') { for (const k in LIM) if (Number.isFinite(o[k])) r[k] = num(o[k], 0, ...LIM[k]); if (s(o.font)) r.font = s(o.font); if (['justify', 'left', 'center', 'right'].includes(o.align)) r.align = o.align; if (['char', 'word'].includes(o.brk)) r.brk = o.brk; if (INKS.includes(o.ink)) r.ink = o.ink; } return r; };
     const ss = (Array.isArray(x.styles) ? x.styles : []).slice(0, 100).filter(q => /^[a-z0-9]{1,12}$/.test(q?.id) && !STYLES.some(t => t[0] === q.id)).map(q => ({ id: q.id, name: s(q.name) || '스타일' })), sids = [...STYLES.map(q => q[0]), ...ss.map(q => q.id)];
     const vals = o => Object.fromEntries(sids.slice(1).filter(k => o && typeof o === 'object' && Object.hasOwn(o, k)).map(k => [k, own(o[k])]));
     const paraOf = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^\d{1,7}$/.test(k)).map(([k, v]) => [k, { ...(sids.includes(v?.s) ? { s: v.s } : {}), ...own(v) }]).filter(q => Object.keys(q[1]).length));
-    const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
+    const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ v: m?.v === 2 ? 2 : 1, id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
       m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L),
       font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
-      folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), fs: num(m?.fs, 8, 3, 72), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
+      folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), ink: one(m?.ink, INKS), ff: s(m?.ff), fi: one(m?.fi, INKS), fs: num(m?.fs, 8, 3, 200), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
     const ks = Array.isArray(x.kinds) ? x.kinds.slice(0, 100).map(k => ({ id: okId(k?.id), name: s(k?.name) || '이름 없음', sort: one(k?.sort, SORTS), color: hue(k?.color) })) : kinds();
     // 1.5.0에서는 처음 색이 겹쳤다. 그때 색 그대로인 종류만 새 처음 색으로 옮긴다
     if (x.hue !== 2) for (const [name, was, now] of [['백색 잉크', 'gray', 'white'], ['타공', 'red', 'gray'], ['레이저 커팅', 'red', 'brown'], ['다른 종이', 'brown', '']]) for (const k of ks) if (k.name === name && k.color === was) k.color = now;
     const at = t => isNo(t) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t));
     return refill({ masters: ms, styles: ss, flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
-      id: okId(x.id), hue: 2, title: s(x.title) || '이름 없는 책', w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
-      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
+      id: okId(x.id), hue: 2, tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, set: x.set && typeof x.set === 'object' ? x.set : {},
+      parts: x.parts.map(p => ({ id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, plan: long(p?.plan), memo: long(p?.memo), aim: opt(p?.aim) === '' ? '' : Math.min(5000, Math.round(opt(p.aim))) || '', items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
       kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { SORTS, HOWS, FACES, insert, slip, FILL, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
+  const api = { LOOKS, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

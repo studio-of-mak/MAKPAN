@@ -31,15 +31,25 @@
 
   /* 단락 스타일. 본문은 마스터에 적은 값 그대로이고, 나머지는 본문에서 끌어낸 값 위에 그 마스터에서 고친 값(m.styles)을 얹는다.
      그래서 본문 글꼴을 바꾸면 따로 고치지 않은 소제목도 함께 바뀐다. more는 문단 하나에만 준 속성 */
-  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk'];
+  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk', 'ink'];
   const FROM = {
     head: m => ({ size: m.size * 1.25, lead: m.lead * 1.25, gap: m.lead * .5, after: m.lead * .15, indent: 0, align: m.align === 'center' ? 'center' : 'left', keep: true }),
     quote: m => ({ size: m.size * .92, lead: m.lead * .92, gap: m.lead * .5, after: m.lead * .5, indent: 0, left: m.size * 2 * PT }),
     note: m => ({ size: m.size * .8, lead: m.lead * .8, gap: m.lead * .25, after: m.lead * .25, indent: 0, align: 'left' }),
   };
+  /* 새 기본 조판(v 2)의 스타일. 앞뒤 간격을 행간의 배수로 두어 어디에 놓여도 본문 줄이 어긋나지 않는다.
+     인용은 글 영역의 1/4쯤 깊게 들이고 본문과 결이 다른 글꼴로 앉힌다 */
+  const BOLD = { nm: 'nmb', pl: 'plb' }, OTHER = { nm: 'pl', pl: 'nm', ng: 'nm' }, FROM2 = {
+    head: m => ({ font: BOLD[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead, after: 0, indent: 0, align: m.align === 'center' ? 'center' : 'left', keep: true }),
+    quote: m => ({ font: OTHER[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead, after: m.lead, indent: 0, left: Math.round((m.R?.[0]?.w || 80) * .23 * 2) / 2 }),
+    note: m => ({ font: m.font === 'nm' ? 'pl' : m.font, size: Math.round(m.size * 7.6) / 10, lead: m.lead * .75, gap: m.lead * .25, after: 0, indent: 0, align: 'left' }),
+  };
+  /* 글자에 쓸 수 있는 잉크: [이름, 화면 색, CMYK] */
+  const INK = { k: ['먹', '#1a1a1c', [0, 0, 0, 100]], k3: ['옅은 먹', '#bdbdc2', [0, 0, 0, 30]], navy: ['남색', '#22349b', [100, 90, 0, 0]], green: ['네온그린', '#39e01c', [65, 0, 100, 0]], blue: ['네온블루', '#12a5f5', [75, 15, 0, 0]], pink: ['분홍', '#f43fb0', [0, 85, 0, 0]], red: ['빨강', '#f03a37', [0, 92, 85, 0]], white: ['흰색', '#ffffff', [0, 0, 0, 0]] };
+  const inkCss = i => (INK[i] || INK.k)[1], inkCmyk = i => (INK[i] || INK.k)[2];
   function styleOf(m, id = 'body', more) {
-    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
-    if (id !== 'body') Object.assign(s, FROM[id]?.(m), m.styles?.[id]);
+    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false, ink: 'k' }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
+    if (id !== 'body') Object.assign(s, (m.v === 2 ? FROM2 : FROM)[id]?.(m), m.styles?.[id]);
     if (more) for (const k of PROPS) if (more[k] !== undefined) s[k] = more[k];
     return s;
   }
@@ -97,7 +107,7 @@
           t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push({ t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs, font: S.font });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs, font: S.font, ink: S.ink });
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
@@ -122,11 +132,11 @@
       const at = (x, y) => `${F((x + b) * MM)} ${F((h - y + b) * MM)}`;
       const text = (font, size, tc, x, y, t, hs = 100) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${hs === 100 ? '' : `${F(hs)} Tz `}${at(x, y)} Td <${u.enc(t)}> Tj ${hs === 100 ? '' : '100 Tz '}ET`); };
       if (p.lines?.length) {
-        ops.push('0 0 0 1 k');
+        const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
         const fr = frames(m, p.side, w);
-        for (const l of p.lines) { need(l); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); }
+        for (const l of p.lines) { need(l); paint(l.ink || 'k'); const f = fr[l.f]; for (const s of l.segs) text(l.font, l.size, l.tc, f.x + s.x, f.y + l.y, s.t, l.hs); }
         const line = m.folio === 'none' ? null : folio(m, p, w, h);
-        if (line) { need(m); const A = used.get(m.font).A, wd = t => [...t].reduce((a, c) => a + A.adv(c), 0) * m.fs * PT; for (const q of line) text(m.font, m.fs, 0, q.x - (q.a === 'r' ? wd(q.t) : q.a === 'c' ? wd(q.t) / 2 : 0), q.y, q.t); }
+        for (const q of line || []) { need(q); paint(q.ink); const A = used.get(q.font).A, wd = [...q.t].reduce((a, c) => a + A.adv(c), 0) * q.size * PT; text(q.font, q.size, 0, q.x - (q.a === 'r' ? wd : q.a === 'c' ? wd / 2 : 0), q.y, q.t); }
       } else if (p.num) {
         const z = Math.min(w, h) * MM * .3, tw = helv.widthOfTextAtSize(p.num, z) * PT; Fs.H = helv.ref;
         ops.push('0 0 0 .75 k', `BT /H ${F(z)} Tf ${at((w - tw) / 2, h / 2 + z * .34 * PT)} Td (${p.num}) Tj ET`);
@@ -176,13 +186,13 @@
     list.forEach(([t, d], i) => { const p = 12 + i * 16; out.set(d, pos); for (let q = 0; q < 4; q++) out[p + q] = t.charCodeAt(q); let sum = 0; for (let q = 0; q < d.length; q += 4) sum = (sum + ((d[q] << 24 | d[q + 1] << 16 | d[q + 2] << 8 | d[q + 3]) >>> 0)) >>> 0; o.setUint32(p + 4, sum); o.setUint32(p + 8, pos); o.setUint32(p + 12, d.length); pos += (d.length + 3) & ~3; });
     return out;
   }
-  /* 쪽번호와 면주 자리. a는 맞춤(l, c, r), y는 글자 밑줄 */
+  /* 쪽번호와 면주 자리. a는 맞춤(l, c, r), y는 글자 밑줄. 쪽번호가 커도 면주는 본문보다 작게 둔다 */
   function folio(m, p, w, h) {
-    const right = p.side === 'R', outer = right !== (m.folio === 'inner'), y = h - m.fy, out = [], gap = m.fs * PT * 1.6;
-    if (m.folio === 'center') { if (p.label) out.push({ t: p.label, x: w / 2, y, a: 'c' }); if (p.head) out.push({ t: p.head, x: right ? w - m.fx : m.fx, y, a: right ? 'r' : 'l' }); return out; }
-    const x = outer ? w - m.fx : m.fx, a = outer ? 'r' : 'l', wide = p.label ? p.label.length * m.fs * PT * .6 + gap : 0;
-    if (p.label) out.push({ t: p.label, x, y, a });
-    if (p.head) out.push({ t: p.head, x: outer ? x - wide : x + wide, y, a });
+    const right = p.side === 'R', outer = right !== (m.folio === 'inner'), y = h - m.fy, out = [], hs = m.v === 2 ? Math.min(m.fs, Math.round(m.size * 8) / 10) : m.fs;
+    const no = (x, a) => p.label && out.push({ t: p.label, x, y, a, no: true, size: m.fs, font: m.ff || m.font, ink: m.fi || 'k' }), head = (x, a) => p.head && out.push({ t: p.head, x, y, a, size: hs, font: m.font, ink: m.ink || 'k' });
+    if (m.folio === 'center') { no(w / 2, 'c'); head(right ? w - m.fx : m.fx, right ? 'r' : 'l'); return out; }
+    const x = outer ? w - m.fx : m.fx, a = outer ? 'r' : 'l', wide = p.label ? p.label.length * m.fs * PT * .6 + Math.min(m.fs, 12) * PT * 1.6 : 0;
+    no(x, a); head(outer ? x - wide : x + wide, a);
     return out;
   }
   function hash(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = a * 33 ^ c; b = b * 31 ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length; }
@@ -223,6 +233,6 @@
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   }
 
-  const api = { MM, PT, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
+  const api = { MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, grid, compose, draw, folio, manuscript };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
 })(typeof self !== 'undefined' ? self : this);

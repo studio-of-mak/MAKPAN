@@ -1,9 +1,9 @@
 {
- "version": "1.5.1",
+ "version": "1.6.0",
  "shell": "1.1.0",
- "notes": "일정과 가공 색을 선명한 네온색으로 바꾸고 글자 그림자를 없앴습니다",
+ "notes": "페이지네이션 화면과 그림판, 새 기본 조판, 시작 템플릿 네 가지, 글자 색",
  "files": {
-  "index.html": "32b00879af7ea7b3400cbddedeb4ab0f6bd4ea8caa0f46382414d2d6b6257c5e",
-  "fonts.js": "206a2026985495941aaee19618b19d9a796677058d6b90d210ca47c45133d71d"
+  "index.html": "db11ebda1668d0cfc89d189609c652c64da61883b8a78725c731eadc1cde8a8b",
+  "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

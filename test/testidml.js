@@ -2,7 +2,7 @@
 const T = require('../app/type.js'), K = require('../app/book.js'), X = require('../app/idml.js'), A = require('assert');
 const face = { adv: c => /[가-힣]/.test(c) ? 1 : .5 }, b = K.exampleBook('2026-12-28'), m = b.masters[0], it = b.parts.flatMap(p => p.items).find(i => i.text.length > 500);
 const o = { masterAt: () => m, sideAt: k => k % 2 ? 'L' : 'R', faceOf: () => face, w: b.w }, c = T.compose(it.text, o);
-A.equal(T.styleOf(m, 'head').size, m.size * 1.25); m.font = 'ng'; A.equal(T.styleOf(m, 'quote').font, 'ng'); m.font = 'nm';
+A.equal(T.styleOf(m, 'head').size, m.size); A.equal(T.styleOf(m, 'head').font, 'plb'); m.font = 'ng'; A.equal(T.styleOf(m, 'quote').font, 'nm'); m.font = 'nm';
 A.equal(c.starts.length, it.text.split('\n').length); A(c.starts.every((k, i) => !i || k >= c.starts[i - 1]));
 const r = T.compose('가나다', { ...o, ps: { 0: { align: 'right', size: 20 } } }).pages[0].lines[0]; A.equal(r.size, 20); A(r.segs[0].x > 50);
 const wide = T.compose(it.text, { ...o, ps: { 1: { hs: 50 } } }).pages.flatMap(p => p.lines).length; A(wide < c.pages.flatMap(p => p.lines).length);

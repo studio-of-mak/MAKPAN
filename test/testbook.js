@@ -47,3 +47,29 @@ const old=JSON.parse(JSON.stringify(mk()));old.stages.forEach((x,i)=>{delete x.s
   as.ok(s('tip', 2, 6).ok); as.equal(s('tip', 2, 7).near, 6); as.ok(s('between', 4, 16).ok); as.equal(s('between', 4, 10).near, 16); as.ok(s('center', 4, 8).ok); as.ok(s('center', 4, 24).ok); as.equal(s('center', 4, 16).near, 8); as.ok(!s('center', 2, 8).ok); as.ok(!s('between', 2, 16, null).ok);
   console.log('가공·삽지 ok');
 }
+
+/* ---------- 새 기본 조판 ---------- */
+{
+  const K = require('../app/book.js'), as = require('assert'), T = require('../app/type.js');
+  const old = (name, w, h, more = {}) => { const k = Math.min(w / 148, h / 210), half = v => Math.round(v * 2) / 2, m = { t: half(20 * k), b: half(26 * k), i: half(20 * k), o: half(17 * k), c: 1, g: 5, ...more.m }; return { id: K.id(), name, auto: [], mirror: true, m, R: K.byMargins(m, w, h), L: [], font: 'nm', size: 10, lead: 17.5, track: -3, indent: 1, gap: 0, after: 0, hs: 100, left: 0, right: 0, styles: {}, align: 'justify', brk: 'char', folio: 'outer', head: 'none', fs: 8, fx: m.o, fy: half(13 * k), ...more, m }; };
+  const set = (w, h) => [old('본문', w, h, { auto: ['front', 'text', 'back'] }), old('장 표제', w, h, { auto: ['title'], font: 'nmb', size: 20, lead: 32, indent: 0, align: 'left', brk: 'word', folio: 'none', m: { t: Math.round(h * .26 * 2) / 2 } }), old('빈 판', w, h, { auto: ['plate', 'image'], folio: 'none', R: [] })];
+  const book = (w, h, f = () => {}) => { const b = K.newBook('t', w, h); b.masters = set(w, h); f(b); return K.clean(JSON.parse(JSON.stringify(b))).masters.map(m => m.v); };
+  for (const [w, h] of [[148, 210], [128, 188], [210, 297], [152, 225]]) as.deepEqual(book(w, h), [2, 2, 2], `${w}x${h}`);
+  as.deepEqual(book(148, 210, b => K.resize(b, 128, 188)), [2, 2, 2]);
+  as.deepEqual(book(148, 210, b => { b.masters[0].size = 11; }), [1, 2, 2]); // 고친 마스터는 그대로
+  as.deepEqual(book(148, 210, b => { b.masters[1].R[0].y += 5; }), [2, 1, 2]);
+  as.deepEqual(book(148, 210, b => { b.parts[1].items[1].text = '내가 쓴 글'; }), [1, 1, 1]); // 제 글이 있는 책은 그대로
+  for (const [, w, h] of K.SIZES) for (const t in K.LOOKS) for (const m of K.masters(w, h, t)) if (m.R[0]) { const g = T.grid(m, m.R[0]), used = ((g.rows - 1) * m.lead + m.size) * 25.4 / 72; if (m.auto.includes('text')) { as.ok(m.R[0].h - used < .2 && m.R[0].h >= used - 1e-6, `${w}x${h}`); as.ok(m.m.b > 0); } }
+  const m = K.masters(148, 210)[0], G = T.grid(m, m.R[0]); as.ok(G.cols >= 32 && G.cols <= 35 && G.rows === 27, JSON.stringify(G)); console.log('기본 조판 ok', G);
+}
+
+/* ---------- 시작 템플릿 ---------- */
+{
+  const K = require('../app/book.js'), as = require('assert');
+  for (const t in K.LOOKS) {
+    const L = K.LOOKS[t], b = K.newBook('t', ...L.size, '', { binding: L.binding }, t), c = K.clean(JSON.parse(JSON.stringify(b)));
+    as.equal(b.tpl, t); as.deepEqual(c.masters, b.masters); if (L.binding === 'saddle') as.equal(K.total(b) % 4, 0);
+    const m = b.masters[0]; m.size = 20; m.fi = 'pink'; K.resetMaster(b, m); as.equal(m.size, L.text[0]); as.equal(m.fi, L.fi);
+  }
+  as.equal(K.clean({ ...K.newBook('t', 148, 210), tpl: 'constructor' }).tpl, 'book'); console.log('템플릿 ok');
+}

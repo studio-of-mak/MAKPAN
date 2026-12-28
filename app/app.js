@@ -290,7 +290,7 @@ function update() {
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
-  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx();
+  drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts();
 }
 
 function coverNotes(say, p, per) {
@@ -451,11 +451,11 @@ async function draw() {
 function stampAt(c) {
   const g = !isCover() && !J.isSample && st.stamp && c.page && grid[c.page - 1]; if (!g || !g.no || !g.label || g.own?.item.type === 'title') return [];
   const m = g.own ? K.masterOf(B, g.own.item, g.own.k) : B.masters[0]; if (m.folio === 'none') return [];
-  return T.folio(m, { side: sideOf(c.page - 1), label: g.label }, c.w, c.h).map(q => ({ ...q, size: m.fs }));
+  return T.folio(m, { side: sideOf(c.page - 1), label: g.label }, c.w, c.h);
 }
 
 /* ---------- 조판 ---------- */
-const faces = new Map(), BUILTIN = [['nm', '나눔명조', 'NanumMyeongjo.ttf'], ['nmb', '나눔명조 굵게', 'NanumMyeongjoBold.ttf'], ['ng', '나눔고딕', 'NanumGothic.ttf']];
+const faces = new Map(), BUILTIN = [['nm', '나눔명조', 'NanumMyeongjo.ttf'], ['nmb', '나눔명조 굵게', 'NanumMyeongjoBold.ttf'], ['ng', '나눔고딕', 'NanumGothic.ttf'], ['pl', 'IBM Plex 고딕 얇게', 'IBMPlexSansKR-Light.ttf'], ['plb', 'IBM Plex 고딕 굵게', 'IBMPlexSansKR-SemiBold.ttf'], ['plt', 'IBM Plex 고딕 아주 얇게', 'IBMPlexSansKR-Thin.ttf']];
 let myFonts = [];
 const fontName = id => BUILTIN.find(b => b[0] === id)?.[1] || id.replace(/^u:/, '');
 const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
@@ -485,6 +485,7 @@ const laid = new Map(); // 원고마다 앉힌 결과(문단이 시작한 쪽 �
 function usedFonts() {
   const u = new Map(), put = (f, m) => { if (!u.has(f)) u.set(f, m); };
   for (const m of B.masters) for (const [s] of K.styles(B)) put(T.styleOf(m, s).font, m);
+  for (const m of B.masters) if (m.folio !== 'none' && m.ff) put(m.ff, m);
   for (const p of B.parts) for (const it of p.items) for (const k in it.ps) if (it.ps[k].font) put(it.ps[k].font, null);
   return u;
 }
@@ -627,7 +628,7 @@ async function savePages() {
     grid.forEach((g, i) => {
       if (!g.no) { const p = d.addPage([(a.w + 2 * b) * H.MM, (a.h + 2 * b) * H.MM]); p.setTrimBox(b * H.MM, b * H.MM, a.w * H.MM, a.h * H.MM); return; }
       const p = d.addPage(got[k++]), s = J.src[g.no - 1];
-      if (!s.rot) for (const q of stampAt({ page: i + 1, w: s.w, h: s.h })) { const w = stamp.widthOfTextAtSize(q.t, q.size); p.drawText(q.t, { x: s.box.x + q.x * H.MM - (q.a === 'r' ? w : q.a === 'c' ? w / 2 : 0), y: s.box.y + s.box.height - q.y * H.MM, size: q.size, font: stamp, color: PDFLib.cmyk(0, 0, 0, 1) }); }
+      if (!s.rot) for (const q of stampAt({ page: i + 1, w: s.w, h: s.h })) { const w = stamp.widthOfTextAtSize(q.t, q.size); p.drawText(q.t, { x: s.box.x + q.x * H.MM - (q.a === 'r' ? w : q.a === 'c' ? w / 2 : 0), y: s.box.y + s.box.height - q.y * H.MM, size: q.size, font: stamp, color: PDFLib.cmyk(...T.inkCmyk(q.ink).map(v => v / 100)) }); }
     });
     if (await saveFile(`${J.isSample ? B.title : J.name.replace(/\.pdf$/i, '')}_낱쪽.pdf`, await d.save(), 'application/pdf')) hint(`${grid.length}쪽짜리 PDF를 저장했습니다.`);
   } catch (e) { console.error(e); hint('저장하지 못했습니다. 다시 눌러 주세요.'); }
@@ -639,11 +640,12 @@ let msid = 'body'; // 마스터 탭에서 보고 있는 스타일
 const plain = s => Object.fromEntries(T.PROPS.map(k => [k, typeof s[k] === 'number' ? r2(s[k]) : s[k]]));
 const newName = () => { for (let i = 1; ; i++) { const n = `새 스타일 ${i}`; if (!B.styles.some(s => s.name === n)) return n; } };
 const styleChips = (on, key) => `<div class="stl">${K.styles(B).map(([i, n]) => `<button type="button" data-${key}="${i}" aria-pressed="${i === on}">${esc(n)}</button>`).join('')}<button type="button" data-${key}="+" title="지금 모양으로 새 스타일 만들기">+ 새 스타일</button></div>`;
+const INKLIST = K.INKS.map(i => [i, T.INK[i][0]]), fontList = () => [...BUILTIN, ...myFonts.map(n => ['u:' + esc(n), esc(n)])];
 function propRows(px, s, mine = {}) {
   const lab = (k, n) => k in mine ? `<b class="ov" title="이 문단에만 준 값">${n}</b>` : n, num = (k, n, u) => { const [lo] = K.LIM[k]; return `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><input id="${px}-${k}" type="number" step="any" min="${lo}" inputmode="decimal" value="${r2(s[k])}"><em>${u}</em></span></label>`; }, pick = (k, n, l) => `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><select id="${px}-${k}">${opt(l, s[k])}</select></span></label>`;
   const u = s.font.startsWith('u:') && !myFonts.includes(s.font.slice(2)) ? [[esc(s.font), esc(fontName(s.font)) + ' (없음)']] : [];
   return pick('font', '글꼴', [...BUILTIN, ...myFonts.map(n => ['u:' + esc(n), esc(n)]), ...u, ['+', '글꼴 파일 추가…']]) + num('size', '크기', 'pt') + num('lead', '행간', 'pt') + num('track', '자간', '%') + num('hs', '장평', '%')
-    + pick('align', '정렬', [['justify', '양끝'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + num('indent', '첫 줄 들여쓰기', '자') + num('left', '왼쪽 들이기', 'mm') + num('right', '오른쪽 들이기', 'mm') + num('gap', '단락 앞', 'pt') + num('after', '단락 뒤', 'pt') + pick('brk', '줄 바꿈', [['char', '글자 단위'], ['word', '낱말 단위']]);
+    + pick('align', '정렬', [['justify', '양끝'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + num('indent', '첫 줄 들여쓰기', '자') + num('left', '왼쪽 들이기', 'mm') + num('right', '오른쪽 들이기', 'mm') + num('gap', '단락 앞', 'pt') + num('after', '단락 뒤', 'pt') + pick('brk', '줄 바꿈', [['char', '글자 단위'], ['word', '낱말 단위']]) + pick('ink', '색', INKLIST);
 }
 const styleLinks = (m, s) => s === 'body' ? '<p class="note">본문을 바꾸면 따로 고치지 않은 다른 스타일도 함께 바뀝니다.</p>' : B.styles.some(q => q.id === s) ? `<div class="card" style="margin-top:8px"><label class="row"><span>스타일 이름</span><span class="ctl long"><input class="sname" type="text" maxlength="60" value="${esc(B.styles.find(q => q.id === s).name)}"></span></label></div><div class="links"><button type="button" class="link" data-sa="drop">이 스타일 지우기</button></div>`
   : Object.keys(m.styles?.[s] || {}).length ? '<div class="links"><button type="button" class="link" data-sa="reset">처음 모양으로 되돌리기</button></div>' : '';
@@ -771,10 +773,11 @@ function layMaster(m) {
   const src = srcOf(m); if (src === 'none') return null;
   const it = src === 'fill' ? null : itemOf(src), text = it ? it.text : K.FILL + '\n' + K.FILL;
   const fonts = new Set([T.styleOf(m).font, ...K.styles(B).map(([s]) => T.styleOf(m, s).font), ...Object.values(it?.ps || {}).map(p => p.font).filter(Boolean)]);
+  if (m.ff && m.folio !== 'none') fonts.add(m.ff);
   for (const f of ['nm', ...fonts]) screenFace(f); if (!faces.has('nm')) return null;
   const g0 = it ? grid.findIndex(g => g.own?.item.id === it.id && g.own.k === 0) : 0, lead = !it ? 0 : g0 >= 0 ? (sideOf(g0) === 'L' ? 0 : 1) : 1, rtl = st.direction === 'rtl', first = rtl ? 'R' : 'L', second = rtl ? 'L' : 'R';
   let at = mat.get(m.id) || 0; const max = grab || !it ? (at + 1) * 2 : Infinity;
-  const c = T.compose(text || ' ', { ps: it?.ps || {}, masterAt: () => m, sideAt: k => (k + lead) % 2 ? second : first, faceOf, w: B.w, limit: max }), n = it && !grab ? c.pages.length : 2, turns = Math.max(1, Math.ceil((n + lead) / 2));
+  const c = T.compose(text || ' ', { ps: it ? it.ps || {} : K.FILL_PS, masterAt: () => m, sideAt: k => (k + lead) % 2 ? second : first, faceOf, w: B.w, limit: max }), n = it && !grab ? c.pages.length : 2, turns = Math.max(1, Math.ceil((n + lead) / 2));
   if (!grab && at >= turns) { at = turns - 1; mat.set(m.id, at); }
   const k = at * 2 - lead, page = q => q < 0 || q >= c.pages.length || (it && !it.text) ? null : { lines: c.pages[q].lines, label: g0 >= 0 && it ? grid[g0 + q]?.label ?? '' : String(12 + q), head: it ? partOf(it.id)?.name : '1장' };
   return { [first]: page(k), [second]: page(k + 1), n, at, turns, it, empty: c.empty };
@@ -784,7 +787,7 @@ function inkOf(lines, m, side) {
   for (const l of lines) {
     const f = fr[l.f]; if (!f) continue; const A = faces.get(l.font) || faces.get('nm'), fam = mfaces.get(faces.has(l.font) ? l.font : 'nm'), hs = l.hs / 100, tc = l.tc * T.PT; if (!fam) continue;
     for (const s of l.segs) { let x = 0; const xs = []; for (const ch of s.t) { xs.push(Math.round(x * 1000) / 1000); if (ch.length > 1) xs.push(xs.at(-1)); x += A.adv(ch) * l.size * T.PT + tc; }
-      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y)})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(l.size * T.PT)}">${esc(s.t)}</text>`; }
+      out += `<text transform="translate(${r3(f.x + s.x)} ${r3(f.y + l.y)})${hs === 1 ? '' : ` scale(${hs} 1)`}" x="${xs.join(' ')}" font-family="${fam}" font-size="${r3(l.size * T.PT)}" fill="${T.inkCss(l.ink)}">${esc(s.t)}</text>`; }
   }
   return out;
 }
@@ -824,7 +827,7 @@ function drawSpread() {
     const list = own(m, side).map((_, i) => getF(m, side, i));
     return `<g transform="translate(${x0} 0)"><rect class="sheetp" data-side="${side}" width="${W}" height="${Hh}" fill="#fff"/><rect x="${inn}" y="${q.t}" width="${Math.max(0, W - inn - out)}" height="${Math.max(0, Hh - q.t - q.b)}" fill="none" stroke="#b9b9be" stroke-width="${u * .5}" stroke-dasharray="${u * 2}" pointer-events="none"/>${list.map((f, i) => { const on = mf && mf.side === side && mf.i === i; let ln = ''; for (let k = 0, n = lay ? 0 : T.grid(m, f).rows; k < Math.min(n, 200); k++) { const y = f.y + k * lead + m.size * T.PT * .86; ln += `M${f.x} ${y}h${f.w}`; }
       return `<path d="${ln}" stroke="#c9c9ce" stroke-width="${u * .4}" pointer-events="none"/><rect class="mf" data-side="${side}" data-i="${i}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${on ? '#0000000c' : '#0000'}" stroke="${on || !lay ? '#1a1a1c' : '#8c8c92'}" stroke-width="${u * (on ? 1.2 : .5)}"/><g pointer-events="none"><circle cx="${Math.max(u * 5, f.x - u * 6.5)}" cy="${f.y + u * 4.6}" r="${u * 4.6}" fill="#1a1a1c"/><text x="${Math.max(u * 5, f.x - u * 6.5)}" y="${f.y + u * 6.8}" font-size="${u * 6.4}" text-anchor="middle" fill="#fff" font-weight="700">${i + 1}</text></g>${on ? [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].map(([a, b]) => `<rect class="hd" data-h="${a},${b}" x="${f.x + f.w * a - u * 2.6}" y="${f.y + f.h * b - u * 2.6}" width="${u * 5.2}" height="${u * 5.2}" fill="#fff" stroke="#1a1a1c" stroke-width="${u * .9}" style="cursor:${a === b ? 'nwse' : a + b === 1 && a !== .5 ? 'nesw' : a === .5 ? 'ns' : 'ew'}-resize"/>`).join('') + `<g pointer-events="none"><rect x="${f.x + f.w / 2 - u * 27}" y="${f.y + f.h - u * 20}" width="${u * 54}" height="${u * 12}" rx="${u * 6}" fill="#1a1a1c"/><text x="${f.x + f.w / 2}" y="${f.y + f.h - u * 11.4}" font-size="${u * 7}" text-anchor="middle" fill="#fff">${r1(f.w)} × ${r1(f.h)}mm</text></g>` : ''}`; }).join('')}
-      <g pointer-events="none">${m.folio === 'none' ? '' : T.folio(m, { side, label: lay ? lay[side]?.label || '' : side === 'R' ? '13' : '12', head: m.head === 'none' || (lay && !lay[side]) ? '' : m.head === 'title' ? B.title : lay?.[side]?.head || '1장' }, W, Hh).map(q => `<text x="${q.x}" y="${q.y}" font-size="${m.fs * T.PT}" text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="#1a1a1c">${esc(q.t)}</text>`).join('')}</g>${lay?.[side] ? `<g class="typed" pointer-events="none">${inkOf(lay[side].lines, m, side)}</g>` : ''}</g>`; };
+      <g pointer-events="none">${m.folio === 'none' ? '' : T.folio(m, { side, label: lay ? lay[side]?.label || '' : side === 'R' ? '13' : '12', head: m.head === 'none' || (lay && !lay[side]) ? '' : m.head === 'title' ? B.title : lay?.[side]?.head || '1장' }, W, Hh).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}"${mfaces.get(q.font) ? ` font-family="${mfaces.get(q.font)}"` : ''} text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="${T.inkCss(q.ink)}">${esc(q.t)}</text>`).join('')}</g>${lay?.[side] ? `<g class="typed" pointer-events="none">${inkOf(lay[side].lines, m, side)}</g>` : ''}</g>`; };
   $('mspread').innerHTML = `<svg viewBox="${-u * 4} ${-u * 4} ${2 * W + u * 8} ${Hh + u * 8}" role="img" aria-label="마스터 ${esc(m.name)} 펼침면">${pg('L')}${pg('R')}<path d="M${W} 0v${Hh}" stroke="#a5a5aa" stroke-width="${u * .6}" pointer-events="none"/></svg>`;
 }
 const mrow = (id, label, ctl, small = '') => `<label class="row" for="m-${id}"><span>${label}${small ? `<small>${small}</small>` : ''}</span><span class="ctl">${ctl}</span></label>`;
@@ -837,11 +840,11 @@ function drawMside() {
   ${f ? `<h3>고른 글 영역<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면 ${mf.i + 1}번</small></h3><div class="card">${mnum('x', '왼쪽에서', f.x, 'mm', '', -50)}${mnum('y', '위에서', f.y, 'mm', '', -50)}${mnum('w', '폭', f.w, 'mm')}${mnum('h', '높이', f.h, 'mm')}<div class="acts2"><button type="button" data-ma="first"${mf.i ? '' : ' disabled'}>앞 순서로</button><button type="button" data-ma="last"${mf.i < own(m, mf.side).length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" data-ma="delf">지우기</button></div></div>` : '<p class="note" style="margin-top:14px">쪽 위에서 끌면 글이 들어갈 영역이 그려집니다. 글은 번호 순서대로 흘러갑니다.</p>'}
   <h3>단락 스타일${G ? `<small>본문 ${G.cols}자 × ${G.rows}행</small>` : ''}</h3>${styleChips(msid, 'ms')}<div class="card">${propRows('m', T.styleOf(m, msid))}</div>${styleLinks(m, msid)}
   <h3>여백과 단</h3><div class="card">${[['t', '위'], ['b', '아래'], ['i', '안쪽'], ['o', '바깥쪽']].map(([k, n]) => mnum('m' + k, n, m.m[k], 'mm')).join('')}${mnum('mc', '단 수', m.m.c, '단', '', 1)}${m.m.c > 1 ? mnum('mg', '단 사이', m.m.g, 'mm') : ''}<div class="acts2"><button type="button" data-ma="fill">이 여백으로 영역 다시 만들기</button></div></div>
-  <h3>쪽번호와 면주</h3><div class="card">${msel('folio', '쪽번호', m.folio, [['outer', '바깥쪽'], ['center', '가운데'], ['inner', '안쪽'], ['none', '없음']])}${m.folio === 'none' ? '' : msel('head', '면주', m.head, [['none', '없음'], ['title', '책 제목'], ['part', '장 이름']]) + mnum('fs', '크기', m.fs, 'pt') + mnum('fy', '아래에서', m.fy, 'mm') + mnum('fx', '옆에서', m.fx, 'mm')}</div>
-  <div class="links"><button type="button" class="link" data-ma="copy">이 마스터 복제</button>${B.masters.length > 1 ? '<button type="button" class="link" data-ma="del">이 마스터 지우기</button>' : ''}</div>`;
+  <h3>쪽번호와 면주</h3><div class="card">${msel('folio', '쪽번호', m.folio, [['outer', '바깥쪽'], ['center', '가운데'], ['inner', '안쪽'], ['none', '없음']])}${m.folio === 'none' ? '' : msel('ff', '쪽번호 글꼴', m.ff || m.font, fontList()) + msel('fi', '쪽번호 색', m.fi || 'k', INKLIST) + msel('head', '면주', m.head, [['none', '없음'], ['title', '책 제목'], ['part', '장 이름']]) + mnum('fs', '크기', m.fs, 'pt') + mnum('fy', '아래에서', m.fy, 'mm') + mnum('fx', '옆에서', m.fx, 'mm')}</div>
+  <div class="links"><button type="button" class="link" data-ma="base">기본 조판으로 바꾸기</button><button type="button" class="link" data-ma="copy">이 마스터 복제</button>${B.masters.length > 1 ? '<button type="button" class="link" data-ma="del">이 마스터 지우기</button>' : ''}</div>`;
   if (focus?.startsWith('m-')) $(focus)?.focus();
 }
-$('mlist').onclick = e => { const i = e.target.closest('[data-m]')?.dataset.m; if (!i) return; mf = null; if (i === '+') { const m = K.master(`새 마스터`, B.w, B.h, { font: nowM().font }); B.masters.push(m); mid = m.id; keep(); } else mid = i; drawMaster(); };
+$('mlist').onclick = e => { const i = e.target.closest('[data-m]')?.dataset.m; if (!i) return; mf = null; if (i === '+') { const m = K.master(`새 마스터`, B.w, B.h, { font: nowM().font }, B.tpl); B.masters.push(m); mid = m.id; keep(); } else mid = i; drawMaster(); };
 $('mside').addEventListener('change', e => {
   const t = e.target, m = nowM(), k = t.id.slice(2), v = +t.value; e.stopPropagation();
   if (t.dataset.auto) { for (const x of B.masters) x.auto = x.auto.filter(a => a !== t.dataset.auto); if (t.checked) m.auto.push(t.dataset.auto); }
@@ -851,7 +854,7 @@ $('mside').addEventListener('change', e => {
   else if (k === 'mirror') { m.mirror = t.checked; if (!t.checked) m.L = m.R.map(turnF).map(f => ({ ...f, x: r2(f.x) })); mf = null; }
   else if (/^[xywh]$/.test(k)) { if (t.value !== '') setF(m, mf.side, mf.i, { ...getF(m, mf.side, mf.i), [k]: k === 'w' || k === 'h' ? Math.max(1, v) : v }); }
   else if (/^m[tbiocg]$/.test(k)) m.m[k[1]] = k === 'mc' ? Math.min(8, Math.max(1, Math.round(v) || 1)) : Math.max(0, v || 0);
-  else if (['folio', 'head'].includes(k)) m[k] = t.value;
+  else if (['folio', 'head', 'ff', 'fi'].includes(k)) m[k] = t.value;
   else if (t.value !== '' && Number.isFinite(v)) m[k] = Math.max(k === 'fs' ? 3 : 0, Math.min(400, v));
   setTimeout(() => { drawMaster(); refresh(); });
 });
@@ -863,6 +866,7 @@ $('mside').addEventListener('click', e => {
   if (a === 'fill') { const q = K.byMargins(m.m, B.w, B.h); if (!q.length) return hint('여백이 판형보다 큽니다.'); m.R = q; if (!m.mirror) m.L = q.map(turnF).map(f => ({ ...f, x: r2(f.x) })).reverse(); mf = null; }
   if (a === 'first' || a === 'last') { const l = own(m, mf.side), j = mf.i + (a === 'first' ? -1 : 1); [l[mf.i], l[j]] = [l[j], l[mf.i]]; mf.i = j; }
   if (a === 'delf') { own(m, mf.side).splice(mf.i, 1); mf = null; }
+  if (a === 'base') { K.resetMaster(B, m); mf = null; hint('여백, 글 영역, 단락 스타일, 쪽번호를 기본 조판으로 바꿨습니다. 위의 되돌리기 단추로 되돌릴 수 있습니다.'); }
   if (a === 'copy') { const c = JSON.parse(JSON.stringify(m)); c.id = K.id(); c.name += ' 사본'; c.auto = []; B.masters.push(c); mid = c.id; mf = null; }
   if (a === 'del') { B.masters.splice(B.masters.indexOf(m), 1); if (m.auto.length) B.masters[0].auto.push(...m.auto); for (const p of B.parts) for (const it of p.items) { if (it.master === m.id) it.master = ''; for (const k in it.pm) if (it.pm[k] === m.id) delete it.pm[k]; } mid = B.masters[0].id; mf = null; hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); }
   drawMaster(); refresh();
@@ -1080,6 +1084,130 @@ function fxText() {
 }
 $('fsave').onclick = async () => { try { if (await saveFile(`${B.title.replace(/[\/\\:*?"<>|]+/g, '-')}_가공 목록.txt`, new TextEncoder().encode('\ufeff' + fxText()), 'text/plain')) hint('목록을 저장했습니다.'); } catch (e) { console.error(e); hint('목록을 저장하지 못했습니다.'); } };
 
+/* ---------- 페이지네이션 탭 ----------
+   책을 묶음(구획)으로 크게 나눠 무엇이 몇 쪽부터 몇 쪽까지 들어가는지 보고, 구획마다 기획과 메모와 그림을 남긴다 */
+const runsOf = at => { const r = []; for (const i of [...at].sort((a, b) => a - b)) { const q = r[r.length - 1]; if (q && q[1] === i - 1) q[1] = i; else r.push([i, i]); } return r; };
+const rangeText = at => runsOf(at).map(([a, b]) => a === b ? pageName(a) : `${pageName(a)}–${pageName(b)}`).join(', ') + (at.length ? '쪽' : '');
+const spotsOf = it => Array.from({ length: K.pagesOf(B, it) }, (_, k) => spots.get(`${it.id}:${k}`)).filter(i => i !== undefined);
+const aimText = (aim, n) => !aim ? '' : aim === n ? '목표와 같습니다' : aim > n ? `${aim - n}쪽 더 채울 수 있습니다` : `목표보다 ${n - aim}쪽 많습니다`;
+let near = ''; // 책 띠에서 고른 구획
+function drawParts() {
+  const act = document.activeElement, box = act?.closest?.('#pgpane [data-part]'), back = box && act.dataset.f ? [box.dataset.part, act.closest('[data-i]')?.dataset.i || '', act.dataset.f, act.selectionStart] : null;
+  const parts = B.parts.map(p => { const items = p.items.map(it => ({ it, at: spotsOf(it) })), at = items.flatMap(q => q.at); return { p, items, at, n: K.partPages(B, p) }; }), n = grid.length, empty = n - parts.reduce((a, q) => a + q.at.length, 0), aims = B.parts.reduce((a, p) => a + (+p.aim || 0), 0);
+  $('pgsum').textContent = `모두 ${n}쪽${empty > 0 ? `, 그 가운데 빈 쪽 ${empty}쪽` : ''}${aims ? `, 목표를 더하면 ${aims}쪽` : ''}`;
+  // 책 띠: 쪽 순서대로 이어 붙인 구획. 쪽을 섞어 놓았으면 섞인 대로 보인다
+  const who = Array(n).fill(null); parts.forEach((q, k) => q.items.forEach((x, m) => x.at.forEach(i => { who[i] = [k, m]; })));
+  const blocks = []; who.forEach((w, i) => { const q = blocks[blocks.length - 1]; if (q && (q.w?.[0] ?? -1) === (w?.[0] ?? -1)) { q.b = i; } else blocks.push({ w, a: i, b: i }); });
+  $('pgmap').innerHTML = blocks.map(({ w, a, b }) => { const q = w && parts[w[0]], len = b - a + 1, subs = []; for (let i = a; i <= b; i++) { const m = who[i]?.[1], s = subs[subs.length - 1]; if (s && s.m === m) s.n++; else subs.push({ m, n: 1 }); }
+    return `<button type="button" style="flex-grow:${len}" ${q ? `data-go="${q.p.id}" class="${near === q.p.id ? 'on' : ''}"` : 'class="gap" disabled'} title="${q ? esc(q.p.name) + ', ' : '빈 쪽, '}${pageName(a)}–${pageName(b)}쪽"><b>${q ? esc(q.p.name || '이름 없음') : ''}</b><small>${len}쪽</small><span>${subs.map(s => `<i style="flex-grow:${s.n}"></i>`).join('')}</span></button>`; }).join('');
+  const card = (id, head, body, x) => `<article data-part="${id}">${head}<div class="g2">${body}<div class="ideas"><label><small>기획</small><textarea data-f="plan" rows="4" maxlength="20000" placeholder="${id === 'book' ? '누가 읽는 책인지, 어떤 흐름으로 갈지' : '이 구획에서 보여 줄 것, 순서, 분위기'}">${esc(x.plan)}</textarea></label><label><small>메모</small><textarea data-f="memo" rows="3" maxlength="20000" placeholder="확인할 것, 부탁할 것">${esc(x.memo)}</textarea></label></div><button type="button" class="art" data-do="draw" aria-label="${id === 'book' ? '책 전체' : esc(x.name)} 그림 그리기"><canvas width="640" height="400"></canvas><em>그림 그리기</em></button></div></article>`;
+  $('pglist').innerHTML = card('book', '<header><h3>책 전체</h3></header>', '', B) + parts.map(({ p, items, at, n: c }, k) => card(p.id,
+    `<header><input data-f="name" class="nm" value="${esc(p.name)}" placeholder="구획 이름" aria-label="구획 이름" maxlength="100"><b class="rg">${at.length ? rangeText(at) : '아직 쪽이 없습니다'}</b><label class="aim">목표<input data-f="aim" type="number" min="0" max="5000" inputmode="numeric" value="${p.aim}" placeholder="–" aria-label="목표 쪽수">쪽</label><small class="${p.aim && +p.aim < c ? 'over' : ''}">${aimText(+p.aim, c)}</small><span class="mv"><button type="button" data-do="up" aria-label="구획 앞으로"${k ? '' : ' disabled'}>↑</button><button type="button" data-do="down" aria-label="구획 뒤로"${k < parts.length - 1 ? '' : ' disabled'}>↓</button><button type="button" data-do="del" aria-label="구획 지우기">×</button></span></header>`,
+    `<div class="what"><ul>${items.map(({ it, at: q }) => `<li data-i="${it.id}"><span class="ix" style="--k:${K.TYPES[it.type][0]}" title="${K.TYPES[it.type][1]}"></span><input data-f="name" value="${esc(it.name)}" placeholder="내용" aria-label="내용" maxlength="200"><small>${q.length ? rangeText(q) : '–'}</small>${it.text ? `<b title="글 길이에 맞춰 자동으로 정해집니다">${K.pagesOf(B, it)}쪽</b>` : `<label><input data-f="pages" type="number" min="0" max="5000" inputmode="numeric" value="${it.pages}" placeholder="${K.pagesOf(B, it)}" aria-label="${esc(it.name)} 쪽수">쪽</label>`}<button type="button" data-do="idel" aria-label="${esc(it.name)} 지우기">×</button></li>`).join('')}</ul><button type="button" class="add" data-do="add">+ 내용 추가</button></div>`, p)).join('') + '<button type="button" class="add big" data-do="part">+ 구획 추가</button>';
+  $('pglist').querySelectorAll('textarea').forEach(grow); drawArts();
+  if (back) { const e = document.querySelector(`#pglist [data-part="${back[0]}"] ${back[1] ? `[data-i="${back[1]}"] ` : ''}[data-f="${back[2]}"]`); if (e) { e.focus({ preventScroll: true }); if (e.tagName === 'TEXTAREA') e.selectionStart = e.selectionEnd = back[3]; } }
+}
+const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+$('pgpane').addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') grow(e.target); });
+$('pgpane').addEventListener('change', e => {
+  e.stopPropagation(); const f = e.target.dataset.f, id = e.target.closest('[data-part]')?.dataset.part, i = e.target.closest('[data-i]')?.dataset.i, v = e.target.value; if (!f) return;
+  const p = id === 'book' ? B : B.parts.find(q => q.id === id), num = v === '' ? '' : Math.min(5000, Math.max(0, Math.round(+v) || 0));
+  if (i) itemOf(i)[f] = f === 'pages' ? num : v; else p[f] = f === 'aim' ? num || '' : v;
+  if (f === 'plan' || f === 'memo') keep(); else refresh();
+});
+$('pgpane').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]')?.dataset.go; if (go) { near = go; document.querySelectorAll('#pgmap button').forEach(b => b.classList.toggle('on', b.dataset.go === go)); document.querySelector(`#pglist [data-part="${go}"]`).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); return; }
+  const act = e.target.closest('[data-do]')?.dataset.do, id = e.target.closest('[data-part]')?.dataset.part, k = B.parts.findIndex(p => p.id === id), p = B.parts[k]; if (!act) return;
+  if (act === 'draw') return openArt(id); let focus = '';
+  if (act === 'part') { const q = K.part('새 구획', [K.item('text', '', 4)]); B.parts.splice(B.parts.length - (B.parts.at(-1)?.items.length && B.parts.at(-1).items.every(i => i.type === 'back') ? 1 : 0), 0, q); focus = `[data-part="${q.id}"] .nm`; }
+  if (act === 'add') { const it = K.item(p.items.at(-1)?.type === 'title' ? 'text' : p.items.at(-1)?.type || 'text', '', 1); p.items.push(it); focus = `[data-i="${it.id}"] [data-f=name]`; }
+  if (act === 'idel') { p.items = p.items.filter(i => i.id !== e.target.closest('[data-i]').dataset.i); hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); }
+  if (act === 'del') { B.parts.splice(k, 1); hint('구획과 그 안의 원고를 지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); }
+  if (act === 'up' || act === 'down') { const to = k + (act === 'up' ? -1 : 1); K.loosen(B, p.items.map(i => i.id)); [B.parts[k], B.parts[to]] = [B.parts[to], B.parts[k]]; focus = `[data-part="${id}"] [data-do=${act}]`; }
+  refresh().then(() => { const q = focus && document.querySelector('#pglist ' + focus); if (q) { q.focus(); if (q.select) q.select(); } });
+});
+
+/* ---------- 그림판 ----------
+   그림은 획의 좌표로 두고 책마다 IndexedDB에 저장한다(`책/art/구획`). 종이는 1600×1000, 필압은 0~99 */
+const AW = 1600, AH = 1000, INKS = [['#111111', '검정'], ['#8a8a8a', '회색'], ['#39ff14', '네온그린'], ['#12b5ff', '네온블루']];
+let arts = new Map(), artsOf = '', draft = null;
+const cleanArt = x => {
+  const ok = v => Number.isFinite(v), hex = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#111111'; if (!x || !Array.isArray(x.s)) return null;
+  return { s: x.s.slice(0, 20000).filter(q => q && Array.isArray(q.p) && q.p.length >= 3 && q.p.length % 3 === 0 && q.p.every(ok)).map(q => ({ t: ['pen', 'mark', 'rub'].includes(q.t) ? q.t : 'pen', c: hex(q.c), w: Math.min(200, Math.max(1, +q.w || 4)), p: q.p })),
+    bg: Array.isArray(x.bg?.f) ? { ar: Math.min(5, Math.max(.2, +x.bg.ar || .7)), f: x.bg.f.slice(0, 600).map(q => (Array.isArray(q) ? q : []).slice(0, 2).map(v => String(v ?? '').slice(0, 12))) } : null };
+};
+const artKeys = b => ['book', ...b.parts.map(p => p.id)];
+async function readArts(b) { const m = new Map(); for (const k of artKeys(b)) { const a = cleanArt(await files('readonly', s => s.get(`${b.id}/art/${k}`))); if (a && (a.s.length || a.bg)) m.set(k, a); } return m; }
+const saveArt = (id, k, a) => files('readwrite', s => a.s.length || a.bg ? s.put(a, `${id}/art/${k}`) : s.delete(`${id}/art/${k}`));
+async function drawArts() {
+  if (artsOf !== B.id) { const id = B.id, m = await readArts(B); if (B.id !== id) return; arts = m; artsOf = id; }
+  document.querySelectorAll('#pglist .art').forEach(b => { const a = arts.get(b.closest('[data-part]').dataset.part), c = b.querySelector('canvas'); b.classList.toggle('has', !!a); const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); if (a) { paintBg(g, c.width / AW, a.bg); const l = document.createElement('canvas'); l.width = c.width; l.height = c.height; const q = l.getContext('2d'); a.s.forEach(s => stroke(q, c.width / AW, s)); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(l, 0, 0); } });
+}
+/* 획 하나. 펜은 필압만큼 굵기가 달라지고, 형광펜은 한 번에 그어 겹친 자리가 진해지지 않는다 */
+function stroke(g, z, s, from = 0) {
+  g.setTransform(z, 0, 0, z, 0, 0); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = s.t === 'rub' ? 'destination-out' : 'source-over'; g.globalAlpha = s.t === 'mark' ? .38 : 1; g.strokeStyle = g.fillStyle = s.c;
+  const p = s.p, n = p.length / 3, wide = i => s.t === 'pen' ? s.w * (.25 + 1.5 * p[i * 3 + 2] / 99) : s.w, mid = i => [(p[i * 3] + p[i * 3 + 3]) / 2, (p[i * 3 + 1] + p[i * 3 + 4]) / 2];
+  if (n === 1) { g.beginPath(); g.arc(p[0], p[1], wide(0) / 2, 0, 7); g.fill(); }
+  else if (s.t === 'mark') { g.lineWidth = s.w; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 1; i < n - 1; i++) g.quadraticCurveTo(p[i * 3], p[i * 3 + 1], ...mid(i)); g.lineTo(p[n * 3 - 3], p[n * 3 - 2]); g.stroke(); }
+  else for (let i = Math.max(0, from); i < n; i++) { const a = i ? mid(i - 1) : [p[0], p[1]], b = i < n - 1 ? mid(i) : [p[i * 3], p[i * 3 + 1]]; g.lineWidth = wide(i); g.beginPath(); g.moveTo(...a); g.quadraticCurveTo(p[i * 3], p[i * 3 + 1], ...b); g.stroke(); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+/* 바탕에 까는 쪽 칸: 그 구획의 펼침면을 빈 칸으로 늘어놓아 구성을 잡게 한다 */
+function paintBg(g, z, bg) {
+  g.setTransform(z, 0, 0, z, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, AW, AH); if (!bg?.f.length) return;
+  const n = bg.f.length, gap = 34; let best = null; for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), h = Math.min((AH - 60 - r * 30 - (r - 1) * gap) / r, ((AW - 60 - (c - 1) * gap) / c) / (2 * bg.ar)); if (!best || h > best.h) best = { c, r, h }; }
+  const { c, r, h } = best, w = h * bg.ar, x0 = (AW - c * 2 * w - (c - 1) * gap) / 2, y0 = (AH - r * (h + 30) - (r - 1) * gap) / 2; if (h <= 0) return;
+  g.strokeStyle = '#b9b9bd'; g.fillStyle = '#8a8a8f'; g.lineWidth = 1.5; g.font = '500 20px sans-serif'; g.textAlign = 'center';
+  bg.f.forEach((q, i) => { const x = x0 + (i % c) * (2 * w + gap), y = y0 + Math.floor(i / c) * (h + 30 + gap); q.forEach((t, k) => { if (t === '') return; g.strokeRect(x + k * w, y, w, h); g.fillText(t, x + (k + .5) * w, y + h + 22); }); });
+}
+function bgOf(k) {
+  const at = k === 'book' ? grid.map((_, i) => i) : B.parts.find(p => p.id === k).items.flatMap(spotsOf), on = new Set(at), { w, h } = firstPage();
+  return { ar: w / h, f: spreads().filter(q => q.some(i => i !== null && on.has(i))).slice(0, 600).map(q => [0, 1].map(j => q[j] != null && on.has(q[j]) ? pageName(q[j]) : '')) };
+}
+const tool = { t: 'pen', c: '#111111', w: 5 };
+function openArt(k) {
+  const a = arts.get(k) || { s: [], bg: null }; draft = { k, id: B.id, s: a.s, bg: a.bg, back: [], fwd: [], pen: false, now: null };
+  $('artname').textContent = k === 'book' ? '책 전체' : B.parts.find(p => p.id === k).name || '이름 없는 구획';
+  $('artbox').showModal(); sizeArt(); drawTools(); $('artpad').focus();
+}
+function sizeArt() { if (!draft) return; const z = $('artwrap'), w = Math.floor(Math.min(z.clientWidth, z.clientHeight * AW / AH)); $('artpad').style.width = w + 'px'; for (const c of [$('artbg'), $('artink')]) { c.width = Math.round(w * devicePixelRatio); c.height = Math.round(c.width * AH / AW); } paintArt(); }
+const inkZ = () => $('artink').width / AW;
+function paintArt() { paintBg($('artbg').getContext('2d'), inkZ(), draft.bg); const g = $('artink').getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, $('artink').width, $('artink').height); for (const s of draft.s) stroke(g, inkZ(), s); }
+function drawTools() {
+  document.querySelectorAll('#arttools [data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === tool.t)); $('artw').value = tool.w; $('artundo').disabled = !draft.back.length; $('artredo').disabled = !draft.fwd.length; $('artgrid').setAttribute('aria-pressed', !!draft.bg);
+  $('artinks').innerHTML = INKS.map(([c, t]) => `<button type="button" data-c="${c}" style="--c:${c}" aria-pressed="${c === tool.c}" aria-label="${t}" title="${t}"></button>`).join('') + `<label class="own${INKS.some(q => q[0] === tool.c) ? '' : ' on'}" title="다른 색"><input type="color" id="artc" value="${tool.c}" aria-label="다른 색"></label>`;
+}
+function setArt(s, bg = draft.bg) { draft.back.push([draft.s, draft.bg]); if (draft.back.length > 300) draft.back.shift(); draft.fwd = []; draft.s = s; draft.bg = bg; storeArt(); }
+function stepArt(from, to) { const q = from.pop(); if (!q) return; to.push([draft.s, draft.bg]); [draft.s, draft.bg] = q; paintArt(); storeArt(); }
+async function storeArt() { const { k, id, s, bg } = draft, a = { s, bg }; if (s.length || bg) arts.set(k, a); else arts.delete(k); drawTools(); if (await saveArt(id, k, a) === null) hint('그림을 저장해 두지 못했습니다. ‘그림 저장’으로 파일을 받아 두세요.'); }
+const sketch = $('artpad'), touchAt = e => { const r = sketch.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * AW * 2) / 2, Math.round((e.clientY - r.top) / r.height * AH * 2) / 2, e.pointerType === 'pen' ? Math.round(Math.min(1, e.pressure) * 99) : 50]; };
+sketch.addEventListener('pointerdown', e => {
+  if (!draft || draft.now || (e.button !== 0 && e.button !== 5)) return; if (e.pointerType === 'pen') draft.pen = true; else if (e.pointerType === 'touch' && draft.pen) return; // 펜을 쓰기 시작하면 화면에 닿은 손바닥은 그리지 않는다
+  e.preventDefault(); sketch.setPointerCapture(e.pointerId); const rub = tool.t === 'rub' || e.button === 5 || e.buttons & 32;
+  draft.now = { id: e.pointerId, s: { t: rub ? 'rub' : tool.t, c: tool.c, w: rub ? tool.w * 5 : tool.t === 'mark' ? tool.w * 5 : tool.w, p: touchAt(e) } }; live();
+});
+sketch.addEventListener('pointermove', e => {
+  const n = draft?.now; if (!n || n.id !== e.pointerId) return; const p = n.s.p, at = p.length / 3;
+  for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [x, y, f] = touchAt(q), l = p.length; if (Math.hypot(x - p[l - 3], y - p[l - 2]) >= 1.5) p.push(x, y, Math.round((p[l - 1] + f) / 2)); }
+  if (p.length / 3 > at) live(at);
+});
+/* 긋는 동안: 펜과 지우개는 늘어난 만큼만 이어 그리고, 반투명한 형광펜은 위 겹에 새로 그린다 */
+function live(at = 0) { const s = draft.now.s; if (s.t === 'mark') { const c = $('artlive'), g = c.getContext('2d'); if (c.width !== $('artink').width) { c.width = $('artink').width; c.height = $('artink').height; } g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); stroke(g, inkZ(), s); } else stroke($('artink').getContext('2d'), inkZ(), s, at - 1); }
+const lift = e => { const n = draft?.now; if (!n || n.id !== e.pointerId) return; draft.now = null; const c = $('artlive'); c.width = c.width; if (e.type === 'pointercancel') return paintArt(); setArt([...draft.s, n.s]); paintArt(); };
+sketch.addEventListener('pointerup', lift); sketch.addEventListener('pointercancel', lift);
+$('arttools').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) { tool.t = b.dataset.t; return drawTools(); } if (b.dataset.c) { tool.c = b.dataset.c; if (tool.t === 'rub') tool.t = 'pen'; return drawTools(); }
+  if (b.id === 'artundo') stepArt(draft.back, draft.fwd); if (b.id === 'artredo') stepArt(draft.fwd, draft.back);
+  if (b.id === 'artgrid') { setArt(draft.s, draft.bg ? null : bgOf(draft.k)); paintArt(); } if (b.id === 'artclear' && draft.s.length) { setArt([]); paintArt(); }
+  if (b.id === 'artsave') { const c = document.createElement('canvas'); c.width = AW * 2; c.height = AH * 2; const g = c.getContext('2d'), l = document.createElement('canvas'); l.width = c.width; l.height = c.height; const q = l.getContext('2d'); paintBg(g, 2, draft.bg); draft.s.forEach(s => stroke(q, 2, s)); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(l, 0, 0); const f = await new Promise(ok => c.toBlob(ok, 'image/png')); try { await saveFile(`${B.title.replace(/[\/\\:*?"<>|]+/g, '-')}_${$('artname').textContent.replace(/[\/\\:*?"<>|]+/g, '-')}.png`, new Uint8Array(await f.arrayBuffer()), 'image/png'); } catch (err) { console.error(err); } }
+  if (b.id === 'artclose') $('artbox').close();
+};
+$('arttools').onchange = e => { e.stopPropagation(); if (e.target.id === 'artc') { tool.c = e.target.value; if (tool.t === 'rub') tool.t = 'pen'; drawTools(); } };
+$('artw').oninput = e => { tool.w = +e.target.value; };
+$('artbox').addEventListener('close', () => { draft = null; drawArts(); });
+$('artbox').addEventListener('keydown', e => { e.stopPropagation(); const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(); if (cmd && k === 'z') { e.preventDefault(); e.shiftKey ? stepArt(draft.fwd, draft.back) : stepArt(draft.back, draft.fwd); } else if (!cmd && ['b', 'h', 'e'].includes(k)) { tool.t = { b: 'pen', h: 'mark', e: 'rub' }[k]; drawTools(); } else if (k === '[' || k === ']') { tool.w = Math.min(40, Math.max(1, tool.w + (k === ']' ? 2 : -2))); drawTools(); } });
+addEventListener('resize', () => { if (draft && !draft.now) sizeArt(); });
+
 /* ---------- 원고 탭 ---------- */
 const opt = (l, v) => l.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('');
 const hintPages = it => it.text ? K.pagesOf(B, { ...it, pages: '' }) : +it.chars ? `어림 ${Math.ceil(it.chars / B.perPage)}` : '–';
@@ -1276,7 +1404,7 @@ let hintT; const hint = t => { $('state').textContent = t; clearTimeout(hintT); 
 function drawAll() {
   if (document.activeElement !== $('title')) $('title').value = B.title;
   document.title = `${B.title} – 하리꼬미`;
-  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = ['text', 'plan', 'fx'].includes(st.tab);
+  document.body.dataset.tab = st.tab; document.body.toggleAttribute('data-list', st.showList); $('listbtn').setAttribute('aria-pressed', st.showList); $('listbtn').hidden = ['text', 'plan', 'fx', 'pages'].includes(st.tab);
   drawList(); drawOver(); drawChips();
 }
 function go2(tab, focus) {
@@ -1314,7 +1442,7 @@ async function load(bytes, name, W, key, still = () => true) {
 }
 async function openBook(b) {
   ++job; for (const k in jobs) jobs[k].js?.destroy();
-  jobs = { body: blank(), cover: blank() }; J = jobs.body; bind(b); snap = freeze(); undo = []; sel = null; writing = null; picks.clear(); mid = null;
+  jobs = { body: blank(), cover: blank() }; J = jobs.body; bind(b); snap = freeze(); undo = []; sel = null; writing = null; near = ''; picks.clear(); mid = null;
   const mine = jobs;
   $('shelf').hidden = true; $('state').textContent = '';
   for (const k of ['body', 'cover']) {
@@ -1406,22 +1534,31 @@ $('closeshelf').onclick = () => { $('shelf').hidden = true; $('shelfbtn').focus(
 $('books').onclick = async e => {
   const act = e.target.closest('[data-do]')?.dataset.do, b = store.books.find(b => b.id === e.target.closest('.bk')?.dataset.b); if (!act || !b) return;
   if (act === 'open') return b === B ? $('closeshelf').click() : openBook(b);
-  if (act === 'out') { try { await saveFile(`${b.title}.harikomi.json`, new TextEncoder().encode(JSON.stringify(b, null, 1)), 'application/json'); } catch (err) { console.error(err); hint('내보내지 못했습니다.'); } return; }
-  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); for (const k of ['body', 'cover']) { const f = await files('readonly', s => s.get(`${b.id}/${k}`)); if (f) await files('readwrite', s => s.put(f, `${c.id}/${k}`)); } }
+  if (act === 'out') { try { await saveFile(`${b.title}.harikomi.json`, new TextEncoder().encode(JSON.stringify({ ...b, art: Object.fromEntries(await readArts(b)) }, null, 1)), 'application/json'); } catch (err) { console.error(err); hint('내보내지 못했습니다.'); } return; }
+  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); for (const k of ['body', 'cover']) { const f = await files('readonly', s => s.get(`${b.id}/${k}`)); if (f) await files('readwrite', s => s.put(f, `${c.id}/${k}`)); } for (const [k, a] of await readArts(b)) await saveArt(c.id, k, a); }
   if (act === 'del') {
     if (armed !== b.id) { armed = b.id; drawShelf(); document.querySelector('.arm').focus(); return; }
-    armed = ''; store.books.splice(store.books.indexOf(b), 1); for (const k of ['body', 'cover']) await files('readwrite', s => s.delete(`${b.id}/${k}`));
+    armed = ''; store.books.splice(store.books.indexOf(b), 1); for (const k of ['body', 'cover']) await files('readwrite', s => s.delete(`${b.id}/${k}`)); for (const k of artKeys(b)) await files('readwrite', s => s.delete(`${b.id}/art/${k}`));
     if (b === B) { if (!store.books.length) store.books.push(K.newBook('새 책', 148, 210)); await openBook(store.books[0]); $('shelf').hidden = false; }
   }
   keep(); drawShelf();
 };
 async function bring(f) {
-  try { const b = K.clean(JSON.parse(await f.text())); if (store.books.some(x => x.id === b.id)) b.id = K.id(); store.books.unshift(b); await openBook(b); }
+  try { const raw = JSON.parse(await f.text()), b = K.clean(raw); if (store.books.some(x => x.id === b.id)) b.id = K.id(); for (const k of artKeys(b)) { const a = cleanArt(raw.art?.[k]); if (a) await saveArt(b.id, k, a); } store.books.unshift(b); await openBook(b); }
   catch (e) { console.error(e); $('shelf').hidden = true; hint('하리꼬미에서 내보낸 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
 $('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
-$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
+/* 템플릿 고르기. 그림은 그 템플릿의 실제 마스터를 줄여 그린다 */
+function tplArt(k) {
+  const L = K.LOOKS[k], [w, h] = L.size, ms = K.masters(w, h, k), a = k === 'mag' || k === 'photo' ? ms[2] : ms[1], b = ms[0], css = T.inkCss, bars = (m, side, from, to) => T.frames(m, side, w).map(f => { const n = T.grid(m, f).rows, c = css(m.ink); let o = ''; for (let i = from; i < Math.min(n, to); i++) o += `<rect x="${f.x}" y="${f.y + i * m.lead * T.PT}" width="${m.align === 'left' ? f.w * (.72 + (i * 37 % 28) / 100) : f.w}" height="${m.size * T.PT * .55}" fill="${c}"/>`; return o; }).join('');
+  const no = (m, side) => m.folio === 'none' ? '' : T.folio(m, { side, label: side === 'L' ? '12' : '13' }, w, h).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}" font-weight="${q.size > 12 ? 200 : 400}" text-anchor="${q.a === 'r' ? 'end' : 'start'}" fill="${css(q.ink)}">${q.t}</text>`).join('');
+  const left = k === 'photo' ? `<rect x="${w * .1}" y="${h * .09}" width="${w * .8}" height="${h * .7}" fill="#c9c9ce"/>` : k === 'mag' ? `<rect width="${w}" height="${h}" fill="#c9c9ce"/>` : '';
+  return `<svg viewBox="0 0 ${2 * w} ${h}" aria-hidden="true"><rect width="${2 * w}" height="${h}" fill="#fff"/>${left}${k === 'mag' ? '' : bars(a, 'L', 0, k === 'photo' ? 2 : 2)}${no(a, 'L')}<g transform="translate(${w} 0)">${bars(b, 'R', 0, 99)}${no(b, 'R')}</g><path d="M${w} 0v${h}" stroke="#b9b9be" stroke-width="${w / 200}"/></svg>`;
+}
+$('ntpl').innerHTML = Object.entries(K.LOOKS).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span>${tplArt(k)}</span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
+$('ntpl').addEventListener('change', e => { e.stopPropagation(); const L = K.LOOKS[e.target.value]; $('nsize').value = L.size.join('x'); $('nbind').value = L.binding; });
+$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, $('newform').elements.tpl.value); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
 document.addEventListener('change', e => {

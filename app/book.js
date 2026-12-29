@@ -116,10 +116,11 @@
   }
   /* 시작 템플릿. 새 책의 처음 값만 정하고, 그 뒤로는 모두 고칠 수 있다. base는 이 값들을 맞춰 본 판형이고 다른 판형에서는 비례로 옮긴다.
      단행본: 얇은 고딕을 왼끝에 맞추고 들여쓰지 않으며, 좁은 여백에 넉넉한 행간, 바깥 아래에 크고 얇은 쪽번호 */
+  /* 잡지는 진(zine)으로 합쳤다. old는 책장에서 고를 수 없고, 전에 잡지로 만든 책만 그대로 쓴다 */
   const LOOKS = {
     book: { name: '단행본', note: '얇은 고딕 1단', size: [148, 210], binding: 'perfect', text: [10, 19], small: [9.5, 18], m: { t: 14, b: 15, i: 18, o: 14 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'plt', fs: 26, fi: 'k3', fx: 8, fy: 7 },
-    zine: { name: '진', note: '두 색, 좁은 여백', size: [148, 210], binding: 'saddle', text: [9.5, 16], small: [8.5, 14], m: { t: 9, b: 19, i: 12, o: 9 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ink: 'navy', ff: 'plt', fs: 44, fi: 'green', fx: 7, fy: 7 },
-    mag: { name: '잡지', note: '3단 명조', size: [210, 297], binding: 'perfect', text: [9, 14.5], small: [8.5, 13.5], m: { t: 24, b: 22, i: 18, o: 15, c: 3, g: 5 }, font: 'nm', align: 'justify', brk: 'char', indent: 1, track: -4, hs: 98, ff: 'plb', fs: 9, fi: 'k', head: 'title', fx: 15, fy: 11 },
+    zine: { name: '진(zine)', note: '자유로운 판형', size: [148, 210], binding: 'saddle', text: [9.5, 16], small: [8.5, 14], m: { t: 9, b: 19, i: 12, o: 9 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ink: 'navy', ff: 'plt', fs: 44, fi: 'green', fx: 7, fy: 7 },
+    mag: { old: true, name: '잡지', note: '3단 명조', size: [210, 297], binding: 'perfect', text: [9, 14.5], small: [8.5, 13.5], m: { t: 24, b: 22, i: 18, o: 15, c: 3, g: 5 }, font: 'nm', align: 'justify', brk: 'char', indent: 1, track: -4, hs: 98, ff: 'plb', fs: 9, fi: 'k', head: 'title', fx: 15, fy: 11 },
     photo: { name: '사진집·도록', note: '도판 먼저, 글은 작게', size: [203.2, 254], binding: 'perfect', text: [9, 16.5], small: [8.5, 15.5], m: { t: 22, b: 22, i: 20, o: 82 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'pl', fs: 8, fi: 'k', fx: 12, fy: 11 },
   };
   /* 글 영역의 높이는 행간의 배수로 맞춰 마주 보는 두 쪽의 줄이 나란하게 한다 */

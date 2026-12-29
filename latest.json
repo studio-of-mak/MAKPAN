@@ -1,9 +1,9 @@
 {
- "version": "3.0.7",
+ "version": "3.0.8",
  "shell": "1.1.0",
- "notes": "이상의 「날개」로 채운 샘플 책: 처음 열면 책장에 놓여 있고, 이미 책이 있으면 책장 끝에서 꺼내 봅니다",
+ "notes": "책장의 잡지를 진(zine)으로 합침: 진은 '자유로운 판형', 그림은 빈 종이 왼쪽 위 문단 기호 하나",
  "files": {
-  "index.html": "85a68b0435b5527adf53be14756aa68c0ef564fb4d7eecd916a2c93e5b957465",
+  "index.html": "2c49ea6e9f455db41f572f0f89b834e352bd8585a029b59f2d600b8c0f635015",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

@@ -2199,7 +2199,7 @@ async function bring(f) {
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
 $('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
 /* 템플릿 고르기. 그림은 samples.js */
-$('ntpl').innerHTML = Object.entries(K.LOOKS).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span><img src="${HKSamples[k]}" alt="" width="640" height="427"></span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
+$('ntpl').innerHTML = Object.entries(K.LOOKS).filter(([, L]) => !L.old).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span><img src="${HKSamples[k]}" alt="" width="640" height="427"></span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
 $('ntpl').addEventListener('change', e => { e.stopPropagation(); const L = K.LOOKS[e.target.value]; $('nsize').value = L.size.join('x'); $('nbind').value = L.binding; });
 $('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, $('newform').elements.tpl.value); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
 

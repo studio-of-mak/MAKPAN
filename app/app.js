@@ -2464,6 +2464,7 @@ HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { re
   fxRows, rowName, insertWhere, saveFile, hint, today, keep, thumb, trimmed,
   showPage: i => { go2('body'); openPage(i); }, openAt: (tab, id) => { if (tab === 'master' && id) mid = id; go2(tab); if (tab === 'text' && id) openWriter(id); } });
 HKMenu.start($('mode'), { say: hint }); // 탭이 모두 생긴 뒤에
+HKLook.start(); // 메뉴 차례가 정해진 뒤에
 const embedded = $('pdf-worker');
 pdfjsLib.GlobalWorkerOptions.workerSrc = embedded ? URL.createObjectURL(new Blob([embedded.textContent], { type: 'text/javascript' })) : 'vendor/pdf.worker.min.js';
 window.harikomiApp?.alive?.();

@@ -306,7 +306,7 @@
   async function write(PDFLib, srcDoc, src, list, o, pl, name, onProgress) {
     const { PDFDocument, PDFName, PDFObjectCopier } = PDFLib;
     const out = await PDFDocument.create(), pages = srcDoc.getPages(), ctx = out.context;
-    out.setTitle(`${name} 하리꼬미`); out.setCreator('막판');
+    out.setTitle(o.flat ? name : `${name} 하리꼬미`); out.setCreator('막판');
     const used = [...new Set(list.filter(Boolean).map(i => src[i - 1].no))].filter(i => pages[i - 1].node.Contents()), forms = new Map();
     if (used.length) {
       const P = 20 * MM;
@@ -340,6 +340,7 @@
     let done = 0;
     for (const sh of pl.sheets) for (const side of sh.sides) {
       const page = out.addPage([sh.W * MM, sh.H * MM]), ops = [], xo = {};
+      if (o.flat) page.setTrimBox(o.bleed * MM, o.bleed * MM, (sh.W - 2 * o.bleed) * MM, (sh.H - 2 * o.bleed) * MM); // 표시 없이 판만 담은 표지
       if (sh.tumble && side.key === 'BACK') ops.push(`-1 0 0 -1 ${pt(sh.W)} ${pt(sh.H)} cm`);
       for (const c of side.cells) {
         if (c.paint) paint(c, ops, xo);

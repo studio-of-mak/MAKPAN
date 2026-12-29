@@ -17,7 +17,8 @@
     return { v, mail: { to: s(m.to, 200), who: s(m.who, 200), from: s(m.from, 1000), ...(typeof m.subj === 'string' ? { subj: s(m.subj, 500) } : {}), ...(typeof m.body === 'string' ? { body: s(m.body, 20000) } : {}) } };
   }
   /* 화면과 PDF, 글이 함께 쓰는 줄. auto는 앱이 아는 값 { 열쇠: 글 } */
-  const rows = (press, auto, binding) => GROUPS.map(([g, l]) => [g, l.filter(r => !NOT[binding]?.includes(r[0])).map(([k, name, tip]) => { const a = (auto[k] || '').trim(), own = Object.hasOwn(press.v, k); return { k, name, tip, auto: a, own, v: own ? press.v[k].trim() : a }; })]);
+  const COVER = ['cpaper', 'cink', 'coat', 'flap'], skip = (binding, bare) => [...NOT[binding] || [], ...bare ? COVER : []]; // bare: 표지를 따로 만들지 않는 책
+  const rows = (press, auto, binding, bare) => GROUPS.map(([g, l]) => [g, l.filter(r => !skip(binding, bare).includes(r[0])).map(([k, name, tip]) => { const a = (auto[k] || '').trim(), own = Object.hasOwn(press.v, k); return { k, name, tip, auto: a, own, v: own ? press.v[k].trim() : a }; })]).filter(g => g[1].length);
   const flat = R => R.flatMap(g => g[1]);
   const indent = (r, pad) => r.v.includes('\n') ? '\n' + r.v.split('\n').map(t => pad + t).join('\n') : r.v ? ' ' + r.v : '';
   const text = R => ['제작 사양서', '', ...R.flatMap(([g, l]) => [`[${g}]`, ...l.map(r => `- ${r.name}:${indent(r, '  ')}`), ''])].join('\n').trimEnd() + '\n';
@@ -75,7 +76,7 @@
   }
   let job = 0, last = '', auto = {}, R = [];
   function show(A) {
-    const { $, esc, B } = A, m = B.press.mail, act = document.activeElement; R = rows(B.press, auto, A.st.binding);
+    const { $, esc, B } = A, m = B.press.mail, act = document.activeElement; R = rows(B.press, auto, A.st.binding, A.noCover());
     const html = R.map(([g, l]) => `<h3>${g}</h3>${l.map(r => `<div class="spr${r.v ? '' : ' none'}"><label for="sp-${r.k}">${r.name}</label><textarea id="sp-${r.k}" data-k="${r.k}" rows="1" spellcheck="false" maxlength="4000" placeholder="${esc(r.tip)}">${esc(r.v)}</textarea>${r.own && r.auto ? `<button type="button" class="link" data-auto="${r.k}">자동으로</button>` : r.auto && !r.own ? '<small>자동</small>' : '<small></small>'}</div>`).join('')}`).join('');
     if (html !== last || !$('sprows').firstChild) { const id = $('sprows').contains(act) && act.id, at = id && [act.selectionStart, act.selectionEnd]; last = html; $('sprows').innerHTML = html; if (id) { const e = $(id); e?.focus({ preventScroll: true }); if (at) e?.setSelectionRange(...at); } }
     const none = flat(R).filter(r => !r.v).length; $('spleft').textContent = none ? `빈칸 ${none}개` : '모두 채웠습니다';
@@ -104,7 +105,7 @@
   }
   root.HKPlug.add({
     id: 'spec', group: '인쇄', after: 'check', name: '사양', icon: '<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/>', open, draw, help: '사양 탭은 인쇄소에 넘길 사양을 한 장으로 정리하고 견적 문의 메일의 초안을 씁니다. 앱이 모르는 값은 빈칸으로 남습니다. 메일은 보내지 않으니 읽어 보고 직접 보내세요.',
-    check: A => { const no = [['qty', '부수'], ['paper', '본문 종이'], ['cpaper', '표지 종이']].filter(([k]) => !NOT[A.st.binding]?.includes(k) && !A.B.press.v[k]?.trim()).map(q => q[1]); return no.length ? [{ lv: 'warn', t: '정하지 않은 사양', d: `${no.join(', ')}. 견적과 책등 두께가 여기에 달려 있습니다.`, go: ['사양 열기', 'spec'] }] : []; },
+    check: A => { const no = [['qty', '부수'], ['paper', '본문 종이'], ['cpaper', '표지 종이']].filter(([k]) => !skip(A.st.binding, A.noCover()).includes(k) && !A.B.press.v[k]?.trim()).map(q => q[1]); return no.length ? [{ lv: 'warn', t: '정하지 않은 사양', d: `${no.join(', ')}. 견적과 책등 두께가 여기에 달려 있습니다.`, go: ['사양 열기', 'spec'] }] : []; },
     main: `<div id="spgrid"><section aria-label="사양"><div class="ph"><div><h2>인쇄소 사양</h2><p>책에 있는 값은 저절로 채워집니다. 빈칸은 직접 적거나, 비워 둔 채로 넘겨도 됩니다.</p></div></div><div class="spb"><button type="button" class="chip" id="sppdf">사양서 PDF 저장</button><button type="button" class="chip" id="spcopy">글로 복사</button><span id="spleft"></span></div><div id="sprows"></div></section>
 <section aria-label="견적 메일"><div class="ph"><div><h2>견적 문의 메일</h2><p>왼쪽 사양으로 초안을 씁니다. 보내지는 않으니 읽어 보고 직접 보내세요.</p></div></div><div class="spb"><button type="button" class="chip" id="smopen">메일 앱에서 열기</button><button type="button" class="chip" id="smsubj">제목 복사</button><button type="button" class="chip" id="smcopy">글 복사</button><button type="button" class="link" id="smreset" hidden>처음 초안으로</button></div>
 <div class="smf"><label>인쇄소<input id="sm-to" maxlength="200" autocomplete="off"></label><label>담당자<input id="sm-who" maxlength="200" autocomplete="off"></label><label class="w2">보내는 사람과 연락처<textarea id="sm-from" rows="1" maxlength="1000" spellcheck="false"></textarea></label><label class="w2">제목<input id="sm-subj" maxlength="500" autocomplete="off"></label><label class="w2">글<textarea id="sm-body" maxlength="20000" spellcheck="false"></textarea></label></div><p class="note" id="smnote"></p></section></div>`,

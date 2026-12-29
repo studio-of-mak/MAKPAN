@@ -466,8 +466,8 @@
 
   /* ---------- 막판의 책 읽기 ----------
      app.js의 상태와 함수를 받아 위 화면이 읽는 꼴로 바꾼다. 책의 자료는 고치지 않는다 */
-  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names, slips: S0 = [], pic = async () => '' }) {
-    const b = jobs.body, c = jobs.cover, src = b.src[(b.list.find(Boolean) || 1) - 1], pages = grid.length, leaves = Math.max(1, Math.ceil(pages / 2)), binding = st.binding, thick = Math.max(.02, +st.thick || .1), real = !!c.doc && (!c.isSample || !!c.seat), wrap = binding === 'perfect' || binding === 'sewn' || (binding === 'saddle' && real);
+  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names, bare = false, slips: S0 = [], pic = async () => '' }) {
+    const b = jobs.body, c = jobs.cover, src = b.src[(b.list.find(Boolean) || 1) - 1], pages = grid.length, leaves = Math.max(1, Math.ceil(pages / 2)), binding = st.binding, thick = Math.max(.02, +st.thick || .1), real = !bare && !!c.doc && (!c.isSample || !!c.seat), wrap = binding === 'perfect' || binding === 'sewn' || (binding === 'saddle' && real);
     const csrc = c.doc ? H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0)) : [], cm = csrc.length ? coverModel(csrc) : null, T = Math.max(.12, binding === 'perfect' || binding === 'sewn' ? spineNow() || leaves * thick : leaves * thick), { w, h } = src;
     /* PDF의 한 부분(mm, 재단선 기준)을 긴 변 px로 그린다 */
     async function paint(job, at, px, [x, y, cw, ch] = [0, 0, at.w, at.h], into) {
@@ -524,8 +524,8 @@
       id: B.id, title: B.title, w, h, T, pages, leaves, binding, dir: st.direction === 'rtl' ? -1 : 1, wrap, cover: { w: cw, h: ch, c: binding === 'sewn' ? .4 : .3 }, cuts: sigs.map(s => (s[0] - 1) / 2).filter(Boolean), mids: new Set(sigs.map(([a, z]) => (a - 1 + (z - a + 1) / 2) / 2 + 1)), fx,
       slips, slipArt, label: i => names.page(i), art: (key, px, color) => key[0] === 'p' ? page(+key.slice(1), px) : cover(key.slice(2), px, color), plain: wrap && !real, lined: real && !!cm && !!(cm.slots.frontIn || cm.slots.backIn),
       facts: [['판형', `${Math.round(w * 10) / 10}×${Math.round(h * 10) / 10}mm`], ['제본', names.bind], ['쪽수', `${pages}쪽`], [binding === 'perfect' || binding === 'sewn' ? '책등' : '두께', `${Math.round(T * 10) / 10}mm`], ...(slips.length ? [['삽지', `${slips.length}장`]] : [])],
-      note: [S0.length > slips.length ? `자리가 없어진 삽지 ${S0.length - slips.length}장은 3D에 넣지 않았습니다. ‘가공’ 화면에서 자리를 다시 정해 주세요.` : '', wrap && !real ? '표지가 비어 있어 책 제목만 얹은 표지로 보입니다. ‘표지’ 화면에서 템플릿을 고르거나 PDF를 넣으면 바뀝니다.' : wrap && cm && !cm.spread && !cm.slots.spine && !cmyk(st.spineBg)?.some(Boolean) ? '책등 그림이 없고 바탕색도 비어 있어 책등이 희게 보입니다. ‘표지’ 화면의 책등 바탕색에서 바꿀 수 있습니다.' : ''].filter(Boolean).join(' '),
-      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips]),
+      note: [S0.length > slips.length ? `자리가 없어진 삽지 ${S0.length - slips.length}장은 3D에 넣지 않았습니다. ‘가공’ 화면에서 자리를 다시 정해 주세요.` : '', wrap && bare ? '표지 없이 만드는 책이라 책 제목만 얹은 표지로 감싸 보입니다.' : wrap && !real ? '표지가 비어 있어 책 제목만 얹은 표지로 보입니다. ‘표지’ 화면에서 템플릿을 고르거나 PDF를 넣으면 바뀝니다.' : wrap && cm && !cm.spread && !cm.slots.spine && !cmyk(st.spineBg)?.some(Boolean) ? '책등 그림이 없고 바탕색도 비어 있어 책등이 희게 보입니다. ‘표지’ 화면의 책등 바탕색에서 바꿀 수 있습니다.' : ''].filter(Boolean).join(' '),
+      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, real, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips]),
     };
   }
   root.HKView3D = { start, fromApp, glued, folded, loose, lifting, run, along };

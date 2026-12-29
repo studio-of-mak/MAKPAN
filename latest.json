@@ -1,9 +1,9 @@
 {
- "version": "3.0.18",
+ "version": "3.0.19",
  "shell": "1.1.0",
- "notes": "펼쳐 보기의 '이 쪽만 고치기'를 초록 외곽선 버튼으로 눈에 띄게",
+ "notes": "샘플 책 「날개」를 72쪽 아트북으로 바꿈. 이미 있던 48쪽 샘플은 '예전 샘플'로 그대로 남음. 그림 많은 책을 빨리 엶",
  "files": {
-  "index.html": "307555b172134fd63bab6d297e853d2853ee29b8b6e8f9e15ca1fa9f0dce4c9d",
-  "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
+  "index.html": "0bb6de6e3611a670e5881a2c1554cb311a99463b5d4b3d8314391f4bc12878a4",
+  "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

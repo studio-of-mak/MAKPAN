@@ -68,3 +68,10 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
 { // 가공에 적은 글에서 종이를 짐작한다
   const g = S.guess('크라프트지 120g'); as.deepEqual([g.type, g.gsm], ['kraft', 120]); as.equal(S.guess('트레싱지 90g').type, 'trace'); as.equal(S.guess('모르는 이름'), null); as.equal(S.guess(''), null); console.log('종이 짐작 ok');
 }
+{ // 색상, 종류, 질감, 평량으로 거르기
+  const H = { white: ['#ffffff', '#fafaf6', '#fdfdfd', '#fbf9f3'], ivory: ['#f6edd8', '#f1e8d3', '#f3eee2'], gray: ['#808080', '#c8c8c8'], black: ['#000000', '#1c1c1e'], brown: ['#c39a6b', '#6b4423'], red: ['#d0021b', '#8b0000'], pink: ['#f6b7c9', '#ff69b4'], orange: ['#ff8c1a'], yellow: ['#ffe100', '#f7e27a'], green: ['#2e8b57', '#a8d8a0'], blue: ['#0044aa', '#aaccff', '#1b2a5c'], purple: ['#6a2c91', '#c9b3e6'] };
+  for (const [k, l] of Object.entries(H)) for (const c of l) as.equal(S.hueOf(c), k, `${c}은 ${S.HUES[k]}`);
+  const cat = S.readCatalog({ kind: 'makpan-papers', papers: [{ id: '1', n: '시험 색지', t: 'color', c0: '#ffffff', g: [120, 300], c: [['하늘', '#aaccff'], ['바다', '#0044aa'], ['장미', '#f6b7c9'], ['모름']] }, { id: '2', n: '색값 없음', t: 'laid', c0: '#f6edd8', g: [90], c: [['가'], ['나']] }] }), l = S.shelf(cat), k = f => S.sift(l, f).map(e => e.key + (e.ci ?? ''));
+  as.equal(k({}).length, l.length); as.deepEqual(k({ c: 'blue' }), ['ds:10', 'ds:11']); as.ok(k({ c: 'ivory' }).includes('ds:2')); as.deepEqual(k({ t: 'laid', x: 'laid' }), ['kind:laid', 'ds:2']); as.deepEqual(k({ t: 'color', g: 'e' }), ['ds:1']); as.deepEqual(k({ t: 'mojo', x: 'pearl' }), []);
+  as.deepEqual(S.sift(S.findPapers(l, '바다'), { c: 'blue' }).map(e => e.ci), [1]); for (const t of Object.values(S.TYPES)) as.ok(S.FEELS[t[2]], t[2]); console.log('종이 거르기 ok');
+}

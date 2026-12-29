@@ -391,7 +391,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <p>별색 탭에서는 책에 쓰인 색을 고르고 팬톤 번호나 바인 형광을 눌러 별색으로 정합니다. 판마다 켜고 끄며 볼 수 있고, 저장하는 PDF에도 그 이름의 별색 판이 들어갑니다. 인디자인으로 내보내면 같은 이름의 별색 견본이 생기고 글자색에 쓰입니다. 글자와 도형의 색만 바뀌고 사진은 그대로입니다.</p>
   <p>종이, 별색, 리소에서 정한 것은 인쇄판에도 그대로 보입니다. 원래 색으로 보려면 인쇄판 위의 ‘종이와 잉크’를 끄세요. 리소는 리소 탭에서 잉크를 만졌거나 가공에 ‘리소’를 붙인 쪽에만 보입니다.</p>
   <p>팬톤 견본, 바인엑스트라컬러 형광 견본, 기본 글꼴이 아닌 글꼴은 앱에 들어 있지 않아 직접 불러와야 합니다. 견본은 별색 탭의 ‘견본 파일 불러오기’(팬톤 .acb, .ase, 바인 .ai)로, 글꼴은 글꼴 고르기 창에서 넣습니다. 받을 수 있는 곳은 메뉴 맨 아래 ‘공지사항’에 있습니다. 넣은 파일은 이 기기에만 저장됩니다.</p>
-  <p>종이 탭에서는 본문과 표지의 종이를 골라 색과 결, 한 권의 무게와 두께를 어림합니다. ‘종이 고르기’에는 기본 용지와 내 종이, 불러온 두성종이 목록이 함께 나옵니다. 아래 ‘장마다 종이’에서 장을 고르면 그 장만 다른 종이로 바꿉니다. 종이 한 장은 앞뒤 두 쪽이라 5쪽의 종이를 바꾸면 6쪽도 함께 바뀝니다. 별색 탭에서 사진 속 색을 고르면 별색으로 찍은 모습을 미리 봅니다. 견본 목록의 ‘바인 형광 분홍 + C’ 같은 표에서는 형광 별색에 4도 잉크를 10%씩 겹친 색을 한눈에 봅니다. 화면 색은 어림이니 실제 견본으로 확인하세요.</p>
+  <p>종이 탭에서는 본문과 표지의 종이를 골라 색과 결, 한 권의 무게와 두께를 어림합니다. ‘종이 고르기’에는 기본 용지와 내 종이, 불러온 두성종이 목록이 함께 나옵니다. 색상, 종류, 질감, 평량으로 걸러 볼 수 있습니다. 아래 ‘장마다 종이’에서 장을 고르면 그 장만 다른 종이로 바꿉니다. 종이 한 장은 앞뒤 두 쪽이라 5쪽의 종이를 바꾸면 6쪽도 함께 바뀝니다. 별색 탭에서 사진 속 색을 고르면 별색으로 찍은 모습을 미리 봅니다. 견본 목록의 ‘바인 형광 분홍 + C’ 같은 표에서는 형광 별색에 4도 잉크를 10%씩 겹친 색을 한눈에 봅니다. 화면 색은 어림이니 실제 견본으로 확인하세요.</p>
   <p>3D로 보기 탭에서는 책을 끌어 돌려 봅니다. 끈 만큼만 돌고, 쪽의 바깥 끝을 잡으면 책장이 넘어갑니다. 종이와 별색, 리소는 인쇄판에 보이는 그대로 들어갑니다. 조명, 코팅, 배경을 바꾸고 배경 없는 PNG로도 저장할 수 있습니다.</p>
   <p>리소 탭에서는 쪽이나 대마다 리소 잉크를 고르고, 잉크가 겹친 모습과 판마다의 모습을 봅니다. ‘잉크별 PDF 저장’은 하리꼬미한 판을 잉크마다, 앞뒷면마다 그레이스케일 PDF로 나눠 zip 하나에 담습니다.</p>
   </details>
@@ -9491,6 +9491,24 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     const flat = v => v.replace(/\s+/g, '').toLowerCase(), q = flat(text || ''), l = from ? list.filter(e => e.from === from) : list; if (!q) return l;
     return l.flatMap(e => { if (flat(e.n + TYPES[e.t][0]).includes(q)) return [e]; const ci = e.cs.findIndex(c => flat(c[0]).includes(q)); return ci < 0 ? [] : [{ ...e, ci, c: e.cs[ci][1] || e.c, n: `${e.n} ${e.cs[ci][0]}` }]; });
   }
+  /* 종이 거르기. 색상은 색값을 사람이 부르는 이름으로 묶은 것, 질감은 TYPES의 결, 평량은 [이름, 부터, 까지] */
+  const HUES = { white: '흰색', ivory: '미색', gray: '회색', black: '검정', brown: '갈색', red: '빨강', pink: '분홍', orange: '주황', yellow: '노랑', green: '초록', blue: '파랑', purple: '보라' };
+  const FEELS = { flat: '매끈함', gloss: '반짝임', fine: '고운 결', soft: '부드럽고 도톰함', felt: '펠트 결', laid: '줄무늬', rough: '거친 결', fiber: '섬유가 보임', pearl: '펄' };
+  const HEFTS = { a: ['80g까지', 0, 80], b: ['81~120g', 81, 120], c: ['121~180g', 121, 180], d: ['181~250g', 181, 250], e: ['251g부터', 251, 1e4] };
+  function hueOf(hex) {
+    const [l, a, b] = hexLab(hex), c = Math.hypot(a, b), h = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+    if (l < 25 && c < 12) return 'black'; if (l >= 80 && c >= 5 && c < 22 && h > 50 && h < 115) return 'ivory'; if (c < 8) return l >= 90 ? 'white' : 'gray';
+    if (h > 20 && h < 100 && c < 45 && l < 80) return 'brown'; if (h >= 335 || h < 5) return 'pink'; if (h < 45) return l <= 62 ? 'red' : 'pink';
+    return h < 75 ? 'orange' : h < 112 ? 'yellow' : h < 195 ? 'green' : h < 294 ? 'blue' : 'purple';
+  }
+  const inHeft = (g, k) => g.filter(v => v >= HEFTS[k][1] && v <= HEFTS[k][2]);
+  /* f = { c: 색상, t: 종류, x: 질감, g: 평량 }. 색상으로 거르면 맞는 색마다 한 칸씩 펼친다 */
+  function sift(list, f = {}) {
+    return list.filter(e => (!f.t || e.t === f.t) && (!f.x || TYPES[e.t][2] === f.x) && (!f.g || inHeft(e.g, f.g).length)).flatMap(e => {
+      if (!f.c) return [e]; if (e.ci !== undefined || !e.cs.length) return hueOf(e.c) === f.c ? [e] : [];
+      const l = e.cs.flatMap((c, ci) => c[1] && hueOf(c[1]) === f.c ? [{ ...e, ci, c: c[1], n: `${e.n} ${c[0]}` }] : []); return l.length ? l : !e.cs.some(c => c[1]) && hueOf(e.c) === f.c ? [e] : [];
+    });
+  }
   /* 책 한 권: { pages, w, h, binding, flap, more: [{ paper, n 장수 }] 본문 종이와 다른 장 }. 풀, 실, 철심, 코팅의 무게는 넣지 않는다 */
   function weigh(b, S) {
     const loose = b.binding === 'nup', bound = b.binding === 'perfect' || b.binding === 'sewn', leaves = loose ? 1 : Math.ceil(b.pages / 2), more = b.more || [], main = Math.max(0, leaves - more.reduce((n, m) => n + m.n, 0)), sum = f => main * f(S.body) + more.reduce((v, m) => v + m.n * f(m.paper), 0), body = sum(p => p.gsm) * b.w * b.h / 1e6, inner = sum(mmOf), own = !loose && (S.own === '' ? bound : S.own);
@@ -9575,7 +9593,7 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); l.push(...Spot().brief(S.spots || [], S.way)); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
   }
 
-  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, guess, shelf, findPapers, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
+  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, guess, shelf, findPapers, hueOf, sift, HUES, FEELS, HEFTS, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
   /* ---------- 화면 ----------
      A는 app.js가 넘긴 것: B, st(지금 값), H, HKPick, esc, opt, hint, update, visit, files, book()(쪽수와 판형), list()(본문 자리마다의 쪽), page(no, px), cover()(표지 쪽들), coverPage(no, px), name(자리) */
   function mount(A) {
@@ -9610,13 +9628,20 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     }
     const catOf = p => cat && p.ds ? cat.papers.find(q => q.id === p.ds) : null;
     /* 종이 고르기: 별색 고르기와 같은 모양이다 */
+    const kept = () => L.f ||= { c: '', t: '', x: '', g: '' };
+    /* 지금 목록에 있는 것만 고를 수 있게 한다 */
+    function sieve(l) {
+      const f = kept(), hues = new Set(l.flatMap(e => [...(e.cs.some(c => c[1]) ? [] : [e.c]), ...e.cs.flatMap(c => c[1] ? [c[1]] : [])]).map(hueOf)), kinds = new Set(l.map(e => e.t)), feels = new Set(l.map(e => TYPES[e.t][2])), all = l.flatMap(e => e.g);
+      return [['c', '색상', Object.entries(HUES).filter(q => hues.has(q[0]))], ['t', '종류', Object.entries(TYPES).filter(q => kinds.has(q[0])).map(([k, v]) => [k, v[0]])], ['x', '질감', Object.entries(FEELS).filter(q => feels.has(q[0]))], ['g', '평량', Object.entries(HEFTS).filter(q => inHeft(all, q[0]).length).map(([k, v]) => [k, v[0]])]]
+        .map(([k, n, o]) => { if (f[k] && !o.some(q => q[0] === f[k])) o = [...o, [f[k], { c: HUES, x: FEELS }[k]?.[f[k]] || (k === 't' ? TYPES : HEFTS)[f[k]][0]]]; return `<select data-k="sift:${k}" aria-label="${n}">${opt([['', n], ...o], f[k])}</select>`; }).join('');
+    }
     function papers() {
       const l = shelf(cat, mine), n = f => l.filter(e => e.from === f).length; if (L.from && !n(L.from)) L.from = '';
-      $('stklib').innerHTML = `<select data-k="from" aria-label="종이 목록">${opt([['', `모든 종이 (${l.length})`], ...[['mine', '내 종이'], ['base', '기본 용지'], ['cat', cat?.name || '']].filter(f => n(f[0])).map(f => [f[0], `${f[1]} (${n(f[0])})`])], L.from || '')}</select><input type="search" data-k="dq" value="${esc(L.dq || '')}" placeholder="종이 이름, 종류, 색 이름" aria-label="종이 찾기"><label class="chip"><input class="vh" type="file" id="stkcat" accept=".json,application/json">${cat ? '목록 다시 불러오기' : '두성종이 목록 불러오기'}</label>${cat && L.from === 'cat' ? '<button type="button" class="link" data-k="uncat">이 목록 지우기</button>' : ''}${out(LINKS.doosung, '두성종이 사이트')}<p class="note">${cat ? `${esc(cat.name)} 목록${cat.made ? `은 ${cat.made}에 모았습니다. 종이의` : '의'} 색과 결은 이름으로 어림한 것이라 견본으로 확인해 주세요.` : '받아 둔 두성종이 목록 파일(.json)을 불러오면 기본 용지와 함께 여기에 나옵니다. 목록은 이 기기에만 저장됩니다.'}</p>`; grid();
+      $('stklib').innerHTML = `<select data-k="from" aria-label="종이 목록">${opt([['', `모든 종이 (${l.length})`], ...[['mine', '내 종이'], ['base', '기본 용지'], ['cat', cat?.name || '']].filter(f => n(f[0])).map(f => [f[0], `${f[1]} (${n(f[0])})`])], L.from || '')}</select><input type="search" data-k="dq" value="${esc(L.dq || '')}" placeholder="종이 이름, 색 이름" aria-label="종이 찾기"><label class="chip"><input class="vh" type="file" id="stkcat" accept=".json,application/json">${cat ? '목록 다시 불러오기' : '두성종이 목록 불러오기'}</label>${cat && L.from === 'cat' ? '<button type="button" class="link" data-k="uncat">이 목록 지우기</button>' : ''}${out(LINKS.doosung, '두성종이 사이트')}<div class="stkf" role="group" aria-label="종이 거르기">${sieve(l)}</div><p class="note">${cat ? `${esc(cat.name)} 목록${cat.made ? `은 ${cat.made}에 모았습니다. 종이의` : '의'} 색과 결은 이름으로 어림한 것이라 견본으로 확인해 주세요.` : '받아 둔 두성종이 목록 파일(.json)을 불러오면 기본 용지와 함께 여기에 나옵니다. 목록은 이 기기에만 저장됩니다.'}</p>`; grid();
     }
     function grid() {
-      const p = paperNow(), l = findPapers(shelf(cat, mine), L.dq, L.from), top = l.slice(0, 60 + (L.more || 0)), on = e => e.from === 'mine' ? JSON.stringify(e.p) === JSON.stringify(p) : e.from === 'cat' ? `ds:${p.ds}` === e.key && (e.ci === undefined || p.name === e.n.slice(0, 60)) : !p.ds && !p.name && p.type === e.t, src = { mine: '내 종이', base: '기본 용지', cat: cat?.name };
-      $('stkpapers').innerHTML = (top.length ? `<div class="stkgrid">${top.map(e => `<div class="stkchip${on(e) ? ' on' : ''}"><button type="button" data-k="${e.key}${e.ci === undefined ? '' : `:${e.ci}`}" style="--c:${e.c}"><i></i><span>${esc(e.n)}</span><small>${esc(src[e.from])}<br>${[e.g.length ? `${e.g[0]}${e.g.length > 1 ? `~${e.g.at(-1)}` : ''}g` : '', e.cs.length > 1 && e.ci === undefined ? `${e.cs.length}색` : ''].filter(Boolean).join(', ')}</small></button>${e.from === 'mine' ? `<button type="button" class="stkadd" data-k="lose:${e.key.slice(5)}" aria-label="${esc(e.n)} 지우기" title="내 종이에서 지우기">×</button>` : ''}</div>`).join('')}</div>` : '<p class="note">맞는 종이가 없습니다.</p>') + (l.length > top.length ? `<button type="button" class="add" data-k="more">${l.length - top.length}종 더 보기</button>` : '');
+      const p = paperNow(), all = shelf(cat, mine), f = kept(), tight = Object.values(f).some(Boolean), l = sift(findPapers(all, L.dq, L.from), f), kinds = new Set(l.map(e => e.key)).size, on = e => e.from === 'mine' ? JSON.stringify(e.p) === JSON.stringify(p) : e.from === 'cat' ? `ds:${p.ds}` === e.key && (e.ci === undefined || p.name === e.n.slice(0, 60)) : !p.ds && !p.name && p.type === e.t, src = { mine: '내 종이', base: '기본 용지', cat: cat?.name };
+      $('stkpapers').innerHTML = (tight || L.dq ? `<div class="stkacts" role="status"><span>${kinds}종${l.length > kinds ? `, ${l.length}색` : ''}</span>${tight ? '<button type="button" class="link" data-k="unsift">거르기 지우기</button>' : ''}</div>` : '') + (l.length ? `<div class="stkgrid">${l.map(e => `<div class="stkchip${on(e) ? ' on' : ''}"><button type="button" data-k="${e.key}${e.ci === undefined ? '' : `:${e.ci}`}" style="--c:${e.c}"><i></i><span>${esc(e.n)}</span><small>${esc(src[e.from])}<br>${[e.g.length ? `${e.g[0]}${e.g.length > 1 ? `~${e.g.at(-1)}` : ''}g` : '', e.cs.length > 1 && e.ci === undefined ? `${e.cs.length}색` : ''].filter(Boolean).join(', ')}</small></button>${e.from === 'mine' ? `<button type="button" class="stkadd" data-k="lose:${e.key.slice(5)}" aria-label="${esc(e.n)} 지우기" title="내 종이에서 지우기">×</button>` : ''}</div>`).join('')}</div>` : '<p class="note">맞는 종이가 없습니다.</p>');
     }
     async function bring(list) {
       await load(); let last = null, glow = 0; const bad = [], lost = [];
@@ -9689,6 +9714,7 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     const choose = () => { L.side = 'body'; strip(); side(); };
     const copy = async t => { try { await navigator.clipboard.writeText(t); return true; } catch { const e = document.createElement('textarea'); e.value = t; e.style.cssText = 'position:fixed;opacity:0'; document.body.append(e); e.select(); const ok = document.execCommand('copy'); e.remove(); return ok; } };
     const pick = (at, value, done) => A.pick.open(at, { value, swatches: [], done });
+    const heft = g => { const k = kept().g, l = k ? inHeft(g, k) : g; return l.length ? l : g; }; // 평량으로 걸렀으면 그 안에서 고른다
     const DO = {
       cover: v => { L.cover = v === '1'; L.pos = L.cover ? 0 : -1; L.side = L.cover ? 'cover' : 'body'; draw(); }, turn: v => { L.pos += +v; tools(); paint(); }, side: v => { L.side = v; L.sel.clear(); strip(); side(); },
       none: () => { L.sel.clear(); choose(); }, grp: v => { L.sel = new Set(groups().find(g => g.n === +v)?.leaves); choose(); }, back: () => { const t = toks(picked()); edit(S => setLeaves(S, t, null)); },
@@ -9696,15 +9722,15 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
       thick: () => { const W = weigh(bookNow(), cfg()); A.st.thick = Math.round(W.inner / W.leaves * 1000) / 1000; A.update(); A.hint('책등과 인쇄판에 이 두께를 씁니다.'); }, g: v => editP(p => { if (p.gsm !== +v) { p.gsm = +v; p.mm = ''; } }), color: (v, b) => pick(b, paperNow().color, x => editP(p => { p.color = x; })),
       save: async () => { await load(); const p = { ...paperNow() }, i = mine.findIndex(m => nameOf(m) === nameOf(p) && m.gsm === p.gsm && m.color === p.color); if (i < 0) mine.push(p); else mine[i] = p; const ok = await keepMine() !== null; papers(); A.hint(ok ? '내 종이에 담았습니다. 다른 책에서도 고를 수 있습니다.' : '저장해 두지 못했습니다. 이 화면을 닫으면 사라집니다.'); },
       mine: v => editP(() => ({ ...mine[v] })), lose: async v => { mine.splice(+v, 1); await keepMine(); papers(); }, untile: () => editP(p => { p.tile = ''; }),
-      more: () => { L.more = (L.more || 0) + 120; grid(); }, kind: v => editP(p => { const g = TYPES[v][7]; return paper(v, { gsm: g.reduce((a, b) => Math.abs(b - p.gsm) < Math.abs(a - p.gsm) ? b : a) }); }),
-      ds: v => { const [id, ci] = v.split(':'), q = cat?.papers.find(p => p.id === id); if (!q) return; editP(p => fromCatalog(q, p, ci === undefined ? -1 : +ci)); A.hint(q.c.length > 1 && ci === undefined ? `${q.n}: 색 이름을 고르세요. 색값은 이름으로 어림한 것입니다.` : `골랐습니다: ${q.n}. 색은 견본을 보고 맞춰 주세요.`); },
+      unsift: () => { L.f = null; papers(); $('stklib').querySelector('.stkf select').focus({ preventScroll: true }); }, kind: v => editP(p => { const g = heft(TYPES[v][7]); return paper(v, { gsm: g.reduce((a, b) => Math.abs(b - p.gsm) < Math.abs(a - p.gsm) ? b : a) }); }),
+      ds: v => { const [id, ci] = v.split(':'), q = cat?.papers.find(p => p.id === id); if (!q) return; editP(p => { const g = heft(q.g); return fromCatalog(q, g.length && !g.includes(p.gsm) ? { ...p, gsm: g.reduce((a, b) => Math.abs(b - p.gsm) < Math.abs(a - p.gsm) ? b : a) } : p, ci === undefined ? -1 : +ci); }); A.hint(q.c.length > 1 && ci === undefined ? `${q.n}: 색 이름을 고르세요. 색값은 이름으로 어림한 것입니다.` : `골랐습니다: ${q.n}. 색은 견본을 보고 맞춰 주세요.`); },
       mmset: v => editP(p => { p.mm = cap(+v || 0, .01, 5); }),
       uncat: async () => { await load(); cat = null; await A.files('readwrite', s => s.delete('stock/catalog')); L.from = ''; papers(); side(); A.hint('종이 목록을 지웠습니다. 책에 고른 종이는 그대로 남아 있습니다.'); },
       paste: () => { const r = readPaper($('stkpaste').value); if (!r.name && !r.gsm.length && !r.mm.length && !r.link) return A.hint('글에서 이름이나 평량을 찾지 못했습니다.'); editP(p => { if (r.name) p.name = r.name; if (r.gsm.length && !r.gsm.includes(p.gsm)) p.gsm = r.gsm[0]; p.mm = r.mm.length === 1 && r.gsm.length <= 1 ? r.mm[0] : ''; if (r.link) p.link = r.link; }); A.hint(r.gsm.length > 1 ? `평량이 여러 가지입니다: ${r.gsm.join(', ')}g. 쓸 평량과 두께를 확인하세요.` : '채웠습니다. 색은 견본을 보고 골라 주세요.'); },
       brief: async () => { const S = cfg(); A.hint(await copy(brief(S, A.B, weigh(bookNow(), S), groups().map(g => ({ ...g, pages: say(g.leaves) })))) ? '복사했습니다. 메일이나 메신저에 붙여 넣으세요.' : '복사하지 못했습니다.'); },
     };
     const SET = {
-      from: t => { L.from = t.value; L.more = 0; papers(); }, both: t => { L.both = t.checked; paint(); }, own: t => edit(S => { S.own = t.checked; }),
+      from: t => { L.from = t.value; papers(); $('stklib').querySelector('select').focus({ preventScroll: true }); }, sift: (t, v) => { kept()[v] = t.value; grid(); }, both: t => { L.both = t.checked; paint(); }, own: t => edit(S => { S.own = t.checked; }),
       type: t => editP(p => { const was = TYPES[p.type]; p.type = t.value; const now = TYPES[p.type]; if (p.color === was[1]) p.color = now[1]; if (!now[7].includes(p.gsm)) p.gsm = now[6]; p.mm = ''; }), gsm: t => editP(p => { const v = cap(+t.value || 0, 20, 1500); if (t.value && v !== p.gsm) { p.gsm = v; p.mm = ''; } }), mm: t => editP(p => { p.mm = t.value === '' ? '' : cap(+t.value || 0, .01, 5); }), name: t => editP(p => { p.name = t.value.trim(); }),
       dscol: t => { const q = catOf(paperNow()); if (q) editP(p => { const n = fromCatalog(q, p, +t.value); return { ...p, name: n.name, color: n.color, tile: '' }; }); },
       photo: async t => { const f = t.files[0]; t.value = ''; if (!f) return; try { const im = await createImageBitmap(f), n = Math.min(im.width, im.height), c = document.createElement('canvas'); c.width = c.height = SIZE; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, SIZE, SIZE); const r = fromPhoto(g.getImageData(0, 0, SIZE, SIZE).data); let q = .8, u; do u = c.toDataURL('image/jpeg', q); while (u.length > 85000 && (q -= .15) > .1); editP(p => { p.color = r.hex; p.tile = u; }); A.hint('사진 가운데의 색과 결을 씁니다. 조명에 따라 색이 다르니 견본과 비교해 고쳐 주세요.'); } catch (e) { console.warn(e); A.hint('사진을 읽지 못했습니다.'); } },
@@ -9712,7 +9738,7 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     for (const id of ['stkpane', 'stkside']) {
       $(id).addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; const i = b.dataset.k.indexOf(':'), k = i < 0 ? b.dataset.k : b.dataset.k.slice(0, i); DO[k]?.(i < 0 ? '' : b.dataset.k.slice(i + 1), b); });
       $(id).addEventListener('change', e => { e.stopPropagation(); const t = e.target; if (t.id === 'stkcat') { const f = t.files[0]; t.value = ''; if (f) bringCat(f); return; } const [k, v] = (t.dataset.k || '').split(':'); if (k !== 'dq') SET[k]?.(t, v); });
-      $(id).addEventListener('input', e => { e.stopPropagation(); if (e.target.dataset.k === 'dq') { L.dq = e.target.value; L.more = 0; grid(); } });
+      $(id).addEventListener('input', e => { e.stopPropagation(); if (e.target.dataset.k === 'dq') { L.dq = e.target.value; grid(); } });
       $(id).addEventListener('toggle', e => { const d = e.target.dataset?.d; if (d) L.open[e.target.open ? 'add' : 'delete'](d); }, true);
     }
     /* 장 고르기: 누르면 그 장, 끌거나 ⇧를 누르면 사이의 장까지. 미리보기의 쪽을 눌러도 그 장이 골라진다 */
@@ -9728,8 +9754,9 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
-#stkview{display:flex;gap:18px;align-items:flex-start}#stkview figure{flex:1;min-width:0;margin:0}#stkview figcaption{margin-bottom:4px;font-size:13px}#stkview canvas{display:block;max-width:100%;max-height:54vh;cursor:pointer}#stkview.one figure:first-child,#stkview.one figcaption{display:none}#stksay:empty{display:none}
+#stkview{display:flex;gap:18px;align-items:flex-start}#stkview figure{flex:1;min-width:0;margin:0}#stkview figcaption{margin-bottom:4px;font-size:13px}#stkview canvas{display:block;align-self:flex-start;width:auto;height:auto;max-width:100%;max-height:54vh;cursor:pointer}#stkview.one figure:first-child,#stkview.one figcaption{display:none}#stksay:empty{display:none}
 .stkcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;touch-action:pan-y;user-select:none;-webkit-user-select:none}.stkcells button{position:relative;min-height:44px;padding:4px 2px;border-radius:4px;background:var(--card);color:var(--mute);font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}.stkcells button:not([data-g]):hover{background:var(--on)}.stkcells [data-g]{background:var(--c);color:#111}.stkcells [data-g]::after{content:attr(data-g);position:absolute;right:3px;bottom:2px;min-width:14px;border-radius:7px;background:#111;color:#fff;font-size:12px;line-height:14px;text-align:center}.stkcells .cut::before{content:'';position:absolute;left:-3px;top:0;bottom:0;width:1px;background:#ffffff80}.stkcells [aria-pressed=true]{outline:2px solid var(--pt);outline-offset:-1px;color:var(--ink)}.stkcells [data-g][aria-pressed=true]{color:#111}#stkmap .stkacts{margin-top:12px;font-size:13px}#stkmap .stkacts b{font-weight:500}
+.stkf{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}.stkf select{width:auto;min-width:112px;max-width:180px}#stkpapers>.stkacts{margin:0 0 12px;font-size:13px;color:var(--mute)}
 .stkbook button b{width:12px;font-weight:500;color:var(--mute);font-size:12px}
 .stkh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:30px 0 10px}.stkh h3{margin:0;font-size:16px;font-weight:700}.stkh .chip{position:relative;margin-left:auto;cursor:pointer}
 #stkside i,#spplates i,:is(#spotpane,#stkpane) .stkchip i,#spotpane .stkneon i,#spside i{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}
@@ -10838,7 +10865,7 @@ const HKSamples = {
       ['본문, 표지', '어느 쪽 종이를 볼지 고르고 쪽을 넘깁니다. ‘원본과 나란히’를 켜면 종이에 찍기 전 모습이 옆에 놓입니다.', '#stktools'],
       ['종이에 찍은 모습', '고른 종이에 찍은 모습입니다. 별색으로 정한 색도 함께 보입니다. 쪽을 누르면 그 장이 골라집니다.', '#stkview'],
       ['장마다 종이', '한 칸이 한 장(앞뒤 두 쪽)입니다. 장을 고르고 오른쪽에서 종이를 바꾸면 그 장만 바뀝니다. 끌거나 ⇧를 누르면 이어서 고릅니다.', '#stkmap'],
-      ['종이 고르기', '기본 용지, 내 종이, 불러온 두성종이 목록을 한 번에 봅니다. 이름, 종류, 색 이름으로 찾고 누르면 고른 장이나 본문, 표지에 씁니다.', '#stklib'],
+      ['종이 고르기', '기본 용지, 내 종이, 불러온 두성종이 목록을 한 번에 봅니다. 이름으로 찾거나 색상, 종류, 질감, 평량으로 거르고, 누르면 고른 장이나 본문, 표지에 씁니다.', '#stklib'],
       ['이 책의 종이', '지금 쓰는 종이가 모두 나옵니다. 무게와 두께도 장마다 정한 종이로 계산합니다.', '#stkside']] },
     spot: { name: '별색', role: '책에 쓰인 색을 팬톤이나 바인 형광으로 정하고, 저장하는 PDF에 그 이름의 판을 넣습니다.', items: [
       ['책에 쓰인 색', '바꿀 색을 고릅니다. 사진 속 색은 미리보기에서만 바뀌고 PDF에는 원래 색이 들어갑니다.', '#spside'],

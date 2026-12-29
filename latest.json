@@ -1,9 +1,9 @@
 {
- "version": "3.0.6",
+ "version": "3.0.8",
  "shell": "1.1.0",
- "notes": "3D로 보기에서 왼쪽 종이가 아래로 처지던 것과, 책장을 넘길 때 왼쪽 쪽번호가 깜빡이던 것을 고쳤습니다. 메뉴를 굴려도 '책장'이 창 단추에 가리지 않습니다.",
+ "notes": "책장의 잡지를 진(zine)으로 합침: 진은 '자유로운 판형', 그림은 빈 종이 왼쪽 위 문단 기호 하나",
  "files": {
-  "index.html": "03a932b8acf5a37710fb2e6c511ca1cd7cbbc0ebee3048979880fd131f1c103d",
+  "index.html": "2c49ea6e9f455db41f572f0f89b834e352bd8585a029b59f2d600b8c0f635015",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

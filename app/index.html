@@ -161,7 +161,7 @@ tr.on td{background:#ffffff0f}tr.here td{box-shadow:inset 0 2px #fff}.tb.here{bo
 #shelf{position:fixed;inset:0;z-index:10;overflow:auto;background:var(--bg);padding:0 28px 40px}#shelf>*{max-width:1180px;margin-inline:auto}.app #shelf .sh{-webkit-app-region:drag}.app #shelf .sh :is(button,label){-webkit-app-region:no-drag}.app:not(.full) #shelf .sh{padding-left:64px}
 .sh{display:flex;align-items:center;gap:12px;height:var(--head)}.sh h2{font-size:18px;font-weight:600;margin-right:auto}.chip{cursor:pointer;color:var(--ink);position:relative}
 .dlg{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end;margin:8px auto 28px;padding:16px;border-radius:var(--r);background:var(--panel)}.dlg label{display:grid;gap:5px;color:var(--mute);font-size:12px}.dlg :is(input,select){width:100%;font-size:14px}.dlg button{height:42px;padding:0 22px;border-radius:99px;background:var(--pt);color:#000;font-weight:700}.dlg button:hover{background:#7dff63}
-#books{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:30px 22px}.bk h3{font-size:15px;font-weight:600;margin-top:12px}.bk p{color:var(--mute);font-size:13px;margin:2px 0 8px}.bk div{display:flex;gap:6px}.bk div button{min-height:28px;padding:0 11px;border-radius:var(--r);background:var(--card);color:#d6d6d6;font-size:13px}.bk div button:hover{background:var(--on)}.bk .arm{background:var(--ink)!important;color:#111!important;font-weight:600}
+#books{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:30px 22px}.bk h3{font-size:15px;font-weight:600;margin-top:12px}.bk p{color:var(--mute);font-size:13px;margin:2px 0 8px}.bk div{display:flex;gap:6px}.bk div button{min-height:28px;padding:0 11px;border-radius:var(--r);background:var(--card);color:#d6d6d6;font-size:13px}.bk div button:hover{background:var(--on)}.bk .arm{background:var(--ink)!important;color:#111!important;font-weight:600}.smp{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid currentColor;border-radius:99px;font-size:12px;font-weight:500;line-height:1.5;vertical-align:1px;color:var(--mute)}.smpc .cv span{background:none;color:var(--ink);border:1px dashed #ffffff73}.smpc .cv small{display:block;margin-top:4px;font-size:13px;color:var(--mute)}
 .cv{display:grid;place-items:end center;width:100%;height:220px;border-radius:10px}.cv span{display:block;height:200px;max-width:100%;padding:16px 14px;background:linear-gradient(90deg,#0002,#0000 7%),var(--paper);color:#1a1a1b;text-align:left;border-radius:2px;transition:transform .15s}.cv .art{padding:0;background:none;overflow:hidden;box-shadow:0 0 0 1px #ffffff2e}.cv .art svg{display:block;width:100%;height:100%}.cv b{font-size:16px;line-height:1.25;overflow-wrap:anywhere}.cv:hover span{transform:translateY(-4px)}.bk.on .cv span{outline:2px solid #fff;outline-offset:4px}
 dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:16px;background:#1c1c1eb8;color:var(--ink);padding:24px 26px}dialog::backdrop{background:#0009}dialog h2{font-size:18px;margin-bottom:12px}dialog p{margin-bottom:11px;color:#d6d6d6;line-height:1.6}dialog form{text-align:right}#guide{width:min(680px,92vw)}.helpsec{border-top:1px solid var(--line)}.helpsec summary{padding:13px 2px;font-size:15px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between}.helpsec summary::-webkit-details-marker{display:none}.helpsec summary::after{content:"+";color:var(--mute);font-weight:400}.helpsec[open] summary::after{content:"−"}.helpsec[open]{padding-bottom:8px}.helpsec+.grow2{border-top:1px solid var(--line);padding-top:16px}
 /* 페이지네이션 */
@@ -338,14 +338,14 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
  </div>
 </aside>
 </main>
-<section id="shelf" hidden aria-label="책장"><div class="sh"><h2>책장</h2><label class="chip"><input class="vh" type="file" id="bring" accept=".makpan,.harikomi,.json,.zip">책 파일 불러오기</label><button type="button" class="chip" id="closeshelf">닫기</button></div>
+<section id="shelf" hidden aria-label="책장"><div class="sh"><h2>책장</h2><label class="chip"><input class="vh" type="file" id="bring" accept=".makpan,.harikomi,.json,.zip">책 파일 불러오기</label><button type="button" class="chip" id="getsample" hidden>샘플 책 꺼내기</button><button type="button" class="chip" id="closeshelf">닫기</button></div>
   <form class="dlg" id="newform"><fieldset id="ntpl"><legend class="vh">시작 템플릿</legend></fieldset><label>새 책 제목<input id="ntitle" maxlength="120" placeholder="제목"></label><label>판형<select id="nsize"></select></label><label>제본<select id="nbind"></select></label><label>납품일<input type="date" id="ndue"></label><button>새 책 만들기</button></form>
   <div id="books"></div><div id="vault" hidden><p id="vaultsay" role="status"></p><span id="vaultdo"><button type="button" class="chip" data-v="now">지금 백업</button><button type="button" class="chip" data-v="open">폴더 열기</button><button type="button" class="chip" data-v="move">폴더 바꾸기</button></span></div></section>
 <dialog id="guide" aria-labelledby="gt"><h2 id="gt">쓰는 법</h2>
   <details class="helpsec" data-part="시작하기" name="helpsec" open><summary>시작하기</summary>
   <p>왼쪽 메뉴를 위에서 아래로 따라가면 책 한 권이 끝납니다. 기획에서 차례와 글을 넣고, 조판에서 모양을 정하고, 인쇄에서 판을 확인해 PDF로 저장합니다. 고친 것은 바로 저장되고, 오른쪽 위 화살표나 ⌘Z로 되돌립니다.</p>
   <p>왼쪽 메뉴의 차례는 마음대로 바꿀 수 있습니다. 항목을 끌면 다른 묶음으로도 옮겨지고, ‘기획’ 같은 묶음 제목을 끌면 묶음이 통째로 움직입니다. 키보드로는 고른 뒤 ⌥↑, ⌥↓를 누릅니다. 바꾼 뒤에는 메뉴 맨 아래에 ‘메뉴 처음 차례로’가 나옵니다.</p>
-  <p>책장에서 단행본, 진, 잡지, 사진집 가운데 하나를 골라 새 책을 만듭니다. 판형과 제본은 나중에 인쇄판 탭에서 바꿀 수 있습니다.</p>
+  <p>책장에서 단행본, 진(zine), 사진집 가운데 하나를 골라 새 책을 만듭니다. 판형과 제본은 나중에 인쇄판 탭에서 바꿀 수 있습니다.</p>
   <p>책과 PDF는 이 기기 안에만 저장됩니다. Mac 앱은 고친 책을 문서의 ‘막판 백업’ 폴더에 자동으로 백업합니다(하리꼬미 때부터 쓰던 Mac에서는 ‘하리꼬미 백업’ 폴더를 이어서 씁니다). 왼쪽 위 책장의 ‘파일로 저장’은 원고, 낙서, 넣은 PDF와 글꼴까지 파일 하나로 담고, 그 파일을 책장에서 다시 불러오면 다른 기기에서도 이어서 작업할 수 있습니다.</p>
   </details>
   <details class="helpsec" data-part="기획" name="helpsec"><summary>기획</summary>
@@ -427,6 +427,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <script src="slip.js"></script>
 <script src="covers.js"></script>
 <script src="samples.js"></script>
+<script src="nalgae.js"></script>
 <script src="menu.js"></script>
 <script src="app.js"></script>
 </body></html>

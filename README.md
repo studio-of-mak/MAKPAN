@@ -9,11 +9,12 @@
 - 기획: 구성안, 원고, 페이지네이션(그림판), 일정
 - 조판: 마스터와 단락 스타일, 글자 스타일, 자동 차례, 각주, 이미지, 펼쳐 보기, 단색 표지 템플릿, 교정 메모
 - 인쇄: 하리꼬미(판면 배열), 가공과 삽지, 종이·별색, 인쇄 전 점검, 3D로 보기, 리소, 인쇄소 사양과 견적 메일 초안
+- 샘플 책: 이상의 「날개」로 원고, 각주, 그림, 일정, 가공까지 채운 책. 처음 열면 책장에 놓여 있습니다
 - 내보내기: 인쇄판 PDF, 낱쪽과 펼침면 PDF, 인디자인(IDML), 이미지, 워드, 전자책
 
 ## 폴더
 
-- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `stock.js` 종이·별색, `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
+- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `nalgae.js` 샘플 책(글과 그림의 출처는 파일 머리와 책 끝에), `stock.js` 종이·별색, `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
 - `test/` 시험. `node test/testbook.js`처럼 하나씩 돌립니다
 - `mac/` Mac 앱 껍데기(Electron)와 dmg 만들기. `app/update.js`가 새 버전을 받습니다
 - `dist/`, `latest.json` 설치된 Mac 앱이 내려받는 꾸러미와 그 버전

@@ -120,7 +120,7 @@
   };
   const paper = (type = 'mojo', more = {}) => ({ type, name: '', gsm: TYPES[type][6], mm: '', color: TYPES[type][1], link: '', tile: '', ds: '', ...more });
   const mmOf = p => p.mm === '' ? Math.round(p.gsm * TYPES[p.type][3]) / 1000 : p.mm, nameOf = p => p.name || TYPES[p.type][0];
-  const fresh = () => ({ body: paper(), cover: paper('snow', { gsm: 250 }), own: '', way: 'cmyk', neon: ['', '', ''], under: false, rules: [], tray: [] });
+  const fresh = () => ({ body: paper(), cover: paper('snow', { gsm: 250 }), own: '', way: 'cmyk', neon: ['', '', ''], under: false, rules: [], tray: [], spots: [] });
   /* 책 한 권: { pages, w, h, binding, flap }. 풀, 실, 철심, 코팅의 무게는 넣지 않는다 */
   function weigh(b, S) {
     const loose = b.binding === 'nup', bound = b.binding === 'perfect' || b.binding === 'sewn', leaves = loose ? 1 : Math.ceil(b.pages / 2), body = leaves * b.w * b.h / 1e6 * S.body.gsm, inner = leaves * mmOf(S.body), own = !loose && (S.own === '' ? bound : S.own);
@@ -152,13 +152,14 @@
     const g = q.g.length ? (q.g.includes(was.gsm) ? was.gsm : q.g.reduce((a, b) => Math.abs(b - was.gsm) < Math.abs(a - was.gsm) ? b : a)) : was.gsm, c = q.c[ci];
     return { ...paper(q.t), gsm: g, mm: q.g.length || !q.m.length ? '' : q.m[0], color: c?.[1] || q.c0, name: (c ? `${q.n} ${c[0]}` : q.n).slice(0, 60), link: q.link, ds: q.id };
   }
+  const Spot = () => typeof module !== 'undefined' && module.exports ? require('./spot.js') : root.HKSpot;
   /* 저장된 내용을 믿고 쓸 수 있는 꼴로. 한 번도 고치지 않은 책은 null */
   function clean(x) {
     if (!x || typeof x !== 'object') return null; const f = fresh(), hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d, str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', num = (v, d, a, b) => v !== '' && v !== null && Number.isFinite(+v) ? cap(+v, a, b) : d;
     const P = (p, d) => { if (!p || typeof p !== 'object') return d; const t = Object.hasOwn(TYPES, p.type) ? p.type : d.type; return { type: t, name: str(p.name, 60), gsm: num(p.gsm, TYPES[t][6], 20, 1500), mm: num(p.mm, '', .01, 5), color: hex(p.color, TYPES[t][1]), ds: /^\d{1,12}$/.test(p.ds) ? p.ds : '', link: /^https?:\/\//i.test(p.link) ? str(p.link, 500) : '', tile: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.tile) && p.tile.length < 9e4 ? p.tile : '' }; };
     const amt = v => num(v, 0, 0, 1), chip = c => { const n = tidy(str(c?.n, 80)) || '색'; if (Array.isArray(c?.lab) && c.lab.length === 3 && c.lab.every(Number.isFinite)) return { n, lab: LAB(c.lab) }; const o = { n }; if (c?.neon && typeof c.neon === 'object') o.neon = Object.fromEntries(['p', 'y', 'c'].filter(k => amt(c.neon[k])).map(k => [k, amt(c.neon[k])])); if (Array.isArray(c?.cmyk) && c.cmyk.length === 4) o.cmyk = c.cmyk.map(amt); return o.neon || o.cmyk ? o : null; };
     return { body: P(x.body, f.body), cover: P(x.cover, f.cover), own: typeof x.own === 'boolean' ? x.own : '', way: Object.hasOwn(WAYS, x.way) ? x.way : 'cmyk', neon: [0, 1, 2].map(i => hex(x.neon?.[i], '')), under: !!x.under, tray: (Array.isArray(x.tray) ? x.tray : []).slice(0, 24).map(chip).filter(Boolean),
-      rules: (Array.isArray(x.rules) ? x.rules : []).slice(0, 24).map(r => ({ from: hex(r?.from, ''), tol: num(r?.tol, 12, 2, 60), on: r?.on !== false, to: chip(r?.to) })).filter(r => r.from && r.to) };
+      rules: (Array.isArray(x.rules) ? x.rules : []).slice(0, 24).map(r => ({ from: hex(r?.from, ''), tol: num(r?.tol, 12, 2, 60), on: r?.on !== false, to: chip(r?.to) })).filter(r => r.from && r.to), spots: Spot() ? Spot().clean(x.spots, chip) : [] };
   }
 
   /* ---------- 결 ----------
@@ -201,10 +202,10 @@
   /* 인쇄소에 보낼 글. 모르는 값은 어림이라고 적는다 */
   function brief(S, b, W) {
     const P = (t, p) => `- ${t}: ${nameOf(p)} ${p.gsm}g, 한 장 ${mmOf(p)}mm${p.mm === '' ? ' (어림)' : ''}${p.link ? `\n  ${p.link}` : ''}`, l = [`‘${b.title}’ 종이와 색`, '', P('본문 종이', S.body)]; if (W.own) l.push(P('표지 종이', S.cover));
-    const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
+    const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); l.push(...Spot().brief(S.spots || [], S.way)); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
   }
 
-  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
+  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
   /* ---------- 화면 ----------
      A는 app.js가 넘긴 것: B, st(지금 값), H, HKPick, esc, opt, hint, update, visit, files, book()(쪽수와 판형), list()(본문 자리마다의 쪽), page(no, px), cover()(표지 쪽들), coverPage(no, px), name(자리) */
   function mount(A) {
@@ -374,7 +375,7 @@
     /* 누른 자리의 색. 두 그림 어느 쪽을 눌러도 원본의 색을 고른다 */
     $('stkview').addEventListener('click', e => { if (e.target.tagName !== 'CANVAS' || !seen) return; const r = e.target.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * seen.W), y = Math.floor((e.clientY - r.top) / r.height * seen.H), o = (cap(y, 0, seen.H - 1) * seen.W + cap(x, 0, seen.W - 1)) * 4, d = seen.px.data; if (d[o] > 250 && d[o + 1] > 250 && d[o + 2] > 250) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); L.from = rgbHex([d[o], d[o + 1], d[o + 2]].map(v => v / 255)); const near = cfg().rules.find(q => deltaE(hexLab(q.from), hexLab(L.from)) < 3); if (near) L.from = near.from; from(); trays(); chips(); });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock') paint(); }, 250); });
-    return { draw, bring };
+    return { draw, bring, libs: async () => { await load(); return libs; } };
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}

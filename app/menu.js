@@ -11,16 +11,21 @@
     for (const [g, l] of base) l.forEach((t, i) => { if (!tabs.has(t)) return; const prev = l[i - 1], row = out.find(o => prev && o[1].includes(prev)) || out.find(o => o[0] === g); row[1].splice(prev && row[1].includes(prev) ? row[1].indexOf(prev) + 1 : 0, 0, t); });
     return out;
   }
+  /* 인쇄 묶음의 차례는 막이 정했다. 전에 차례를 바꿔 저장한 기기에서도 한 번은 이 차례로 놓고, 다른 묶음으로 옮긴 항목은 그대로 둔다 */
+  const PRESS = ['인쇄', ['body', 'fx', 'stock', 'riso', 'check', 'view3d', 'spec']], ONCE = KEY + '-press';
+  const settle = l => l.map(([g, ts]) => g !== PRESS[0] ? [g, [...ts]] : [g, [...PRESS[1].filter(t => ts.includes(t)), ...ts.filter(t => !PRESS[1].includes(t))]]);
   function start(box, { say = () => {} } = {}) {
     const doc = box.ownerDocument, groups = () => [...box.querySelectorAll('.grpm')], items = g => [...g.querySelectorAll('label')], tab = l => l.querySelector('input').value, name = g => g.dataset.menu, label = l => l.textContent.trim();
     for (const g of groups()) { g.dataset.menu = g.querySelector('h2').textContent; g.querySelector('h2').tabIndex = 0; g.querySelector('h2').title = '끌어서 묶음의 차례를 바꿉니다'; }
-    const read = () => groups().map(g => [name(g), items(g).map(tab)]), base = read(), same = () => JSON.stringify(read()) === JSON.stringify(base);
+    const read = () => groups().map(g => [name(g), items(g).map(tab)]);
+    for (const [g, ts] of settle(read())) { const e = groups().find(x => name(x) === g); for (const t of ts) e.append(box.querySelector(`input[value="${CSS.escape(t)}"]`).closest('label')); }
+    const base = read(), same = () => JSON.stringify(read()) === JSON.stringify(base);
     const css = doc.createElement('style'); css.textContent = `#menureset{display:none}#mode label,.grpm h2{-webkit-user-select:none;user-select:none}
 @media(min-width:1001px){.grpm h2{cursor:grab}.grpm h2:focus-visible{outline:2px solid #39ff14;outline-offset:-2px;border-radius:6px}.grpm:not(:has(label)){padding-bottom:16px}[data-menudrag],[data-menudrag] *{cursor:grabbing!important}[data-menudrag] #mode label:not(.menuon):hover::before{background:none}.menuon{opacity:.45}#mode label.menuon::before{background:#39ff1433!important}.grpm.menuon{outline:1px solid #39ff14;outline-offset:-3px;border-radius:12px}#menureset:not([hidden]){display:block;margin:10px 18px 4px;padding:4px 0;color:var(--mute);font-size:12px;text-align:left;text-decoration:underline;text-underline-offset:3px}#menureset:hover{color:var(--ink)}}`; doc.head.append(css);
     const back = doc.createElement('button'); back.type = 'button'; back.id = 'menureset'; back.textContent = '메뉴 처음 차례로'; box.after(back);
     const apply = l => { for (const [g, ts] of l) { const e = groups().find(x => name(x) === g); box.append(e); for (const t of ts) e.append(box.querySelector(`input[value="${CSS.escape(t)}"]`).closest('label')); } back.hidden = same(); };
     const save = () => { back.hidden = same(); try { if (same()) localStorage.removeItem(KEY); else localStorage[KEY] = JSON.stringify(read()); } catch { say('메뉴 차례를 저장하지 못했습니다. 이 기기의 저장 공간을 확인해 주세요.'); } };
-    let saved = null; try { saved = JSON.parse(localStorage[KEY] || 'null'); } catch { } apply(merge(base, saved));
+    let saved = null; try { saved = JSON.parse(localStorage[KEY] || 'null'); } catch { } let l = merge(base, saved); try { if (!localStorage[ONCE]) { l = settle(l); localStorage[ONCE] = '1'; if (saved) localStorage[KEY] = JSON.stringify(l); } } catch { } apply(l);
     back.onclick = () => { apply(base); save(); say('메뉴를 처음 차례로 되돌렸습니다.'); };
     /* 끄는 동안 메뉴가 바로 자리를 바꾼다. 놓으면 저장하고, Esc를 누르면 끌기 전으로 돌아간다 */
     let d = null, eat = false;
@@ -44,5 +49,5 @@
     });
     return { read, base };
   }
-  const api = { merge, start }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.HKMenu = api;
+  const api = { merge, settle, start }; if (typeof module !== 'undefined' && module.exports) module.exports = api; root.HKMenu = api;
 })(typeof window !== 'undefined' ? window : globalThis);

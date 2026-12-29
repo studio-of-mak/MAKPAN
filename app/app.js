@@ -331,7 +331,7 @@ function update() {
   $('save').disabled = !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
-  if (st.tab === 'stock') queueMicrotask(stock.draw);
+  if (st.tab === 'stock') queueMicrotask(() => (spotUI.on() ? spotUI : stock).draw());
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
   drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'view3d') show3d(); if (st.tab === 'spread') drawSpreads();
   if (st.tab === 'riso') riso.draw();
@@ -2096,7 +2096,8 @@ const finalDoc = async () => isCover() ? J.doc : fullDoc(J);
 async function outPdf(S, onProgress, ink) {
   if (ink) for (const s of S) s.over = await inkOver(s);
   await loadFace('pl'); await loadFace('plb');
-  return HKOut.write(PDFLib, fontkit, out.kind === 'map' ? J.doc : await finalDoc(), S, { title: B.title, fonts: [faces.get('pl').bytes, faces.get('plb').bytes], onProgress, at: i => { const no = grid[i].no, src = no ? J.src[no - 1] : null; return { src, texts: src && !src.rot ? stampAt({ page: i + 1, w: src.w, h: src.h }).map(q => ({ ...q, cmyk: T.inkCmyk(q.ink) })) : [] }; } });
+  const data = await HKOut.write(PDFLib, fontkit, out.kind === 'map' ? J.doc : await finalDoc(), S, { title: B.title, fonts: [faces.get('pl').bytes, faces.get('plb').bytes], onProgress, at: i => { const no = grid[i].no, src = no ? J.src[no - 1] : null; return { src, texts: src && !src.rot ? stampAt({ page: i + 1, w: src.w, h: src.h }).map(q => ({ ...q, cmyk: T.inkCmyk(q.ink) })) : [] }; } });
+  return out.kind === 'map' ? data : spotUI.apply(data);
 }
 /* PDF를 쪽마다 그림으로. 도련 없이 만든 PDF라 쪽 전체를 그린다 */
 async function shoot(bytes, dpi, type, each) {
@@ -2110,14 +2111,14 @@ async function shoot(bytes, dpi, type, each) {
 const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: HKNote.plain(B, i, i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) })) })) }));
 /* 펼친 표지 파일: PDF 하나, 또는 면마다 그림 하나 */
 async function coverFiles(k, name, mime, say) {
-  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, f.bytes]];
+  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); f.bytes = await spotUI.apply(f.bytes); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, f.bytes]];
   const l = []; await shoot(f.bytes, +out.dpi, mime[k], (b, i, n) => { l.push([`${name}_표지_펼침${n > 1 ? i ? '_안쪽' : '_바깥쪽' : ''}.${b[0] === 0x89 ? 'png' : k}`, b]); }); return l;
 }
 async function runOut() {
   const k = out.kind, name = fileName(B.title), say = t => { $('outnote').textContent = t; }, enc = t => new TextEncoder().encode(t), mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
   const what = outWhat();
   if (k === 'plate' && what !== 'both') { $('outbox').close(); if (what === 'cover') { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); go2('cover'); } else if (st.tab !== 'body') go2('body'); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
-  $('outgo').disabled = $('outprint').disabled = true; let ok = false;
+  $('outgo').disabled = $('outprint').disabled = true; let ok = false; spotUI.begin();
   try {
     if (k === 'json') ok = await saveFile(`${name}.makpan`, await bookBytes(B), 'application/zip');
     else if (k === 'txt') ok = await saveFile(`${name}.txt`, enc(HKOut.txt(B.title, manuscript())), 'text/plain');
@@ -2140,7 +2141,7 @@ async function runOut() {
         ok = both ? await pack(list) : list.length === 1 ? await saveFile(`${name}${inner}_${tail}${span}${k === 'map' ? '' : '_' + (S[0].cells[0].i + 1)}.${type}`, list[0][1], mime[type]) : await saveFile(`${name}${inner}_${tail}${span}_${img}.zip`, HKIdml.zip(list), 'application/zip');
       }
     }
-    say(ok ? '저장했습니다.' + blanks() : '저장하지 않았습니다.');
+    say(ok ? '저장했습니다.' + blanks() + spotUI.said() : '저장하지 않았습니다.');
   } catch (e) { console.error(e); say(e.message === 'big' ? '이미지가 너무 커서 만들지 못했습니다. 해상도를 낮춰 주세요.' : '저장하지 못했습니다. 다시 눌러 주세요.'); }
   $('outgo').disabled = $('outprint').disabled = false;
 }
@@ -2162,15 +2163,15 @@ document.addEventListener('click', e => { if (e.target.closest?.('.idml')) toInD
 /* 지금 보는 판(내지 또는 표지)을 PDF로 */
 async function plateFile(onProgress) {
   const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
-  return { name, plates, data: await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress) };
+  return { name, plates, data: await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)) };
 }
 $('save').onclick = async () => {
   if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
-  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중';
+  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin();
   try {
     const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }), ok = await saveFile(name, data, 'application/pdf');
-    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}`);
+    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}${spotUI.said()}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
   b.disabled = !J.pl?.ok || (st.tab === 'cover' && noCover());
 };
@@ -2497,7 +2498,11 @@ function offerUpdate(u) {
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
 const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
   book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px)),
-  cover: () => { const c = jobs.cover; if (c.isSample || !c.doc || noCover()) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); } });
+  cover: () => jobs.cover.isSample ? [] : coverSeats() });
+/* 표지에서 볼 쪽들. 템플릿으로 만든 표지는 별색 판에서만 본다 */
+function coverSeats() { const c = jobs.cover; if (!c.doc || noCover() || (c.isSample && !cvOn())) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); }
+const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, INK: T.INK, stock, esc, opt, hint, update: () => update(), name: pageName, list: () => jobs.body.list, cover: coverSeats, draw: () => update(),
+  book: () => { const s = jobs.body.src[0] || B; return { w: s.w, h: s.h }; }, ready: async () => { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); } });
 
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');

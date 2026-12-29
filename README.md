@@ -14,7 +14,7 @@
 
 ## 폴더
 
-- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `nalgae.js` 샘플 책(글과 그림의 출처는 파일 머리와 책 끝에. 그림과 글꼴은 `vendor/art.js`), `stock.js` 종이·별색, `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
+- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `nalgae.js` 샘플 책(글과 그림의 출처는 파일 머리와 책 끝에. 그림과 글꼴은 `vendor/art.js`), `stock.js` 종이·별색, `spot.js` 별색 판(PDF의 색 명령을 Separation, DeviceN으로 바꿈), `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
 - `test/` 시험. `node test/testbook.js`처럼 하나씩 돌립니다
 - `mac/` Mac 앱 껍데기(Electron)와 dmg 만들기. `app/update.js`가 새 버전을 받습니다
 - `dist/`, `latest.json` 설치된 Mac 앱이 내려받는 꾸러미와 그 버전

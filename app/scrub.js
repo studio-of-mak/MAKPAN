@@ -1,4 +1,4 @@
-/* 숫자 칸 끌기. 숫자 칸이나 그 이름표를 누른 채 위로 끌면 커지고 아래로 끌면 작아진다. 이름표에서는 좌우로 끌어도 된다(오른쪽이 큰 쪽).
+/* 숫자 칸 끌기. 숫자 칸이나 그 이름표를 누른 채 오른쪽으로 끌면 커지고 왼쪽으로 끌면 작아진다. 글자를 치고 있는 칸에서는 끌어도 글자만 골라진다.
    ⇧는 10씩, ⌥는 잘게(소수를 받는 칸은 0.1씩). 끄는 중 Esc는 처음 값으로. 한 번 끈 것은 되돌리기 한 칸(app.js의 keep이 held를 본다).
    칸마다 달지 않고 창 하나에서 받으므로 나중에 생기는 숫자 칸에도 그대로 걸린다. 값은 칸에 직접 친 것처럼 input, change로 알린다.
    어떤 칸을 빼려면 그 칸이나 바깥 요소에 data-noscrub을 붙인다 */
@@ -7,12 +7,12 @@ window.HKScrub = (() => {
   const root = document.documentElement, usable = el => el && el.matches?.(Q) && !el.disabled && !el.readOnly && !el.closest('[data-noscrub]');
   let pend = null, a = null, quiet = 0, late = 0;
 
-  /* 누른 곳에서 고칠 칸을 찾는다. 칸 자체는 위아래로만(좌우는 글자 고르기), 칸이 하나뿐인 이름표는 어느 쪽으로든 */
+  /* 누른 곳에서 고칠 칸을 찾는다. 칸 자체, 또는 칸이 하나뿐인 이름표. 이미 커서가 들어가 있는 칸은 글자를 고르는 중일 수 있으니 뺀다 */
   function aim(t) {
-    if (usable(t)) return { el: t, axis: 'y' };
+    if (usable(t)) return document.activeElement === t ? null : { el: t };
     if (!t.closest || t.closest('input,select,textarea,button,a,[contenteditable]')) return null;
     const l = t.closest('label'), el = l?.control;
-    return usable(el) && l.querySelectorAll('input,select,textarea,button').length < 2 ? { el, axis: '' } : null;
+    return usable(el) && l.querySelectorAll('input,select,textarea,button').length < 2 ? { el } : null;
   }
   /* 값이 바뀌면 화면이 칸을 새로 그리기도 한다. 그때 같은 자리를 다시 찾을 수 있게 적어 둔다 */
   const sig = el => [...el.attributes].filter(x => x.name.startsWith('data-') || x.name === 'name').map(x => x.name + '=' + x.value).join('|');
@@ -67,7 +67,7 @@ window.HKScrub = (() => {
     if (a) { e.preventDefault(); if (!(e.buttons & 1)) return end(); return drag(e); }
     if (!pend) return; if (!(e.buttons & 1)) return void (pend = null);
     const dx = Math.abs(e.clientX - pend.x), dy = Math.abs(e.clientY - pend.y); if (Math.max(dx, dy) < 4) return;
-    if (dy >= dx) begin(e, 'y'); else if (pend.axis === 'y') pend = null; else begin(e, 'x');
+    if (dx >= dy) begin(e, 'x'); else pend = null; // 가로로만 끈다
   }, true);
   addEventListener('pointerup', () => { pend = null; end(); }, true);
   addEventListener('pointercancel', () => { pend = null; end(); }, true);

@@ -200,7 +200,7 @@
     for (let i = p; i < b.length - q; i++) { const from = mid ? ps[p + Math.min(i - p, mid - 1)] : ps[p - 1]; if (mid || !['head', 'note'].includes(from?.s)) put(i, from); }
     return out;
   }
-  const letter = (b, m) => { const i = b.masters.indexOf(m); return i < 26 ? String.fromCharCode(65 + i) : String(i + 1); };
+  const letter = (b, m) => { const i = b.masters.findIndex(x => x.id === m.id); return i < 26 ? String.fromCharCode(65 + i) : String(i + 1); };
 
   /* ---------- 쪽 배열 ----------
      쪽 하나를 이름표로 부른다. 원고 쪽은 '원고id:몇 번째', PDF 쪽은 번호, 일부러 넣은 빈 쪽은 0.

@@ -1143,7 +1143,7 @@ function paperRows() {
   return out.map(r => { const a = nup ? r.from : r.from * 2, z = Math.min(grid.length - 1, nup ? r.end : r.end * 2 + 1), k = B.kinds.find(k => k.id === r.kind); return { ...r, at: Array.from({ length: z - a + 1 }, (_, i) => a + i), name: k.name, color: cv(k.color), pages: a === z ? `${pageName(a)}쪽` : `${pageName(a)}–${pageName(z)}쪽` }; });
 }
 const SL = HKSlip({ esc, K, opt: (l, v) => opt(l, v), inserts: () => B.inserts, at: s => insertAt(s), total: () => grid.length, side: i => sideOf(i), size: () => { const { w, h } = jobs.body.src[(jobs.body.list.find(Boolean) || 1) - 1] || { w: B.w, h: B.h }; return { w, h }; }, state: s => insertState(s), name: pageName, where: s => insertWhere(s), update: () => update(), add: () => addInsert(picks.size ? Math.max(...picks) + 1 : undefined),
-  note: (ids, v) => { for (const m of B.marks) if (ids.includes(m.id)) m.note = v; }, art: async i => { const no = grid[i]?.no; return !isCover() && no && (!J.isSample || J.full[no - 1]) ? thumb(no) : null; } });
+  note: (ids, v) => { for (const m of B.marks) if (ids.includes(m.id)) m.note = v; }, pic: async f => { try { return (await photo.shot(f))?.url || ''; } catch { return ''; } }, art: async i => { const no = grid[i]?.no; return !isCover() && no && (!J.isSample || J.full[no - 1]) ? thumb(no) : null; } });
 $('tip').after(SL.side);
 
 /* 같은 가공, 같은 메모끼리 한 줄로 묶는다 */
@@ -1191,11 +1191,15 @@ $('flist').onclick = e => {
 };
 const slipSet = e => {
   e.stopPropagation(); const s = B.inserts.find(x => x.id === e.target.closest('li').dataset.id), k = e.target.dataset.k, v = e.target.value;
+  if (k === 'fa' || k === 'ba') { // 3D로 보기에 쓰는 앞뒤 그림. 사진과 같은 자리에 두어 책 파일과 백업에 함께 담긴다
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (!photo.isImage(f)) return hint('JPG나 PNG 같은 이미지 파일을 골라 주세요.');
+    return photo.keep(f).then(id => { if (!id) return hint('이미지를 읽지 못했습니다. JPG나 PNG로 바꿔 다시 넣어 주세요.'); if (!B.inserts.includes(s)) return; s[k] = id; update(); hint(`${s.name}의 ${k === 'fa' ? '앞면' : '뒷면'} 그림을 넣었습니다. 3D로 보기에서 보입니다.`); });
+  }
   if (k === 'n') { const i = v.trim() === '0' ? 0 : pageAt(v.replace(/쪽/g, '')) + 1; if (!i && v.trim() !== '0') { hint(`책에 없는 쪽입니다. 이 책은 ${grid.length}쪽입니다.`); return st.tab === 'fx' ? drawFx() : SL.redraw(); } setInsertAt(s, i); }
   else if (k === 'x' || k === 'y') s[k] = v === '' ? '' : Math.min(3000, Math.max(-500, +v || 0)); else if (k === 'w' || k === 'h') s[k] = v === '' ? '' : Math.min(3000, Math.max(1, +v || 1)); else s[k] = k === 'done' ? e.target.checked : k === 'faces' ? +v : k === 'name' ? v.trim() || '삽지' : v;
   update();
 };
-const slipDo = e => { const k = e.target.dataset.k, s = B.inserts.find(x => x.id === e.target.closest('li')?.dataset.id); if (!s) return; if (k === 'del') { B.inserts.splice(B.inserts.indexOf(s), 1); update(); } if (k === 'near') { setInsertAt(s, +e.target.dataset.n); update(); } };
+const slipDo = e => { const k = e.target.dataset.k, s = B.inserts.find(x => x.id === e.target.closest('li')?.dataset.id); if (!s) return; if (k === 'del') { B.inserts.splice(B.inserts.indexOf(s), 1); update(); } if (k === 'near') { setInsertAt(s, +e.target.dataset.n); update(); } if (k === 'nofa' || k === 'noba') { s[k.slice(2)] = ''; update(); } };
 for (const el of [$('fslips'), SL.box.querySelector('ul')]) { el.onchange = slipSet; el.onclick = slipDo; }
 $('fside').onchange = e => { e.stopPropagation(); const k = B.kinds.find(x => x.id === e.target.closest('li').dataset.id), f = e.target.dataset.k; k[f] = f === 'name' ? e.target.value.trim() || k.name : e.target.value; update(); };
 $('fside').onclick = e => {
@@ -2091,7 +2095,7 @@ if (vault) {
 const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: {} };
 let wideNow = '', v3 = null;
 /* 3D로 보기. 책이 바뀔 때마다 update()가 부른다. 책을 읽는 일은 view3d.js가 한다 */
-function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name } })); }
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }

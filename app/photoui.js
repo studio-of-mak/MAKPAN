@@ -66,10 +66,15 @@
     async function base64() { const m = new Map(); for (const f of P.fileIds(A.B)) { const r = await get(f); if (!r) continue; const b = new Uint8Array(r.bytes); let s = ''; for (let i = 0; i < b.length; i += 32766) s += btoa(String.fromCharCode(...b.subarray(i, i + 32766))); m.set(f, s); } return m; }
     /* 책을 열 때 아무 데서도 쓰지 않는 이미지 파일을 지운다. 되돌리기 기록은 이때 이미 비어 있다 */
     async function tidy() {
-      const b = A.B, a = `${b.id}/pic/ph`, l = await A.files('readonly', s => s.getAllKeys(IDBKeyRange.bound(a, a + '\uffff'))) || [], use = P.fileIds(b);
+      const b = A.B, a = `${b.id}/pic/ph`, l = await A.files('readonly', s => s.getAllKeys(IDBKeyRange.bound(a, a + '\uffff'))) || [], use = P.fileIds(b); for (const q of b.inserts || []) for (const f of [q.fa, q.ba]) if (f) use.add(f); // 삽지 그림도 같은 자리에 둔다
       if (A.B !== b) return; for (const k of l) { const f = k.slice(b.id.length + 5); if (f.length > 11 && !use.has(f)) await A.files('readwrite', s => s.delete(k)); }
     }
 
+    /* 삽지 앞뒤 그림 한 장을 사진과 같은 자리에 넣고 파일 이름을 돌려준다. 못 읽으면 null */
+    async function keep(f) {
+      const b = A.B; let r; try { r = await read(f); } catch (e) { console.error(e); return null; } if (A.B !== b) return null;
+      const id = P.fid(), name = (f.name || '삽지 그림').normalize('NFC').slice(0, 200), ok = await A.files('readwrite', s => s.put({ name, bytes: r.bytes.slice().buffer }, key(id, b.id))); if (ok === null || A.B !== b) return null; await shot(id, r.bytes); return id;
+    }
     /* ---------- 넣기 ---------- */
     const marginBox = (m, side) => { const q = m.m, l = side === 'R' ? q.i : q.o, r = side === 'R' ? q.o : q.i; return { x: l, y: q.t, w: Math.max(10, A.B.w - l - r), h: Math.max(10, A.B.h - q.t - q.b) }; };
     /* 놓은 자리의 글 영역 폭에 맞추고 높이는 비율대로 */
@@ -261,6 +266,6 @@
       const out = [], open = ['이미지 열기', () => A.go2('photo')], l = P.list(A.B), lost = l.filter(o => shots.get(key(o.q.f)) === null), have = new Set(K.natural(A.B)), away = l.filter(o => o.at && !have.has(o.at));
       if (lost.length) out.push([`이미지 파일을 찾지 못해 비워 두었습니다: ${[...new Set(lost.map(o => o.name))].slice(0, 5).join(', ')}`, open]); if (away.length) out.push([`쪽이 줄어 나오지 않는 이미지가 ${away.length}장 있습니다.`, open]); return out;
     }
-    return { show, draw, master, holds, take, drop, isImage, ready, embedder, base64, tidy, notes };
+    return { show, draw, master, holds, take, drop, isImage, ready, embedder, base64, tidy, notes, keep, shot };
   };
 })(typeof self !== 'undefined' ? self : this);

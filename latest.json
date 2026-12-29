@@ -1,9 +1,9 @@
 {
- "version": "3.0.8",
+ "version": "3.0.9",
  "shell": "1.1.0",
- "notes": "책장의 잡지를 진(zine)으로 합침: 진은 '자유로운 판형', 그림은 빈 종이 왼쪽 위 문단 기호 하나",
+ "notes": "샘플 책 「날개」의 표지를 은화 그림으로 바꾸고, 표지 PDF를 넣은 책은 책장에도 그 표지가 보임. 3D로 보기의 박에 '흰 부분' 자리 추가",
  "files": {
-  "index.html": "2c49ea6e9f455db41f572f0f89b834e352bd8585a029b59f2d600b8c0f635015",
+  "index.html": "dcff837c2aaa112c686550178e6f655d04e613bf708f512c527e6e5b996a822b",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

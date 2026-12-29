@@ -87,12 +87,16 @@
   /* 표지를 만드는 방식. [이름, 두께, 책보다 나온 폭, 천인지] */
   const MAKES = { auto: ['제본에 맞춰'], soft: ['소프트커버', .32, 0, false], hard: ['하드커버 (종이)', 2.7, 3, false], cloth: ['하드커버 (천)', 2.7, 3, true] };
   const FOILS = { gold: ['금박', '#ffd06a'], silver: ['은박', '#eef0f3'], copper: ['동박', '#f5a878'], black: ['먹박', '#141416'], holo: ['홀로그램박', ''], green: ['네온그린박', '#39ff14'] };
-  const WHERE = [['ink', '글자와 그림'], ['all', '전체'], ['file', '이미지로 지정']];
+  const WHERE = [['ink', '글자와 그림'], ['white', '흰 부분'], ['all', '전체'], ['file', '이미지로 지정']];
   /* 가공 이름으로 3D에서 보일 모양을 정한다. 어디를 따낼지 모르는 가공은 그리지 않는다 */
   function effect(k) {
     const n = k.name; if (/박/.test(n)) return 'foil'; if (/uv|유브이|에폭시/i.test(n)) return 'uv'; if (/형압|엠보/.test(n)) return 'emboss'; if (/형광/.test(n)) return 'fluo'; if (k.sort === '종이') return 'paper'; return '';
   }
+  /* 처음 고른 값은 가공 이름에서, 이름에 없으면 메모에서 읽는다(은박, 흰 부분) */
+  const firstOf = f => { const t = f.note || ''; return { on: true, where: /흰 (부분|곳)/.test(t) ? 'white' : 'ink', foil: foilOf(foilOf(f.name) === 'gold' && !/금박/.test(f.name) ? t : f.name) }; };
   const foilOf = n => /은박/.test(n) ? 'silver' : /동박/.test(n) ? 'copper' : /먹박/.test(n) ? 'black' : /홀로/.test(n) ? 'holo' : 'gold';
+  /* 흰 부분만 남긴 흑백 그림. 은박을 깔고 그 위에 색을 찍는 것처럼, 잉크가 덮은 자리는 빠진다 */
+  const whiteMask = d => { const m = new Uint8Array(d.length / 4); for (let i = 0; i < m.length; i++) m[i] = Math.max(0, Math.min(255, (Math.min(d[4 * i], d[4 * i + 1], d[4 * i + 2]) - 165) * 3.4)); return m; };
   /* 바탕과 다른 곳만 남긴 흑백 그림. 바탕색은 가장자리에서 가장 흔한 색 */
   function inkMask(src) {
     const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data, n = new Map(), see = i => { const k = d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4, q = n.get(k) || [0, 0, 0, 0]; q[0]++; q[1] += d[i]; q[2] += d[i + 1]; q[3] += d[i + 2]; n.set(k, q); };
@@ -170,7 +174,7 @@
     /* 지금 표지를 만드는 방식과 치수. 하드커버는 합지가 책보다 사방으로 조금 크다 */
     let Mk = {}; const making = () => { const k = !M.wrap || M.binding === 'saddle' ? 'soft' : set.make === 'auto' ? M.binding === 'sewn' ? 'cloth' : 'soft' : set.make, [, c, over, isCloth] = MAKES[k]; Mk = { c, over, cloth: isCloth, hard: over > 0, w: M.cover.w + over, h: M.cover.h + 2 * over, r: over ? .8 : .1 }; };
     /* ---------- 쪽 그림 ---------- */
-    const fxOf = key => (M.fx.get(key) || []).map(f => ({ ...f, set: { on: true, where: 'ink', foil: foilOf(f.name), ...(fxSet[`${M.id}/${f.kind}`] || {}) }, mask: masks.get(`${M.id}/${f.kind}`) }));
+    const fxOf = key => (M.fx.get(key) || []).map(f => ({ ...f, set: { ...firstOf(f), ...(fxSet[`${M.id}/${f.kind}`] || {}) }, mask: masks.get(`${M.id}/${f.kind}`) }));
     const isCover = key => key[0] === 'c' || (!M.wrap && M.binding === 'saddle' && [0, 1, M.pages - 2, M.pages - 1].includes(+key.slice(1)));
     function dress(q) { // 종이와 코팅 값만 다시 입힌다
       const m = q.mat, cover = isCover(q.key), inside = /In$/.test(q.key) || q.key === `p1` || q.key === `p${M.pages - 2}`, other = q.fx?.find(f => f.does === 'paper' && f.set.on), [, tint, rough, bump] = PAPERS[other ? other.set.paper || 'kraft' : set.paper], out = cover && !inside && M.binding !== 'nup', isCloth = out && Mk.cloth, coated = out && !isCloth && set.coat !== 'none', [, cr, coat] = COATS[set.coat], k = set.grain / 40;
@@ -194,10 +198,10 @@
       const mine = M; let art = null; try { art = await M.art(q.key, px, set.cloth); if (art && Mk.hard && /^c:.*In$/.test(q.key)) art = await lining(q.key, art); if (art && q.cloth) { const g = art.getContext('2d'), k = art.height / Mk.h * 22.86 / shade0.width, p = g.createPattern(shade0, 'repeat'); p.setTransform(new DOMMatrix().scale(k)); g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = .45 * Math.min(1, set.grain / 40); g.fillStyle = p; g.fillRect(0, 0, art.width, art.height); g.restore(); } } catch (e) { console.error(e); } if (dead || M !== mine || looks.get(q.key) !== q) return; q.px = px; if (!art) return;
       const w = art.width, h = art.height, on = q.fx.filter(f => f.set.on && f.does && f.does !== 'paper'), m = q.mat; for (const k of ['map', 'orm', 'slope', 'glow']) { q[k]?.dispose(); q[k] = null; }
       if (on.length) {
-        const g = art.getContext('2d', { willReadFrequently: true }), ink = inkMask(art), img = g.getImageData(0, 0, w, h), d = img.data, orm = g.createImageData(w, h), z = orm.data, up = on.some(f => f.does === 'emboss' || f.does === 'foil') ? new Float32Array(w * h) : null, flat = up ? new Float32Array(w * h).fill(1) : null, glow = on.some(f => f.does === 'fluo') ? g.createImageData(w, h) : null; let mets = false;
+        const g = art.getContext('2d', { willReadFrequently: true }), ink = inkMask(art), img = g.getImageData(0, 0, w, h), d = img.data, orm = g.createImageData(w, h), z = orm.data, up = on.some(f => f.does === 'emboss' || f.does === 'foil') ? new Float32Array(w * h) : null, flat = up ? new Float32Array(w * h).fill(1) : null, glow = on.some(f => f.does === 'fluo') ? g.createImageData(w, h) : null, pale = on.some(f => f.set.where === 'white') ? whiteMask(d) : null; let mets = false;
         for (let i = 0; i < z.length; i += 4) { z[i] = q.coat * 255; z[i + 1] = q.rough * 255; z[i + 3] = 255; }
         for (const f of on) {
-          const a = f.set.where === 'all' ? null : f.set.where === 'file' && f.mask ? fileMask(f.mask, w, h) : ink, col = new THREE.Color(FOILS[f.set.foil]?.[1] || '#fff'), rgb = [col.r, col.g, col.b].map(v => (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055) * 255), holo = f.set.foil === 'holo';
+          const a = f.set.where === 'all' ? null : f.set.where === 'file' && f.mask ? fileMask(f.mask, w, h) : f.set.where === 'white' ? pale : ink, col = new THREE.Color(FOILS[f.set.foil]?.[1] || '#fff'), rgb = [col.r, col.g, col.b].map(v => (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055) * 255), holo = f.set.foil === 'holo';
           for (let i = 0, p = 0; i < w * h; i++, p += 4) {
             const k = a ? a[i] / 255 : 1; if (!k) continue; const x = i % w, y = (i - x) / w;
             if (f.does === 'foil') { let c = rgb; if (holo) { const t = (x * .9 + y * 1.3) / w * 9; c = [0, 2.1, 4.2].map(v => 175 + 80 * Math.sin(t + v)); } for (let j = 0; j < 3; j++) d[p + j] = mix(d[p + j], c[j], k); z[p] = mix(z[p], 0, k); z[p + 1] = mix(z[p + 1], f.set.foil === 'black' ? 62 : 46, k); z[p + 2] = Math.max(z[p + 2], 255 * k); up[i] -= .5 * k; flat[i] *= 1 - .8 * k; mets = true; }
@@ -381,7 +385,7 @@
     const colour = (k, name) => `<div class="v3f"><span>${name}</span><button type="button" class="v3w" data-col="${k}" style="--c:${set[k]}"><i></i>${set[k].toUpperCase()}</button></div>`;
     function side() {
       const kinds = new Map(); for (const [key, l] of M.fx) for (const f of l) { const q = kinds.get(f.kind) || { ...f, does: effect(f), at: [] }; if (!q.at.includes(key)) q.at.push(key); kinds.set(f.kind, q); }
-      const rows = [...kinds.values()].map(f => { const v = { on: true, where: 'ink', foil: foilOf(f.name), paper: 'kraft', ...(fxSet[`${M.id}/${f.kind}`] || {}) }, n = f.at.length > 1 ? `${f.at.length}곳` : f.at[0][0] === 'p' ? M.label(+f.at[0].slice(1)) + '쪽' : ({ front: '앞표지', back: '뒤표지', spine: '책등', frontIn: '앞표지 안쪽', backIn: '뒤표지 안쪽' })[f.at[0].slice(2)] || '표지'; if (!f.does) return `<div class="v3x off"><b>${esc(f.name)}</b><small>${n}</small><p>자르거나 접는 자리를 알 수 없어 3D에는 나타나지 않습니다.</p></div>`;
+      const rows = [...kinds.values()].map(f => { const v = { ...firstOf(f), paper: 'kraft', ...(fxSet[`${M.id}/${f.kind}`] || {}) }, n = f.at.length > 1 ? `${f.at.length}곳` : f.at[0][0] === 'p' ? M.label(+f.at[0].slice(1)) + '쪽' : ({ front: '앞표지', back: '뒤표지', spine: '책등', frontIn: '앞표지 안쪽', backIn: '뒤표지 안쪽' })[f.at[0].slice(2)] || '표지'; if (!f.does) return `<div class="v3x off"><b>${esc(f.name)}</b><small>${n}</small><p>자르거나 접는 자리를 알 수 없어 3D에는 나타나지 않습니다.</p></div>`;
         return `<div class="v3x" data-f="${esc(f.kind)}"><label class="v3c"><input type="checkbox" data-x="on"${v.on ? ' checked' : ''}><b>${esc(f.name)}</b></label><small>${n}</small>${f.does === 'foil' ? sel('data-x="foil"', '색', FOILS, v.foil) : ''}${f.does === 'paper' ? sel('data-x="paper"', '종이', PAPERS, v.paper) : sel('data-x="where"', '자리', Object.fromEntries(WHERE), v.where)}${v.where === 'file' && f.does !== 'paper' ? `<label class="chip v3m"><input class="vh" type="file" accept="image/*" data-x="mask">${masks.has(`${M.id}/${f.kind}`) ? '이미지 바꾸기' : '이미지 고르기'}</label><p>검은 부분에 가공이 들어갑니다. 이미지는 앱을 닫으면 다시 골라야 합니다.</p>` : ''}</div>`; }).join('');
       panel.innerHTML = `<h3>조명</h3><div class="v3l"><div class="v3d" tabindex="0" role="slider" aria-label="빛의 방향. 화살표로 옮깁니다"><i></i></div><p>점을 끌어 빛이 오는 쪽을 정합니다. 가운데로 갈수록 책을 똑바로 비춥니다.</p></div>${range('power', '빛의 세기', 0, 220)}${range('ambient', '둘레 빛', 0, 160)}${range('shadow', '그림자 진하기', 0, 100)}${range('soft', '그림자 번짐', 0, 100)}<button type="button" class="chip" data-do="light">조명 처음 값으로</button>
         <h3>종이와 가공</h3>${sel('data-s="paper"', '본문 종이', PAPERS, set.paper)}${M.wrap && M.binding !== 'saddle' ? sel('data-s="make"', '표지', MAKES, set.make) : ''}${M.plain ? colour('cloth', '표지 색') : ''}${Mk.hard ? colour('end', '면지 색') : ''}${M.binding === 'nup' || Mk.cloth ? '' : sel('data-s="coat"', '표지 코팅', COATS, set.coat)}${range('grain', '종이 결', 0, 100)}${rows || '<p>‘가공’ 화면에서 박, 형압, 부분 UV를 쪽이나 표지에 붙이면 여기에 나타납니다.</p>'}
@@ -459,7 +463,7 @@
       }
       return out;
     }
-    const fx = new Map(), note = (key, m) => { const k = kindOf(m); if (!k) return; const l = fx.get(key) || []; if (!l.some(f => f.kind === k.id)) l.push({ kind: k.id, name: k.name, sort: k.sort }); fx.set(key, l); };
+    const fx = new Map(), note = (key, m) => { const k = kindOf(m); if (!k) return; const l = fx.get(key) || []; if (!l.some(f => f.kind === k.id)) l.push({ kind: k.id, name: k.name, sort: k.sort, note: m.note || '' }); fx.set(key, l); };
     for (const m of B.marks) { if (typeof m.t === 'string' && m.t.startsWith('cover:')) { if (wrap && ['front', 'back', 'spine', 'frontIn', 'backIn'].includes(m.t.slice(6))) note('c:' + m.t.slice(6), m); else if (binding === 'saddle' && !wrap && { front: 1, back: 1 }[m.t.slice(6)]) note(m.t === 'cover:front' ? 'p0' : `p${pages - 1}`, m); continue; } const i = spots.get(m.t); if (i === undefined) continue; note('p' + i, m); if (kindOf(m)?.sort === '종이' && binding !== 'nup') note('p' + (i ^ 1), m); }
     const sig = new Map(); if (b.pl?.ok && binding === 'sewn') for (const s of b.pl.sheets) sig.set(s.sig, [s.first, s.last]); const sigs = [...sig.values()], bodyArt = names.key();
     return {

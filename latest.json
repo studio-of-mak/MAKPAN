@@ -1,9 +1,9 @@
 {
- "version": "3.1.3",
+ "version": "3.1.4",
  "shell": "1.1.0",
- "notes": "Mac 앱에서 왼쪽 메뉴의 조판, 인쇄, 스튜디오가 눌리지 않던 것을 고쳤습니다.",
+ "notes": "일정 화면에서 납품일을 정하지 않아도 타임라인이 보이고, 처음 열 때 일정 막대가 있는 날짜로 갑니다.",
  "files": {
-  "index.html": "8b2659020ec6e95952c7931b9c6fec604bdf7dac8afb35d677ecf841ae0fb46e",
+  "index.html": "c08efb1e1a68f33406abce49654c592ffe53a106b991500b7f6cd3f0e2e79838",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

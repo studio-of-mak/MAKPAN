@@ -7713,8 +7713,9 @@ three/build/three.module.js:
         const g = q.g, i = q.i, cnt = slipN.get(g) || 0, rL = jl, rR = cnt - jh, m = jh - jl; let mode = '';
         if (lo === hi) mode = g !== lo ? '' : i < jl ? 'L' : i >= jh ? 'R' : 'T'; else mode = g === lo ? (i < jl ? 'L' : sheet ? 'F' : '') : g === hi ? (i < jh ? (sheet ? 'K' : '') : 'R') : '';
         q.front.visible = mode !== '' && mode !== 'L'; q.back.visible = mode !== '' && mode !== 'R'; if (!mode) continue;
-        // 쪽 위에 누운 삽지는 쪽과 거의 붙어 있어 깊이를 가리지 못하고 쪽 글씨가 비친다. 누운 동안만 화면 쪽으로 조금 당긴다
-        for (const k of ['front', 'back']) Object.assign(q[k].material, { polygonOffset: mode === 'R' || mode === 'L', polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+        // 쪽 위에 누운 삽지는 쪽과 거의 붙어 있어 깊이를 가리지 못하고 쪽 글씨가 비친다. 누운 동안만 화면 쪽으로 조금 당긴다.
+        // 책장이 넘어가는 동안에는 거의 당기지 않는다. 막 들리기 시작한 책장은 삽지와 가까워, 많이 당기면 삽지가 그 책장을 뚫고 보인다
+        for (const k of ['front', 'back']) Object.assign(q[k].material, { polygonOffset: mode === 'R' || mode === 'L', polygonOffsetFactor: sheet ? 0 : -1, polygonOffsetUnits: sheet ? -1 : -4 });
         const ys = Array.from({ length: SY + 1 }, (_, j) => (h / 2 - q.y - q.h + j / SY * q.h) / h + .5), lagT = q.how === 'loose' ? .25 : .55, offT = SB + SG * (Math.max(rL, rR) + (m - 1) / 2) + .05;
         const rows = ys.map(r => mode === 'R' ? { c: A, off: 0, d: SB + (cnt - 1 - i) * SG } : mode === 'L' ? { c: B, off: 0, d: -(SB + i * SG) } : mode === 'F' ? { c: sheetAt(r), off: offS, d: .02 + SB + (cnt - 1 - i) * SG } : mode === 'K' ? { c: sheetAt(r), off: offS, d: -(.02 + SB + i * SG) } : { c: lifting(A, B, row(u, r), lagT, w), off: offT, d: (jh - 1 - i - (m - 1) / 2) * SG });
         const sc = q.x + q.w / 2, yc = h / 2 - q.y - q.h / 2;

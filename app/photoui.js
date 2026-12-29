@@ -181,6 +181,10 @@
       <h3>본문과 함께</h3><div class="card"><label class="check"><input type="checkbox" id="ph-wrap"${q.wrap ? ' checked' : ''}>본문이 글상자를 피해 흐르기</label>${q.wrap ? num('gap', '본문과의 간격', q.gap, 'mm') : ''}</div>
       <div class="links"><button type="button" class="link" data-ph="copy">복제</button><button type="button" class="link" data-ph="front">맨 앞으로</button><button type="button" class="link" data-ph="back">맨 뒤로</button><button type="button" class="link" data-ph="del">지우기</button></div>`;
     }
+    /* 글상자의 글자 속성을 읽거나 통째로 준다. 단락 스타일과 같은 값은 따로 적지 않는다 */
+    function dress(v) {
+      const q = real(), m = masterHere(); if (!v) return { ...T.styleOf(m, q.cst, q.own) }; const s = T.styleOf(m, q.cst); q.own = Object.fromEntries(T.PROPS.filter(k => v[k] !== undefined && v[k] !== s[k]).map(k => [k, v[k]])); redo(); paint();
+    }
     /* 글이 다 들어가는 가장 낮은 높이 */
     function tall(q) { const m = masterHere(), c = P.caption({ ...q, h: 3000, va: 'top', sd: sel.side }, m, A.faceOf), end = c?.lines.at(-1); return end ? Math.ceil((end.y + end.size * T.PT * .3) * 10) / 10 : q.h; }
     /* 상자 위에서 바로 글 쓰기. 쓰는 동안에는 그 상자의 글만 글 칸으로 보인다 */
@@ -197,7 +201,7 @@
     function quit() { if (!typing) return; const t = typing; typing = null; if (t.el) { t.el.onblur = null; t.el.remove(); } clearTimeout(late); redo(); paint(); }
     /* 글이 늘고 줄어 고른 이미지의 쪽이 밀리면 화면도 따라간다 */
     function follow() { const q = sel?.in === 'page' && A.st.tab === 'photo' && real(); if (!q) return; const i = pageOf(holder(sel), q.k); if (i < 0 || nowPages().includes(i)) return i >= 0 && (sel.side = A.sideOf(i)); A.openPage(i); sel.side = A.sideOf(i); }
-    function show() { if (typing && (!real() || sel.id !== typing.id || A.st.tab !== 'photo')) { typing.el?.remove(); typing = null; } if (pen && A.st.tab !== 'photo') pen = false; if (sel && (!real() || sel.in !== inTab())) { sel = null; crop = false; } document.body.toggleAttribute('data-ph', A.st.tab === 'master' && !!sel); if (!inTab()) return; if (!g) { live.clear(); follow(); } if (A.st.tab === 'photo') { draw(); place(); } side(); }
+    function show() { if (!['photo', 'draft', 'text'].includes(A.st.tab)) A.drip(false); if (typing && (!real() || sel.id !== typing.id || A.st.tab !== 'photo')) { typing.el?.remove(); typing = null; } if (pen && A.st.tab !== 'photo') pen = false; if (sel && (!real() || sel.in !== inTab())) { sel = null; crop = false; } document.body.toggleAttribute('data-ph', A.st.tab === 'master' && !!sel); if (!inTab()) return; if (!g) { live.clear(); follow(); } if (A.st.tab === 'photo') { draw(); place(); } side(); }
 
     /* ---------- 고치기 ---------- */
     /* 상자가 바뀌어도 그림은 제자리에 둔다. 빈틈이 생기면 채움으로 돌아간다 */
@@ -250,7 +254,9 @@
       (g.off ||= {})[axis] = best?.o; g.held[axis] = best ? best.l : null; return best ? best.l - best.o : Math.round(v * 2) / 2;
     }
     function down(e) {
-      if (e.button) return; if (pen && A.st.tab === 'photo') return fresh(e); const t = e.target, h = t.dataset?.ph, id = t.dataset?.pid;
+      if (e.button) return;
+      if (A.st.tab === 'photo' && document.body.hasAttribute('data-drip')) { e.preventDefault(); e.stopImmediatePropagation(); const [x, y, i] = spot(e), v = i === undefined ? null : A.seatLook(i, x, y); A.drip(false); return v ? dress(v) : hint('글이 있는 자리를 눌러 주세요.'); }
+      if (pen && A.st.tab === 'photo') return fresh(e); const t = e.target, h = t.dataset?.ph, id = t.dataset?.pid;
       if (!h && !id) { if (sel && A.st.tab === 'master') { choose(null); show(); } else if (A.st.tab === 'photo') { choose(null); paint(); } return; }
       e.preventDefault(); e.stopImmediatePropagation(); if (document.activeElement !== document.body) document.activeElement.blur();
       if (id && !(sel?.id === id && sel.oid === t.dataset.oid && sel.side === t.dataset.side)) choose({ in: t.dataset.in, oid: t.dataset.oid, id, side: t.dataset.side });
@@ -320,6 +326,6 @@
       const out = [], open = ['이미지 열기', () => A.go2('photo')], l = P.list(A.B), lost = l.filter(o => shots.get(look(o.q.f)) === null), have = new Set(K.natural(A.B)), boxes = P.boxes(A.B), full = boxes.filter(o => (!o.at || have.has(o.at)) && P.caption(o.q, o.master || K.masterOf(A.B, o.item, o.q.k), A.faceOf)?.over), away = [...l, ...boxes].filter(o => o.at && !have.has(o.at));
       if (lost.length) out.push([`이미지 파일을 찾지 못해 비워 두었습니다: ${[...new Set(lost.map(o => o.name))].slice(0, 5).join(', ')}`, open]); if (away.length) out.push([`쪽이 줄어 나오지 않는 이미지나 글상자가 ${away.length}개 있습니다.`, open]); if (full.length) out.push([`글이 넘치는 글상자가 ${full.length}개 있습니다: ${full.slice(0, 3).map(o => `‘${o.q.cap.trim().slice(0, 12)}’`).join(', ')}`, ['글상자 열기', () => A.go2('photo')]]); return out;
     }
-    return { show, open, draw, master, holds, take, drop, isImage, ready, embedder, base64, tidy, notes, keep, shot };
+    return { show, open, dress, draw, master, holds, take, drop, isImage, ready, embedder, base64, tidy, notes, keep, shot };
   };
 })(typeof self !== 'undefined' ? self : this);

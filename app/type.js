@@ -38,7 +38,7 @@
 
   /* 단락 스타일. 본문은 마스터에 적은 값 그대로이고, 나머지는 본문에서 끌어낸 값 위에 그 마스터에서 고친 값(m.styles)을 얹는다.
      그래서 본문 글꼴을 바꾸면 따로 고치지 않은 소제목도 함께 바뀐다. more는 문단 하나에만 준 속성 */
-  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk', 'hyph', 'ink'];
+  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk', 'hyph', 'lone', 'ink'];
   const FROM = {
     head: m => ({ size: m.size * 1.25, lead: m.lead * 1.25, gap: m.lead * .5, after: m.lead * .15, indent: 0, align: m.align === 'center' ? 'center' : 'left', keep: true }),
     quote: m => ({ size: m.size * .92, lead: m.lead * .92, gap: m.lead * .5, after: m.lead * .5, indent: 0, left: m.size * 2 * PT }),
@@ -62,7 +62,7 @@
   const INK = { k: ['먹', '#1a1a1c', [0, 0, 0, 100]], k3: ['옅은 먹', '#bdbdc2', [0, 0, 0, 30]], navy: ['남색', '#22349b', [100, 90, 0, 0]], green: ['네온그린', '#39e01c', [65, 0, 100, 0]], blue: ['네온블루', '#12a5f5', [75, 15, 0, 0]], pink: ['분홍', '#f43fb0', [0, 85, 0, 0]], red: ['빨강', '#f03a37', [0, 92, 85, 0]], white: ['흰색', '#ffffff', [0, 0, 0, 0]] };
   const inkCss = i => (INK[i] || INK.k)[1], inkCmyk = i => (INK[i] || INK.k)[2];
   function styleOf(m, id = 'body', more) {
-    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false, ink: 'k', hyph: 'off' }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
+    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false, ink: 'k', hyph: 'off', lone: 'off' }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
     if (id !== 'body') Object.assign(s, (m.v === 2 ? FROM2 : FROM)[id]?.(m), m.styles?.[id]);
     if (more) for (const k of PROPS) if (more[k] !== undefined) s[k] = more[k];
     return s;
@@ -113,12 +113,22 @@
       if (!raw.trim()) { starts[at] = k; if (y > 0) y += m.lead * PT; continue; }
       let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word', R?.refs && N.MARK);
       if (y > 0) y += S.gap * PT;
+      // 외톨이 줄 막기: 문단의 첫 줄만 아래에 남거나 끝 줄만 다음 상자로 넘어가지 않게 두 줄씩 붙인다
+      const lone = S.lone === 'on', placed = []; let box = null, pulled = null;
+      const after = () => { let q = at + 1; while (q < paras.length && !paras[q].trim()) q++; return paras[q] !== undefined && styleOf(m, nameOf(paras[q], ps[q]), ps[q]).lone === 'on'; };
+      /* 문단이 한 줄로 끝나는지. 첫 줄이나 마지막 줄 앞에서만 본다 */
+      const fits = (w, head, from = i, us0 = us) => { const em = S.size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), pen = R && X.pen(R, S, faceOf), W = w - S.left - S.right - (pen ? pen.room : 0) - (head && (LAST[S.align] || S.align === 'left') ? S.indent * em : 0); let v = 0; for (let q = from; q < us0.length; q++) { if (pen) v += pen.wd(us0[q].t, us0[q].at); else for (const c of us0[q].t) v += (A.adv(c) + tr) * em * hs; if (v - tr * em * hs > W + 1e-6) return false; v += us0[q].sp * (A.adv(' ') + tr) * em * hs; } return true; };
       while (i < us.length) {
-        const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0, S.lead); if (!f) break;
+        const f = room(S.size, S.keep && first ? m.lead * PT * (1.4 + after()) : lone && first && y > 0 && fr[fi] && !fits(fr[fi].w, true) ? S.lead * PT : 0, S.lead); if (!f) break;
+        const now = `${k}:${fi}`; if (lone && box && box !== now && fits(f.w)) { // 끝 줄만 넘어왔다. 앞 상자의 줄을 데려온다
+          const l = placed.filter(p => p.box === box), go = l.findLastIndex(p => !fits(f.w, p.first, p.i, p.us)), all = l[0]?.first, take = go < 0 ? [] : go > 1 || go === 1 && !all && l.length > 3 ? l.slice(go) : all ? l : [], here = pages[take[0]?.k]?.lines;
+          if (take.length && !take[0].top && !take.some(p => p.ref) && pulled !== now) { for (const p of take) { here.splice(here.indexOf(p.line), 1); placed.pop(); } i = take[0].i; us.splice(0, us.length, ...take[0].us); ladder = take[0].ladder; first = take[0].first; pulled = now; box = null; y = 0; continue; }
+        }
+        box = now;
         if (m !== was) { S = styleOf(m, sid, own); was = m; } if (first) starts[at] = k;
         const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), pen = R && X.pen(R, S, faceOf), wd = pen ? pen.wd : t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em * hs; }, spw = (A.adv(' ') + tr) * em * hs;
         const ind = S.left + (first && (LAST[S.align] || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right - (pen ? pen.room : 0));
-        const run = []; let x = 0, j = i, halved = null;
+        const was0 = lone && us.slice(); const run = []; let x = 0, j = i, halved = null;
         while (j < us.length) {
           const uw = wd(us[j].t, us[j].at), gap = run.length ? run[run.length - 1].sp * spw : 0;
           if (x + gap + uw - tr * em > W + 1e-6) {
@@ -135,7 +145,7 @@
           run.push({ t: us[j].t, sp: us[j].sp, x: 0, w: v, at: a0 }); x = v; j++;
         }
         if (R?.refs) { const n = foot.refs(R, run); if (n.length && !foot.take(n, y + em, y > 0)) { if (halved) us.splice(j - 1, 2, halved); if (!skip()) break; continue; } } // 주가 들어갈 자리가 없으면 줄을 다음 영역으로
-        ladder = halved ? ladder + 1 : 0;
+        const mark = lone && { k, box, i, first, ladder, us: was0, top: y === 0, ref: !!R?.refs && run.some(r => r.t.includes(N.MARK)) }; ladder = halved ? ladder + 1 : 0;
         x -= tr * em * hs; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
         // 양끝 맞추기: 낱말 사이를 먼저 벌리고, 반 글자를 넘는 몫은 자간으로 나눈다
         let extra = W - x, char = 0, space = 0; const segs = [];
@@ -150,6 +160,7 @@
           if (r.sp || q === run.length - 1) { segs.push(pen || trace === 'src' ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
         pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char, trace), px, f.x + f.w - S.right) : pen.cut(segs, char, trace), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}), ...(trace === 'src' ? { src: base + full - (R ? cutLen : raw.length) } : {}) });
+        if (mark) { mark.line = pages[k].lines.at(-1); placed.push(mark); if (placed.length > 6) placed.shift(); }
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;

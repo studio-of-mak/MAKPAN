@@ -557,6 +557,7 @@ function usedFonts() {
   for (const m of B.masters) for (const [s] of K.styles(B)) put(T.styleOf(m, s).font, m);
   for (const m of B.masters) if (m.folio !== 'none' && m.ff) put(m.ff, m);
   for (const p of B.parts) for (const it of p.items) for (const k in it.ps) if (it.ps[k].font) put(it.ps[k].font, null);
+  for (const o of HKPhoto.boxes(B)) if (o.q.own.font) put(o.q.own.font, null);
   for (const f of HKRich.fonts(B, u.keys())) put(f, null);
   return u;
 }
@@ -569,8 +570,8 @@ function picsAt(it, k) {
   return HKPhoto.around({ it, k, m: K.masterOf(B, it, k), side }, o && { it: o.item, k: o.k, m: K.masterOf(B, o.item, o.k), side: side === 'R' ? 'L' : 'R' }, B.w);
 }
 /* 원고 하나를 앉힌다. 글이 줄어도 이미지를 놓은 쪽까지는 남긴다 */
-function layItem(it, limit = Infinity) {
-  const c = T.compose(it.text, { ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => phPlace.sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: Math.min(limit, it.pages === '' ? Infinity : Math.max(1, +it.pages)), holes: k => HKPhoto.holes(picsAt(it, k), faceOf) });
+function layItem(it, limit = Infinity, trace) {
+  const c = T.compose(it.text, { trace, ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => phPlace.sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: Math.min(limit, it.pages === '' ? Infinity : Math.max(1, +it.pages)), holes: k => HKPhoto.holes(picsAt(it, k), faceOf) });
   if (it.pages === '' && limit === Infinity) while (c.pages.length <= HKPhoto.last(it)) c.pages.push({ lines: [] }); return c;
 }
 async function flowText(still, mine) {
@@ -578,7 +579,7 @@ async function flowText(still, mine) {
   await loadFace('nm'); for (const [f, m] of usedFonts()) if (!await loadFace(f)) lost.push([f, m]);
   if (!still()) return null;
   for (const f of faces.values()) f.missing.clear();
-  const both = B.masters.some(m => !m.mirror || T.spineward(m)) || items.some(i => Object.values(i.ps || {}).some(p => /^(in|out)$/.test(p.align))), tocs = HKToc.list(B).length; wide = both || HKPhoto.list(B).some(o => o.q.wrap && (o.master || o.q.x < 0 || o.q.x + o.q.w > B.w)); let sides = new Map(), mates = new Map(), comps, A; // 마스터의 이미지는 면에 따라 자리가 뒤집힌다
+  const both = B.masters.some(m => !m.mirror || T.spineward(m)) || items.some(i => Object.values(i.ps || {}).some(p => /^(in|out)$/.test(p.align))), tocs = HKToc.list(B).length; wide = both || HKPhoto.every(B).some(o => o.q.wrap && (o.master || o.q.x < 0 || o.q.x + o.q.w > B.w)); let sides = new Map(), mates = new Map(), comps, A; // 마스터의 이미지는 면에 따라 자리가 뒤집힌다
   for (let round = 0; round < (wide || tocs ? 6 : 1); round++) { // 차례가 있으면 쪽번호가 굳을 때까지. 좌우가 다른 마스터나 이미지는 앞 원고가 늘고 주는 데 따라 면이 바뀌므로 자리가 굳을 때까지 다시 앉힌다
     const was = comps; comps = new Map(); phPlace = { sides, mates };
     for (const it of items) if (it.text) {
@@ -789,6 +790,27 @@ $('pside').addEventListener('click', e => {
 document.addEventListener('selectionchange', () => { if (!writing || document.activeElement !== $('wtext')) return; cancelAnimationFrame(drawProps.t); drawProps.t = requestAnimationFrame(() => { if (!writing) return; const { out, first, all } = pickedParas(); if ($('pside').dataset.at !== `${first}/${out.length}/${T.nameOf(all[first] || '', wps[first])}`) drawProps(); }); });
 const RU = HKRichUI({ $, esc, K, T, hint: t => hint(t), book: () => B, item: () => itemOf(writing), itemAt: ta => ta === $('mtext') ? itemOf(srcOf(nowM())) : DR.item(ta) || itemOf(writing), flush: () => flushText(), refresh: () => refresh(), drawProps: () => drawProps(), drawSpread: () => drawSpread(), openWriter: i => openWriter(i) }); // 글자 스타일
 function openWriter(id) { flushText(); writing = id; sel = id; drawList(); drawText(); $('wtext').scrollTop = 0; $('wtext').focus({ preventScroll: true }); $('wtext').setSelectionRange(0, 0); }
+/* 앉힌 쪽 i의 (x, y)mm에 있는 글자가 원고의 몇 번째 글자인지. 글이 없으면 -1 */
+function textAt(i, x, y) {
+  const w = grid[i]?.own, it = w?.item; if (!it?.text || !J.isSample) return -1; const m = K.masterOf(B, it, w.k), fr = T.areas(m, sideOf(i), B.w), far = (v, a, b) => Math.max(a - v, 0, v - b);
+  let best = null; for (const l of layItem(it, w.k + 1, 'src').pages[w.k]?.lines || []) { const f = fr[l.f]; if (l.fn || l.src === undefined || !f) continue; const d = far(x, f.x, f.x + f.w) * 9 + far(y, f.y + l.y - l.size * T.PT * .95, f.y + l.y + l.size * T.PT * .35); if (!best || d < best.d) best = { d, l, f }; }
+  if (!best) return -1; const { l, f } = best; let at = l.at;
+  for (const s of l.segs) { if (s.at === undefined || f.x + s.x > x) break; at = s.at; if (s.mark) continue; const A = faces.get(s.font || l.font) || faces.get('nm'), tc = (s.tc ?? l.tc) * T.PT, em = (s.size || l.size) * T.PT; let v = f.x + s.x; for (const ch of s.t) { const n = (A.adv(ch) * em + tc) * l.hs / 100; if (v + n > x) break; v += n; at += ch.length; } if (at >= s.at + s.t.length) at = s.at + Math.max(0, s.t.length - 1); }
+  // 각주 표시는 앉힐 때 글자 하나로 줄어 있으므로 그만큼 뒤로
+  const end = it.text.indexOf('\n', l.src), raw = it.text.slice(l.src, end < 0 ? undefined : end); for (const q of HKNote.marks(raw, it.fn)) { if (q.index >= at) break; at += q[0].length - 1; } return Math.min(it.text.length, l.src + at);
+}
+/* 원고 글 칸에서 그 글자가 든 낱말을 골라 가운데에 보인다 */
+function goWord(at) {
+  const t = $('wtext'), v = t.value; let a = at, b = at; while (a > 0 && /\S/.test(v[a - 1])) a--; while (b < v.length && /\S/.test(v[b])) b++;
+  const c = t.cloneNode(); c.removeAttribute('id'); const s = getComputedStyle(t); c.style.cssText = `position:absolute;visibility:hidden;width:${t.offsetWidth}px;height:0;min-height:0;box-sizing:border-box;border:0;padding:${s.padding};font:${s.font};line-height:${s.lineHeight};letter-spacing:${s.letterSpacing};word-break:${s.wordBreak}`; c.value = v.slice(0, b); t.parentNode.append(c); const y = c.scrollHeight; c.remove();
+  t.focus({ preventScroll: true }); t.setSelectionRange(a, b); t.scrollTop = Math.max(0, y - t.clientHeight / 2); drawProps();
+}
+/* 앉힌 쪽에서 누른 자리로: 글상자나 이미지면 그것을, 글이면 그 낱말을 연다. p는 [가로, 세로] 비율 */
+function openAt(i, p) {
+  const w = grid[i]?.own; if (!w) return; const x = p[0] * B.w, y = p[1] * B.h, hit = J.isSample && picsAt(w.item, w.k).filter(q => !q.far && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h).at(-1);
+  if (hit && photo.open(w.item, w.k, hit.id, i)) return; if (!w.item.text) { mid = K.masterOf(B, w.item, w.k).id; return go2('master'); }
+  const at = textAt(i, x, y); go2('text'); openWriter(w.item.id); if (at >= 0) goWord(at); requestAnimationFrame(() => { const el = $('wpages').querySelector(`[data-p="${i}"]`); if (el) $('wpages').scrollTop += el.getBoundingClientRect().top - $('wpages').getBoundingClientRect().top - 20; });
+}
 function drawWriter() {
   const it = itemOf(writing); if (!it) { writing = null; return drawText(); }
   $('wname').textContent = it.name || '이름 없음'; if ($('wtext').value !== it.text) $('wtext').value = it.text;
@@ -822,7 +844,7 @@ const leaveWriter = tab => { const id = writing; flushText(); writing = null; go
 $('wback').onclick = () => leaveWriter('draft');
 document.querySelector('[name=tab][value=draft]').addEventListener('click', () => { if (st.tab === 'text' && writing) leaveWriter('draft'); }); // 이미 켜진 단추라 change가 오지 않는다
 $('wmaster').onchange = e => { e.stopPropagation(); const it = itemOf(writing); it.master = e.target.value; it.pm = {}; refresh(); };
-$('wpages').onclick = e => { const p = e.target.closest('.wp')?.dataset.p; if (p !== undefined) { flushText(); go2('body'); if (hasBook()) openPage(+p); } };
+$('wpages').onclick = e => { const p = e.target.closest('.wp')?.dataset.p; if (p === undefined) return; flushText(); const r = e.target.closest('.wp').getBoundingClientRect(), at = e.detail && textAt(+p, (e.clientX - r.left) / r.width * B.w, (e.clientY - r.top) / r.height * B.h); if (e.detail && at >= 0) goWord(at); else { go2('body'); if (hasBook()) openPage(+p); } };
 $('wfile').onchange = e => { e.stopPropagation(); const f = e.target.files[0]; e.target.value = ''; if (f) bringText(f, writing); };
 function newItem(name) { const it = K.item('text', name); (partOf(sel) || B.parts.find(p => p.items.some(i => i.type === 'text')) || B.parts[0] || (B.parts.push(K.part('1장', [])), B.parts[0])).items.push(it); return it; }
 async function bringText(f, into) {
@@ -1787,6 +1809,7 @@ function guideSvg(i, w, h) {
 }
 const SV = HKSpreadView({ $, esc, K, get st() { return st; }, on: () => st.tab === 'spread' && !isCover() && grid.length > 0, spreads, size: () => firstPage(), grid: () => grid, picks: () => picks, setPicks: s => { picks = s; }, book: () => B, name: pageName, rtl: () => st.direction === 'rtl',
   full: i => !!grid[i].no && (!J.isSample || !!J.full[grid[i].no - 1]), guides: guideSvg, over: (i, w, h) => SL.page(i, w, h), slip: id => SL.open(id), thumb: async (no, px) => { const job0 = J, im = await thumb(no, px); return job0 === J ? [im, J.src[no - 1]] : []; }, move: to => movePicks(to), shift: k => act((k === 'ArrowLeft') !== (st.direction === 'rtl') ? 'prev' : 'next'), master: id => setMaster(id), keep: () => keep(),
+  at: openAt,
   act: a => { const i = Math.min(...picks), w = grid[i]?.own; if (a === 'plate') { go2('body'); return openPage(i); } if (a === 'slip') return addInsert(Math.max(...picks) + 1); if (!w) return; if (a === 'text') { go2('text'); return openWriter(w.item.id); } if (a === 'master') { mid = K.masterOf(B, w.item, w.k).id; go2('master'); } if (a === 'over') enterOv(i, w); },
   sheet: (s, px) => sheetSvg(s, px), print: (S, say, dpi, done) => printSheets(S, say, dpi, done), pdf: async (S, tail) => saveFile(`${fileName(B.title)}_${tail}.pdf`, await outPdf(S), 'application/pdf') });
 const drawSpreads = () => SV.draw(), drawSpBar = () => SV.bar();
@@ -2089,7 +2112,7 @@ async function saveFile(filename, data, type) {
 /* 원고와 마스터로 만든 책을 인디자인 문서(IDML)로. 내장 글꼴은 문서 옆 'Document fonts' 폴더에 넣어 설치하지 않아도 보이게 한다 */
 async function toInDesign() {
   flushText(); const s = $('state'), items = B.parts.flatMap(p => p.items);
-  if (!items.some(i => i.text.trim()) && !HKPhoto.list(B).length) return hint('원고 탭에서 글을 넣으면 인디자인 파일로 내보낼 수 있습니다.');
+  if (!items.some(i => i.text.trim()) && !HKPhoto.every(B).length) return hint('원고 탭에서 글을 넣으면 인디자인 파일로 내보낼 수 있습니다.');
   if (toInDesign.on) return; toInDesign.on = true; s.textContent = '인디자인 파일을 만드는 중';
   try {
     const book = B, { comps, A } = await flowText(() => true, true), fonts = new Map(), pack = [];
@@ -2644,7 +2667,7 @@ if (window.harikomiApp) {
    계산과 화면은 riso.js에 있고, 여기서는 지금 책과 판을 넘겨준다 */
 const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get o() { return o; }, get grid() { return grid; }, get spots() { return spots; }, H, K, PDFLib, pdfjs: pdfjsLib, thumb: (no, px) => thumb(no, px, true), esc, opt, hint, update, saveFile, isCover, rgb, zip: HKIdml.zip, spine: drawSpine, stamp: stampAt, runs: rangeText,
   name: k => isCover() ? SLOTS.find(s => s[0] === k)?.[1] || k : pageName(k), file: fileName, paper: () => paperOf().name, setPaper: id => { st[paperKey()] = id; J.cur = 0; update(); }, go: go2, finalDoc });
-const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, proofKey, proofed, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
+const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, proofKey, proofed, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, propRows, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
 HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk, press: () => spaceName(),

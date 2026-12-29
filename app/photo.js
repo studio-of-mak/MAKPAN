@@ -21,12 +21,14 @@
   const ppi = q => Math.round(q.pw / (inner(q).w / IN));
   const set = (q, more) => { Object.assign(q, more); q.ppi = ppi(q); return q; };
   const make = more => set({ id: id(), f: '', name: '', x: 0, y: 0, w: 50, h: 50, pw: 1, ph: 1, cs: 'rgb', fit: 'fill', cx: .5, cy: .5, z: 1, wrap: true, gap: 4, cap: '', cst: 'note', cgap: 2, ppi: 0 }, more);
-  function clean(list, master, styles) {
+  /* 글상자: 그림이 없고 자기 글(cap)로 상자를 채우는 것. 본문은 흐르지 않는다. own은 단락 스타일(cst) 위에 이 상자에만 준 속성, va는 글의 세로 자리 */
+  const makeBox = more => make({ box: true, own: { indent: 0 }, va: 'top', cst: 'body', ...more });
+  function clean(list, master, styles, own = () => ({})) {
     const seen = new Set();
-    return (Array.isArray(list) ? list : []).slice(0, MAX).filter(q => q && /^ph[a-z0-9]{1,22}$/.test(q.f) && q.pw >= 1 && q.ph >= 1).map(q => {
+    return (Array.isArray(list) ? list : []).slice(0, MAX).filter(q => q && (q.box === true || /^ph[a-z0-9]{1,22}$/.test(q.f) && q.pw >= 1 && q.ph >= 1)).map(q => {
       let i = /^[a-z0-9]{1,12}$/.test(q.id) && !seen.has(q.id) ? q.id : id(); seen.add(i);
-      return make({ id: i, f: q.f, name: typeof q.name === 'string' ? q.name.slice(0, 200) : '', ...(master ? { side: q.side === 'L' ? 'L' : 'R' } : { k: Math.round(num(q.k, 0, 0, 4999)) }), x: num(q.x, 0, -3000, 3000), y: num(q.y, 0, -3000, 3000), w: num(q.w, 50, 1, 6000), h: num(q.h, 50, 1, 6000), pw: Math.round(num(q.pw, 1, 1, 1e5)), ph: Math.round(num(q.ph, 1, 1, 1e5)), cs: ['cmyk', 'gray'].includes(q.cs) ? q.cs : 'rgb',
-        fit: ['fit', 'free'].includes(q.fit) ? q.fit : 'fill', cx: num(q.cx, .5, -5, 6), cy: num(q.cy, .5, -5, 6), z: num(q.z, 1, .05, 50), wrap: q.wrap !== false, gap: num(q.gap, 4, 0, 100), cap: typeof q.cap === 'string' ? q.cap.slice(0, 5000) : '', cst: !styles || styles.includes(q.cst) ? q.cst || 'note' : 'note', cgap: num(q.cgap, 2, 0, 100) });
+      return make({ id: i, f: q.box ? '' : q.f, name: typeof q.name === 'string' ? q.name.slice(0, 200) : '', ...(master ? { side: q.side === 'L' ? 'L' : 'R' } : { k: Math.round(num(q.k, 0, 0, 4999)) }), x: num(q.x, 0, -3000, 3000), y: num(q.y, 0, -3000, 3000), w: num(q.w, 50, 1, 6000), h: num(q.h, 50, 1, 6000), pw: Math.round(num(q.pw, 1, 1, 1e5)), ph: Math.round(num(q.ph, 1, 1, 1e5)), cs: ['cmyk', 'gray'].includes(q.cs) ? q.cs : 'rgb',
+        fit: ['fit', 'free'].includes(q.fit) ? q.fit : 'fill', cx: num(q.cx, .5, -5, 6), cy: num(q.cy, .5, -5, 6), z: num(q.z, 1, .05, 50), wrap: q.wrap !== false, gap: num(q.gap, 4, 0, 100), cap: typeof q.cap === 'string' ? q.cap.slice(0, q.box ? 50000 : 5000) : '', cst: !styles || styles.includes(q.cst) ? q.cst || 'note' : 'note', cgap: num(q.cgap, 2, 0, 100), ...(q.box ? { box: true, own: own(q.own), va: ['center', 'bottom'].includes(q.va) ? q.va : 'top' } : {}) });
     });
   }
   /* 판형을 바꾸면 자리와 크기도 같은 비율로 옮긴다 */
@@ -45,7 +47,7 @@
 
   /* ---------- 쪽마다 놓이는 것 ---------- */
   const onMaster = (m, side, w) => (m.pics || []).filter(q => m.mirror || q.side === side).map(q => m.mirror && side === 'L' ? { ...q, x: w - q.x - q.w } : q);
-  const onPage = (m, side, w, it, k) => [...onMaster(m, side, w), ...(it?.pics || []).filter(q => q.k === k).map(q => turn(q, side, w))];
+  const onPage = (m, side, w, it, k) => [...onMaster(m, side, w), ...(it?.pics || []).filter(q => q.k === k).map(q => turn(q, side, w))].map(q => q.box ? { ...q, sd: side } : q);
   /* 마주 보는 쪽에서 책등을 넘어오는 이미지 */
   const over = (list, side, w) => list.map(q => ({ ...q, x: q.x + (side === 'R' ? -w : w), far: true })).filter(q => q.x < w - .01 && q.x + q.w > .01);
   /* page와 mate는 { it, k, m, side }. mate는 마주 보는 쪽이고 없으면 null */
@@ -53,15 +55,19 @@
 
   /* 캡션을 그림 아래에 그림 폭으로 앉힌다. { x, y, w, h, lines, m } m은 줄의 자리를 읽을 때 쓰는 영역 */
   function caption(q, m, faceOf) {
+    if (q.box) { // 글상자: 상자 안에만 앉히고, 넘치는 글은 over로 알린다
+      if (!q.cap.trim()) return null; const t = T(), ps = {}; q.cap.split('\n').forEach((_, i) => { ps[i] = { ...q.own, s: q.cst }; });
+      const f = { x: q.x, y: q.y, w: q.w, h: q.h }, box = { ...m, pad: 0, va: q.va, mirror: false, R: [f], L: [f] }, c = t.compose(q.cap, { masterAt: () => box, sideAt: () => q.sd || 'R', faceOf, w: 1, limit: 1, ps }); return { ...f, lines: c.pages[0].lines, m: box, over: c.over };
+    }
     if (!q.cap.trim()) return null; const t = T(), text = q.cap.replace(/\s+$/, ''), ps = {}; text.split('\n').forEach((_, i) => { ps[i] = { s: q.cst }; });
     const f = { x: q.x, y: q.y + q.h + q.cgap, w: q.w, h: 3000 }, box = { ...m, pad: 0, va: 'top', mirror: false, R: [f], L: [f] }, lines = t.compose(text, { masterAt: () => box, sideAt: () => 'R', faceOf, w: 1, limit: 1, ps }).pages[0].lines, s = t.styleOf(m, q.cst), end = lines.at(-1);
     return { ...f, h: end ? end.y + s.size * t.PT * .25 : 0, lines, m: box };
   }
   /* 글이 피해야 할 네모들 */
-  const holes = (list, faceOf) => list.filter(q => q.wrap).map(q => { const c = caption(q, q.cm, faceOf), g = q.gap; return { x: q.x - g, y: q.y - g, w: q.w + 2 * g, h: (c ? c.y + c.h - q.y : q.h) + 2 * g }; });
+  const holes = (list, faceOf) => list.filter(q => q.wrap).map(q => { const c = q.box ? null : caption(q, q.cm, faceOf), g = q.gap; return { x: q.x - g, y: q.y - g, w: q.w + 2 * g, h: (c ? c.y + c.h - q.y : q.h) + 2 * g }; });
 
   /* 인쇄 전 점검이 쓰는 목록: 책에 놓인 이미지마다 자리, 실제 크기, 해상도. at은 쪽 이름표('원고id:몇 번째')이고 마스터에 놓인 것은 null */
-  const list = b => [...b.masters.flatMap(m => (m.pics || []).map(q => ({ q, master: m, item: null, at: null }))), ...b.parts.flatMap(p => p.items.flatMap(it => (it.pics || []).map(q => ({ q, master: null, item: it, at: `${it.id}:${q.k}` }))))].map(o => { const i = inner(o.q); return { ...o, name: o.q.name, ppi: ppi(o.q), px: [o.q.pw, o.q.ph], box: [o.q.w, o.q.h], mm: [r2(i.w), r2(i.h)], cs: o.q.cs }; });
+  const every = b => [...b.masters.flatMap(m => (m.pics || []).map(q => ({ q, master: m, item: null, at: null }))), ...b.parts.flatMap(p => p.items.flatMap(it => (it.pics || []).map(q => ({ q, master: null, item: it, at: `${it.id}:${q.k}` }))))], boxes = b => every(b).filter(o => o.q.box), list = b => every(b).filter(o => !o.q.box).map(o => { const i = inner(o.q); return { ...o, name: o.q.name, ppi: ppi(o.q), px: [o.q.pw, o.q.ph], box: [o.q.w, o.q.h], mm: [r2(i.w), r2(i.h)], cs: o.q.cs }; });
   const fileIds = b => new Set(list(b).map(o => o.q.f));
 
   /* ---------- 이미지 파일 ---------- */
@@ -120,6 +126,6 @@
   }
   const wrap = (on, t, l, b, r) => `<TextWrapPreference Inverse="false" ApplyToMasterPageOnly="false" TextWrapSide="LargestArea" TextWrapMode="${on ? 'BoundingBoxTextWrap' : 'None'}"><Properties><TextWrapOffset Top="${t}" Left="${l}" Bottom="${b}" Right="${r}"/></Properties></TextWrapPreference>`;
 
-  const api = { sideOf, turned, turn, pair, inner, ppi, set, make, fid, clean, resize, last, onMaster, onPage, over, around, caption, holes, list, fileIds, isJpeg, isPng, jpeg, png, embed, ops, idml, wrap, join };
+  const api = { sideOf, turned, turn, pair, inner, ppi, set, make, fid, makeBox, every, boxes, clean, resize, last, onMaster, onPage, over, around, caption, holes, list, fileIds, isJpeg, isPng, jpeg, png, embed, ops, idml, wrap, join };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HKPhoto = api;
 })(typeof self !== 'undefined' ? self : this);

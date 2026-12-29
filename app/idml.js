@@ -52,7 +52,12 @@
       return `<Page Self="${id}" Name="${x(name)}" AppliedMaster="${master}" OverrideList="" MasterPageTransform="1 0 0 1 0 0" TabOrder="" GridStartingPoint="TopOutside" UseMasterGrid="true" GeometricBounds="0 0 ${n(H)} ${n(W)}" ItemTransform="1 0 0 1 ${n(left ? -W : 0)} ${n(-H / 2)}">${color ? `<Properties><PageColor type="enumeration">${color}</PageColor></Properties>` : ''}<MarginPreference ColumnCount="${q.c || 1}" ColumnGutter="${n((q.g || 0) * MM)}" Top="${n(q.t * MM)}" Bottom="${n(q.b * MM)}" Left="${n(q.i * MM)}" Right="${n(q.o * MM)}" ColumnDirection="Horizontal"/></Page>`; };
 
     /* 이미지와 캡션. 캡션 상자는 그림의 글 피하기에 밀리지 않게 한다 */
-    const Ph = root.HKPhoto || require('./photo.js'), pics = (list, m, side, key) => (list || []).map((q, i) => { const o = { to: (a, b) => [(side === 'L' ? -W : 0) + a * MM, b * MM - H / 2], data: f => d.photo?.get(f), n, x }, c = q.cap.trim() && d.capOf?.(q, m), g = n(q.gap * MM), s = T.styleOf(m, q.cst); let out = Ph.idml(q, `${key}${i}`, o);
+    const Ph = root.HKPhoto || require('./photo.js'), pics = (list, m, side, key) => (list || []).map((q, i) => { const o = { to: (a, b) => [(side === 'L' ? -W : 0) + a * MM, b * MM - H / 2], data: f => d.photo?.get(f), n, x }, c = q.cap.trim() && d.capOf?.(q, m), g = n(q.gap * MM), s = T.styleOf(m, q.cst);
+      if (q.box) { // 글상자: 본문과 잇지 않은 자기 글
+        const st = `${key}c${i}`, z = T.styleOf(m, q.cst, q.own), A = attrs(m, s, face(s)), Z = attrs(m, z, face(z)); story(st, '글상자', q.cap.replace(/\s+$/, '').split('\n').map((t, a, l) => range(sty(m, q.cst), x(t), flat(differ(Z.p, A.p)), a < l.length - 1, flat(differ(Z.c, A.c)), fontProps(Z.font === A.font ? undefined : Z.font, Z.lead === A.lead ? undefined : Z.lead))).join('\n'));
+        return frame({ id: `${key}t${i}`, st, side, name: '글상자', f: q, va: q.va, first: z.size * ASC, skip: true, wrap: Ph.wrap(q.wrap, g, g, g, g) });
+      }
+      let out = Ph.idml(q, `${key}${i}`, o);
       if (c) { const st = `${key}c${i}`; story(st, q.name, q.cap.replace(/\s+$/, '').split('\n').map((t, a, l) => range(sty(m, q.cst), x(t.trim()), '', a < l.length - 1)).join('\n')); out += frame({ id: `${key}t${i}`, st, side, name: '캡션', f: { x: c.x, y: c.y, w: c.w, h: c.h + s.size * PT * .3 }, first: s.size * ASC, skip: true, wrap: Ph.wrap(q.wrap, '0', g, g, g) }); } return out; }).join('');
 
     /* 마스터. 쪽번호나 면주가 빠지는 쪽(앞부분 등)에는 그것만 뺀 마스터를 따로 둔다 */

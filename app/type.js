@@ -109,7 +109,7 @@
     for (let at = 0; at < paras.length; at++) {
       let raw = paras[at]; const own = ps[at], base = next; next += raw.length + 1;
       if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
-      const sid = nameOf(raw, own), full = raw.length; raw = raw.replace(HASH, ''); const R = Q && X.para(Q, raw, base + full - raw.length, sid); if (R) raw = R.text;
+      const sid = nameOf(raw, own), full = raw.length; raw = raw.replace(HASH, ''); const cutLen = raw.length, R = Q && X.para(Q, raw, base + full - raw.length, sid); if (R) raw = R.text;
       if (!raw.trim()) { starts[at] = k; if (y > 0) y += m.lead * PT; continue; }
       let S = styleOf(m, sid, own), i = 0, first = true, was = m; const us = units(raw, S.brk === 'word', R?.refs && N.MARK);
       if (y > 0) y += S.gap * PT;
@@ -147,9 +147,9 @@
         let px = f.x + ind + (justify ? 0 : flat === 'center' ? extra / 2 : flat === 'right' ? extra : 0), t = '', sx = px, sa = 0;
         run.forEach((r, q) => {
           if (!t) sa = r.at; t += r.t; px += r.w + [...r.t].length * char;
-          if (r.sp || q === run.length - 1) { segs.push(pen ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
+          if (r.sp || q === run.length - 1) { segs.push(pen || trace === 'src' ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
         });
-        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char), px, f.x + f.w - S.right) : pen.cut(segs, char), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}) });
+        pages[k].lines.push({ f: fi, y: y + em * .86, size, tc: tr * size + char * MM / hs, hs: S.hs, segs: !pen ? segs : pen.room && j === us.length ? pen.tail(pen.cut(segs, char, trace), px, f.x + f.w - S.right) : pen.cut(segs, char, trace), font: S.font, ink: S.ink, ...(trace ? { at: us[i].at } : {}), ...(trace === 'src' ? { src: base + full - (R ? cutLen : raw.length) } : {}) });
         y += S.lead * PT; i = j; first = false;
       }
       if (over) break;
@@ -176,7 +176,7 @@
       pg.setTrimBox(b * MM, b * MM, w * MM, h * MM); pg.setBleedBox(0, 0, (w + 2 * b) * MM, (h + 2 * b) * MM);
       const at = (x, y) => `${F((x + b) * MM)} ${F((h - y + b) * MM)}`;
       const text = (font, size, tc, x, y, t, hs = 100) => { const u = used.get(font), n = 'F' + [...used.keys()].indexOf(font); Fs[n] = u.ref; ops.push(`BT /${n} ${F(size)} Tf ${F(tc)} Tc ${hs === 100 ? '' : `${F(hs)} Tz `}${at(x, y)} Td <${u.enc(t)}> Tj ${hs === 100 ? '' : '100 Tz '}ET`); };
-      const Xs = {}, pics = []; for (const [q, cap] of p.pics || []) { const ref = await photo(d, q.f); if (ref) { Xs['P' + q.f] = ref; ops.push(root.HKPhoto.ops(q, 'P' + q.f, at, F)); } if (cap) pics.push(cap); }
+      const Xs = {}, pics = []; for (const [q, cap] of p.pics || []) { const ref = q.box ? null : await photo(d, q.f); if (ref) { Xs['P' + q.f] = ref; ops.push(root.HKPhoto.ops(q, 'P' + q.f, at, F)); } if (cap) pics.push(cap); }
       if (p.lines?.length || p.pics?.length) {
         const paint = i => { if (i === paint.on) return; paint.on = i; ops.push(`${inkCmyk(i).map(v => F(v / 100)).join(' ')} k`); };
         const fr = areas(m, p.side, w);

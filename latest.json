@@ -1,9 +1,9 @@
 {
- "version": "3.0.21",
+ "version": "3.0.22",
  "shell": "1.1.0",
- "notes": "종이·별색: 두성종이 종이 목록 파일(.json)을 불러와 282종을 이름으로 찾아 고르기. 종류에 한지와 트레싱지 추가",
+ "notes": "마스터 미리 짜기를 팝업으로: 1단·2단을 고르는 대신 글 상자를 끌어 그리고 옮기고 크기를 바꿔 마스터를 직접 짬",
  "files": {
-  "index.html": "628d87f859b18a03ca0b710cda2fd9e2a35a16d60dea83cba885531c621e6e2e",
+  "index.html": "3346b752c7bfe9955e262240bd64a39d96a1d6f16e55a2cdd128c25b68da65b9",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

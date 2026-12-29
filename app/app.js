@@ -15,11 +15,13 @@ const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direc
 
 
 /* ---------- 책 ---------- */
-let store = { cur: '', books: [] }, saved = true;
+/* 샘플 책(nalgae.js): 처음 여는 사람에게는 책장에 놓아 두고, 이미 책이 있는 사람에게는 책장 끝에서 꺼내 볼 수 있게만 한다. 치우거나 지우면 다시 놓지 않는다 */
+const SAMPLE = 'makpan-sample';
+let store = { cur: '', books: [] }, saved = true, fresh = null;
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) store = { cur: s.cur, books: s.books.map(K.clean) }; } catch (e) { console.error(e); }
 if (!store.books.length) {
   let old = {}; try { old = JSON.parse(localStorage.getItem('harikomi-v1') || '{}') || {}; } catch {}
-  delete old.range; store.books = [K.exampleBook(today(), old)];
+  delete old.range; if (Object.keys(old).length || localStorage[SAMPLE] === 'off') store.books = [K.exampleBook(today(), old)]; else store.books = [fresh = HKNalgae.make(K, today())];
 }
 let B, st, snap = '', undo = [];
 /* 원고와 일정은 book.js가, 하리꼬미 설정은 여기서 지킨다: 기본값과 종류가 다른 값은 버린다 */
@@ -2157,6 +2159,8 @@ $('gkeyform').onsubmit = async e => {
 
 /* ---------- 책장 ---------- */
 let armed = '';
+const putSample = async b => { for (const p of HKNalgae.pics) await files('readwrite', s => s.put({ name: p.name, bytes: p.bytes() }, `${b.id}/pic/${p.f}`)); return b; };
+const hasSample = () => store.books.some(b => b.sample);
 /* 표지 템플릿을 쓰는 책은 그 앞표지를, 비운 책은 흰 종이에 제목을. 글꼴이 아직이면 불러온 뒤 다시 그린다 */
 function shelfArt(b, x) {
   const t = HKCovers.list.find(q => q.id === x.cvId); if (!t || !t.need.every(f => faces.has(f))) return `><b>${esc(b.title)}</b>`;
@@ -2164,18 +2168,22 @@ function shelfArt(b, x) {
 }
 async function shelfFaces() { const need = new Set(store.books.flatMap(b => HKCovers.list.find(q => q.id === settings(b.set).cvId)?.need || [])); let got = false; for (const f of need) if (!faces.has(f)) { await loadFace(f); got = true; } if (got && !$('shelf').hidden) drawShelf(); }
 function drawShelf() {
-  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"${shelfArt(b, x)}</span></button><h3>${esc(b.title)}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('');
+  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"${shelfArt(b, x)}</span></button><h3>${esc(b.title)}${b.sample ? '<small class="smp">샘플 책</small>' : ''}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('') + (hasSample() || localStorage[SAMPLE] === 'off' ? '' : `<article class="bk smpc"><button type="button" class="cv" data-do="sample"><span style="aspect-ratio:128/188"><b>날개</b><small>이상</small></span></button><h3>샘플 책</h3><p>글, 그림, 일정, 가공까지 채운 책을 꺼내 볼 수 있습니다. 지금 있는 책은 그대로입니다.</p><div><button type="button" data-do="sample">꺼내 보기</button><button type="button" data-do="nosample">치우기</button></div></article>`);
+  $('getsample').hidden = hasSample() || localStorage[SAMPLE] !== 'off';
 }
+async function takeSample() { if (hasSample()) return; localStorage.removeItem(SAMPLE); const b = await putSample(HKNalgae.make(K, today())); store.books.push(b); await openBook(b); }
+$('getsample').onclick = takeSample;
 $('shelfbtn').onclick = () => { armed = ''; keep(); drawShelf(); drawVault(); $('shelf').hidden = false; $('closeshelf').focus(); shelfFaces(); };
 $('closeshelf').onclick = () => { $('shelf').hidden = true; $('shelfbtn').focus(); };
 $('books').onclick = async e => {
-  const act = e.target.closest('[data-do]')?.dataset.do, b = store.books.find(b => b.id === e.target.closest('.bk')?.dataset.b); if (!act || !b) return;
+  const act = e.target.closest('[data-do]')?.dataset.do; if (act === 'sample') return takeSample(); if (act === 'nosample') { localStorage[SAMPLE] = 'off'; drawShelf(); return $('getsample').focus(); }
+  const b = store.books.find(b => b.id === e.target.closest('.bk')?.dataset.b); if (!act || !b) return;
   if (act === 'open') return b === B ? $('closeshelf').click() : openBook(b);
   if (act === 'out') { try { await saveFile(`${b.title}.makpan`, await bookBytes(b), 'application/zip'); } catch (err) { console.error(err); hint('내보내지 못했습니다.'); } return; }
-  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); await copyFiles(b.id, c.id); }
+  if (act === 'copy') { const c = K.clean({ ...JSON.parse(JSON.stringify(b)), sample: '', id: K.id(), title: `${b.title} 사본` }); store.books.splice(store.books.indexOf(b) + 1, 0, c); await copyFiles(b.id, c.id); }
   if (act === 'del') {
     if (armed !== b.id) { armed = b.id; drawShelf(); document.querySelector('.arm').focus(); return; }
-    armed = ''; store.books.splice(store.books.indexOf(b), 1); await dropBook(b.id);
+    armed = ''; store.books.splice(store.books.indexOf(b), 1); await dropBook(b.id); if (b.sample && !hasSample()) localStorage[SAMPLE] = 'off';
     if (b === B) { if (!store.books.length) store.books.push(K.newBook('새 책', 148, 210)); await openBook(store.books[0]); $('shelf').hidden = false; }
   }
   keep(); drawShelf();
@@ -2303,5 +2311,5 @@ window.harikomiApp?.alive?.();
 const INTRO = 'harikomi-intro'; $('introon').checked = localStorage[INTRO] !== 'off'; $('introon').onchange = e => { e.stopPropagation(); localStorage[INTRO] = e.target.checked ? 'on' : 'off'; };
 $('introgo').onclick = () => { $('guide').close(); HKIntro.play(); };
 if (localStorage[INTRO] !== 'off' && !navigator.webdriver) HKIntro.play(); // 동작 줄이기에서는 멈춘 글자만 잠깐 보인다
-openBook(B).then(() => window.harikomiApp?.ready()).catch(e => { $('sum').textContent = '프로그램을 시작하지 못했습니다. 페이지를 새로 고쳐 주세요.'; console.error(e); });
+(fresh ? putSample(fresh) : Promise.resolve()).then(() => openBook(B)).then(() => { if (fresh) hint('이상의 「날개」로 채운 샘플 책입니다. 탭을 차례로 눌러 둘러보고, 새 책은 책장에서 만드세요.'); window.harikomiApp?.ready(); }).catch(e => { $('sum').textContent = '프로그램을 시작하지 못했습니다. 페이지를 새로 고쳐 주세요.'; console.error(e); });
 }

@@ -14,7 +14,7 @@
     let f = null, m = null, S, lead, size, after, rows = [], total = 0, queue = []; const memo = new Map();
     const lay = (id, no, from) => {
       const key = `${id}/${no}/${from}/${m.id}/${f.w}`; if (memo.has(key)) return memo.get(key);
-      const text = `${no}${X.tail} ${X.fn[id]}`.slice(from), M = { ...m, ...S, ...(from ? { indent: 0 } : {}), styles: {}, mirror: true, pad: 0, R: [{ x: 0, y: 0, w: f.w, h: 1e7 }], L: [] };
+      const text = `${no}${X.tail} ${X.fn[id]}`.slice(from), M = { ...m, ...S, ...(from ? { indent: 0 } : {}), styles: {}, mirror: true, pad: 0, va: 'top', R: [{ x: 0, y: 0, w: f.w, h: 1e7 }], L: [] };
       const l = compose(text, { masterAt: () => M, sideAt: () => 'R', faceOf, w: f.w, trace: true }).pages[0].lines.map(q => ({ ...q, at: q.at + from })); memo.set(key, l); return l;
     };
     const height = (n, gaps) => n ? lead + n * lead - (lead - size) + gaps * after : 0; // 첫 lead는 본문과 떼는 자리. 선도 여기에 긋는다

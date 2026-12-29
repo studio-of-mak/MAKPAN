@@ -83,7 +83,7 @@ function HKRichUI(c) {
 
   /* ---------- 오른쪽 칸 ---------- */
   function side() {
-    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = tocCard() + (HKToc.auto(c.item()) ? '' : styleCard() + noteCard()); $('pside').prepend(box);
+    const box = document.createElement('div'); box.id = 'rtside'; box.innerHTML = tocCard() + (HKToc.auto(c.item()) ? '' : styleCard()); if (box.innerHTML) $('pside').prepend(box); if (!HKToc.auto(c.item())) $('pside').insertAdjacentHTML('beforeend', noteCard()); // 각주는 단락 속성 아래에
   }
   function styleCard() {
     const s = styles().find(q => q.id === now().s); if (!s) return '';

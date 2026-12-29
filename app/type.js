@@ -3,7 +3,11 @@
 (function (root) {
   const X = typeof module !== 'undefined' && module.exports ? require('./rich.js') : root.HKRich, N = typeof module !== 'undefined' && module.exports ? require('./note.js') : root.HKNote;
   if (typeof module !== 'undefined' && module.exports) root.HKPhoto = require('./photo.js');
+  const HY = typeof module !== 'undefined' && module.exports ? require('./hyphen.js') : root.HKHyphen;
   const MM = 72 / 25.4, PT = 1 / MM;
+  /* 정렬. 양끝 맞추기는 마지막 줄을 어디에 두는지로 넷, in과 out은 책등 쪽과 바깥쪽(면에 따라 왼쪽이나 오른쪽이 된다) */
+  const ALIGN = ['justify', 'left', 'center', 'right', 'jcenter', 'jright', 'jall', 'in', 'out'], LAST = { justify: 'left', jcenter: 'center', jright: 'right', jall: 'all' };
+  const spineward = m => /^(in|out)$/.test(m.align) || Object.values(m.styles || {}).some(s => /^(in|out)$/.test(s.align));
   const NO_START = new Set([..."!%),.:;?]}¢°’”†‡℃〆〉》」』】〕…‥·、。々〜～！％），．：；？］｝"]), NO_END = new Set([..."([{£¥‘“〈《「『【〔（［｛"]);
   const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
 
@@ -34,7 +38,7 @@
 
   /* 단락 스타일. 본문은 마스터에 적은 값 그대로이고, 나머지는 본문에서 끌어낸 값 위에 그 마스터에서 고친 값(m.styles)을 얹는다.
      그래서 본문 글꼴을 바꾸면 따로 고치지 않은 소제목도 함께 바뀐다. more는 문단 하나에만 준 속성 */
-  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk', 'ink'];
+  const PROPS = ['font', 'size', 'lead', 'track', 'hs', 'align', 'indent', 'left', 'right', 'gap', 'after', 'brk', 'hyph', 'ink'];
   const FROM = {
     head: m => ({ size: m.size * 1.25, lead: m.lead * 1.25, gap: m.lead * .5, after: m.lead * .15, indent: 0, align: m.align === 'center' ? 'center' : 'left', keep: true }),
     quote: m => ({ size: m.size * .92, lead: m.lead * .92, gap: m.lead * .5, after: m.lead * .5, indent: 0, left: m.size * 2 * PT }),
@@ -49,7 +53,7 @@
   };
   /* 각주와 자동 차례의 두 단계 */
   const MORE = {
-    foot: m => { const size = Math.round(Math.min(8, m.size * .78) * 10) / 10; return { size, lead: Math.round(size * 15.5) / 10, gap: 0, after: 0, indent: 0, left: 0, right: 0, align: m.align === 'justify' ? 'justify' : 'left' }; },
+    foot: m => { const size = Math.round(Math.min(8, m.size * .78) * 10) / 10; return { size, lead: Math.round(size * 15.5) / 10, gap: 0, after: 0, indent: 0, left: 0, right: 0, align: LAST[m.align] ? 'justify' : 'left' }; },
     toc: m => ({ font: BOLD[m.font] || m.font, size: m.size, lead: m.lead, gap: m.lead * .5, after: 0, indent: 0, align: 'left', brk: 'word' }),
     toc2: m => ({ size: m.size, lead: m.lead, gap: 0, after: 0, indent: 0, left: Math.round(m.size * PT * 12) / 10, align: 'left', brk: 'word' }),
   };
@@ -58,7 +62,7 @@
   const INK = { k: ['먹', '#1a1a1c', [0, 0, 0, 100]], k3: ['옅은 먹', '#bdbdc2', [0, 0, 0, 30]], navy: ['남색', '#22349b', [100, 90, 0, 0]], green: ['네온그린', '#39e01c', [65, 0, 100, 0]], blue: ['네온블루', '#12a5f5', [75, 15, 0, 0]], pink: ['분홍', '#f43fb0', [0, 85, 0, 0]], red: ['빨강', '#f03a37', [0, 92, 85, 0]], white: ['흰색', '#ffffff', [0, 0, 0, 0]] };
   const inkCss = i => (INK[i] || INK.k)[1], inkCmyk = i => (INK[i] || INK.k)[2];
   function styleOf(m, id = 'body', more) {
-    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false, ink: 'k' }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
+    const s = { hs: 100, left: 0, right: 0, after: 0, keep: false, ink: 'k', hyph: 'off' }; for (const k of PROPS) if (m[k] !== undefined) s[k] = m[k];
     if (id !== 'body') Object.assign(s, (m.v === 2 ? FROM2 : FROM)[id]?.(m), m.styles?.[id]);
     if (more) for (const k of PROPS) if (more[k] !== undefined) s[k] = more[k];
     return s;
@@ -89,8 +93,17 @@
     // 각주는 영역 아래 끝에 걸친 이미지의 위에 놓는다
     const low = f => { let h = f?.h; for (const q of f ? hs : []) if (q.x < f.x + f.w && q.x + q.w > f.x && q.y + q.h > f.y + f.h - 2 * m.lead * PT && q.y - f.y > 4 * m.lead * PT) h = Math.min(h, q.y - f.y); return f && h < f.h ? { ...f, h } : f; };
     const skip = () => { const nx = fi + 1 === sb ? fi + 2 : fi + 1; if (nx >= fr.length) return page(); if (sb < 0) foot?.close(pages[k].lines, fi); fi = nx; y = 0; if (sb < 0) foot?.open(m, low(fr[fi])); return true; }; // 다음 영역으로
+    /* 글상자 안의 세로 자리(m.va). 각주는 제자리에 두고, 이미지를 피해 앉은 쪽은 줄 길이가 어긋나므로 그대로 둔다. 고르게 벌리기는 글이 다음 상자로 이어진 상자에서만 */
+    function settle(p, m, q) {
+      if (!m.va || m.va === 'top' || holes(q).length) return; const fr = areas(m, sideAt(q), w), last = Math.max(-1, ...p.lines.filter(l => !l.fn).map(l => l.f)), end = q === pages.length - 1;
+      fr.forEach((f, i) => {
+        if (m.sb === i) return; const l = p.lines.filter(l => l.f === i && !l.fn); if (!l.length) return; const low = Math.min(f.h, ...p.lines.filter(l => l.f === i && l.rule).map(l => l.y - m.lead * PT * .4)), free = low - Math.max(...l.map(l => l.y + l.size * PT * .14)); if (free <= 0) return;
+        const ys = [...new Set(l.map(l => l.y))].sort((a, b) => a - b); for (const r of l) r.y += m.va === 'center' ? free / 2 : m.va === 'bottom' ? free : end && i === last || ys.length < 2 ? 0 : free * ys.indexOf(r.y) / (ys.length - 1);
+      });
+    }
     fopen();
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
+    let ladder = 0; // 하이픈으로 끝난 줄이 잇달아 몇인지. 셋까지만
     const slot = (f, tall, least) => { let l = [[0, f.w]]; for (const q of hs) if (q.y < f.y + y + tall - 1e-6 && q.y + q.h > f.y + y + 1e-6) l = l.flatMap(([a, b]) => [[a, Math.min(b, q.x - f.x)], [Math.max(a, q.x + q.w - f.x), b]].filter(r => r[1] - r[0] > .01)); const b = l.reduce((a, r) => r[1] - r[0] > a[1] - a[0] + 1e-6 ? r : a, [0, 0]); return b[1] - b[0] >= Math.min(f.w, least) - 1e-6 ? { x: b[0], w: b[1] - b[0] } : null; };
     const room = (size, need, lead) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= (foot?.used && sb < 0 ? low(f).h - foot.used : f.h) + 1e-6) { const s = hs.length ? slot(f, size * PT, size * PT * 5) : { x: 0, w: f.w }; if (s) return s; y += lead * PT; continue; } if (!skip()) return null; } };
     for (let at = 0; at < paras.length; at++) {
@@ -104,11 +117,16 @@
         const f = room(S.size, S.keep && first ? m.lead * PT * 1.4 : 0, S.lead); if (!f) break;
         if (m !== was) { S = styleOf(m, sid, own); was = m; } if (first) starts[at] = k;
         const size = S.size, em = size * PT, hs = S.hs / 100, tr = S.track / 100, A = faceOf(S), pen = R && X.pen(R, S, faceOf), wd = pen ? pen.wd : t => { let v = 0; for (const c of t) v += A.adv(c) + tr; return v * em * hs; }, spw = (A.adv(' ') + tr) * em * hs;
-        const ind = S.left + (first && (S.align === 'justify' || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right - (pen ? pen.room : 0));
-        const run = []; let x = 0, j = i;
+        const ind = S.left + (first && (LAST[S.align] || S.align === 'left') ? S.indent * em : 0), W = Math.max(.1, f.w - ind - S.right - (pen ? pen.room : 0));
+        const run = []; let x = 0, j = i, halved = null;
         while (j < us.length) {
           const uw = wd(us[j].t, us[j].at), gap = run.length ? run[run.length - 1].sp * spw : 0;
-          if (x + gap + uw - tr * em > W + 1e-6) break;
+          if (x + gap + uw - tr * em > W + 1e-6) {
+            // 하이픈 넣기: 들어가는 만큼만 남기고 나머지는 다음 줄로. 뒤에 붙는 '-'는 원고에 없는 글자라 자리(at)를 옮기지 않는다
+            const u = us[j], cut = S.hyph === 'on' && ladder < 3 ? HY.cuts(u.t).reverse().find(q => x + gap + wd(u.t.slice(0, q), u.at) + (A.adv('-') + tr) * em * hs - tr * em * hs <= W + 1e-6) : 0;
+            if (cut) { halved = u; const v = wd(u.t.slice(0, cut), u.at) + (A.adv('-') + tr) * em * hs; x += gap; run.push({ t: u.t.slice(0, cut) + '-', sp: 0, x, w: v, at: u.at }); x += v; us.splice(j, 1, { ...u, t: u.t.slice(0, cut), sp: 0 }, { ...u, t: u.t.slice(cut), at: u.at + cut }); j++; }
+            break;
+          }
           x += gap; run.push({ t: us[j].t, sp: us[j].sp, x, w: uw, at: us[j].at }); x += uw; j++;
         }
         if (!run.length) { // 한 덩어리가 한 줄보다 길면 글자에서 끊는다
@@ -116,16 +134,17 @@
           if (n < cs.length) us.splice(j, 1, { t: cs.slice(0, n).join(''), sp: 0, at: a0 }, { t: cs.slice(n).join(''), sp: us[j].sp, at: p });
           run.push({ t: us[j].t, sp: us[j].sp, x: 0, w: v, at: a0 }); x = v; j++;
         }
-        if (R?.refs) { const n = foot.refs(R, run); if (n.length && !foot.take(n, y + em, y > 0)) { if (!skip()) break; continue; } } // 주가 들어갈 자리가 없으면 줄을 다음 영역으로
+        if (R?.refs) { const n = foot.refs(R, run); if (n.length && !foot.take(n, y + em, y > 0)) { if (halved) us.splice(j - 1, 2, halved); if (!skip()) break; continue; } } // 주가 들어갈 자리가 없으면 줄을 다음 영역으로
+        ladder = halved ? ladder + 1 : 0;
         x -= tr * em * hs; // 마지막 글자 뒤의 자간은 폭에 넣지 않는다
         // 양끝 맞추기: 낱말 사이를 먼저 벌리고, 반 글자를 넘는 몫은 자간으로 나눈다
         let extra = W - x, char = 0, space = 0; const segs = [];
-        const justify = S.align === 'justify' && j < us.length && extra > 0;
+        const flat = S.align === 'in' || S.align === 'out' ? (S.align === 'in') === (sideAt(k) === 'R') ? 'left' : 'right' : LAST[S.align] || S.align, justify = LAST[S.align] && (j < us.length || flat === 'all') && extra > 0;
         if (justify) {
           let sp = 0, n = 0; run.forEach((r, q) => { n += [...r.t].length; if (q < run.length - 1) sp += r.sp; }); n += sp;
           space = sp ? Math.min(extra / sp, em * .5) : 0; if (n > 1) char = Math.max(0, extra - space * sp) / (n - 1);
         }
-        let px = f.x + ind + (S.align === 'center' ? extra / 2 : S.align === 'right' ? extra : 0), t = '', sx = px, sa = 0;
+        let px = f.x + ind + (justify ? 0 : flat === 'center' ? extra / 2 : flat === 'right' ? extra : 0), t = '', sx = px, sa = 0;
         run.forEach((r, q) => {
           if (!t) sa = r.at; t += r.t; px += r.w + [...r.t].length * char;
           if (r.sp || q === run.length - 1) { segs.push(pen ? { t, x: sx, at: sa } : { t, x: sx }); px += r.sp * (spw + space + char); t = ''; sx = px; }
@@ -137,6 +156,7 @@
       y += S.after * PT;
     }
     if (foot) { while (!over && foot.rest() && skip()); fclose(); }
+    for (let q = 0; q < pages.length; q++) settle(pages[q], masterAt(q), q);
     return { pages, over, empty: over && dead > 40, starts };
   }
 
@@ -260,6 +280,6 @@
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   }
 
-  const api = { unzip, MM, PT, INK, inkCss, inkCmyk, PROPS, styleOf, nameOf, face, units, frames, area, areas, grid, compose, draw, folio, manuscript };
+  const api = { unzip, MM, PT, INK, inkCss, inkCmyk, PROPS, ALIGN, spineward, styleOf, nameOf, face, units, frames, area, areas, grid, compose, draw, folio, manuscript };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Type = api;
 })(typeof self !== 'undefined' ? self : this);

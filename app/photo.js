@@ -54,7 +54,7 @@
   /* 캡션을 그림 아래에 그림 폭으로 앉힌다. { x, y, w, h, lines, m } m은 줄의 자리를 읽을 때 쓰는 영역 */
   function caption(q, m, faceOf) {
     if (!q.cap.trim()) return null; const t = T(), text = q.cap.replace(/\s+$/, ''), ps = {}; text.split('\n').forEach((_, i) => { ps[i] = { s: q.cst }; });
-    const f = { x: q.x, y: q.y + q.h + q.cgap, w: q.w, h: 3000 }, box = { ...m, pad: 0, mirror: false, R: [f], L: [f] }, lines = t.compose(text, { masterAt: () => box, sideAt: () => 'R', faceOf, w: 1, limit: 1, ps }).pages[0].lines, s = t.styleOf(m, q.cst), end = lines.at(-1);
+    const f = { x: q.x, y: q.y + q.h + q.cgap, w: q.w, h: 3000 }, box = { ...m, pad: 0, va: 'top', mirror: false, R: [f], L: [f] }, lines = t.compose(text, { masterAt: () => box, sideAt: () => 'R', faceOf, w: 1, limit: 1, ps }).pages[0].lines, s = t.styleOf(m, q.cst), end = lines.at(-1);
     return { ...f, h: end ? end.y + s.size * t.PT * .25 : 0, lines, m: box };
   }
   /* 글이 피해야 할 네모들 */

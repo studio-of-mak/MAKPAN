@@ -1,9 +1,9 @@
 {
- "version": "3.0.10",
+ "version": "3.0.11",
  "shell": "1.1.0",
- "notes": "책 파일로 저장했다가 다시 불러온 샘플 책에서 표지가 빠지던 것 고침",
+ "notes": "3D로 보기에 삽지: 가공 탭에 적은 자리와 크기대로 끼워져 책장처럼 따로 넘어가고, 삽지마다 앞뒤 그림을 넣을 수 있음",
  "files": {
-  "index.html": "cb2293c3ba4e069a1bf8482c4b81fbecd9cae8b76a7894bd59a645e677865ba6",
+  "index.html": "360e2f3988a4c060616565993498d83dfdc1ed26faa4d7d47e64cd2ef4616761",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

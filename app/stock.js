@@ -120,7 +120,7 @@
   };
   const paper = (type = 'mojo', more = {}) => ({ type, name: '', gsm: TYPES[type][6], mm: '', color: TYPES[type][1], link: '', tile: '', ds: '', ...more });
   const mmOf = p => p.mm === '' ? Math.round(p.gsm * TYPES[p.type][3]) / 1000 : p.mm, nameOf = p => p.name || TYPES[p.type][0];
-  const fresh = () => ({ body: paper(), cover: paper('snow', { gsm: 250 }), own: '', way: 'cmyk', neon: ['', '', ''], under: false, rules: [], tray: [] });
+  const fresh = () => ({ body: paper(), cover: paper('snow', { gsm: 250 }), own: '', way: 'cmyk', neon: ['', '', ''], under: false, rules: [], tray: [], spots: [] });
   /* 책 한 권: { pages, w, h, binding, flap }. 풀, 실, 철심, 코팅의 무게는 넣지 않는다 */
   function weigh(b, S) {
     const loose = b.binding === 'nup', bound = b.binding === 'perfect' || b.binding === 'sewn', leaves = loose ? 1 : Math.ceil(b.pages / 2), body = leaves * b.w * b.h / 1e6 * S.body.gsm, inner = leaves * mmOf(S.body), own = !loose && (S.own === '' ? bound : S.own);
@@ -152,13 +152,14 @@
     const g = q.g.length ? (q.g.includes(was.gsm) ? was.gsm : q.g.reduce((a, b) => Math.abs(b - was.gsm) < Math.abs(a - was.gsm) ? b : a)) : was.gsm, c = q.c[ci];
     return { ...paper(q.t), gsm: g, mm: q.g.length || !q.m.length ? '' : q.m[0], color: c?.[1] || q.c0, name: (c ? `${q.n} ${c[0]}` : q.n).slice(0, 60), link: q.link, ds: q.id };
   }
+  const Spot = () => typeof module !== 'undefined' && module.exports ? require('./spot.js') : root.HKSpot;
   /* 저장된 내용을 믿고 쓸 수 있는 꼴로. 한 번도 고치지 않은 책은 null */
   function clean(x) {
     if (!x || typeof x !== 'object') return null; const f = fresh(), hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d, str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', num = (v, d, a, b) => v !== '' && v !== null && Number.isFinite(+v) ? cap(+v, a, b) : d;
     const P = (p, d) => { if (!p || typeof p !== 'object') return d; const t = Object.hasOwn(TYPES, p.type) ? p.type : d.type; return { type: t, name: str(p.name, 60), gsm: num(p.gsm, TYPES[t][6], 20, 1500), mm: num(p.mm, '', .01, 5), color: hex(p.color, TYPES[t][1]), ds: /^\d{1,12}$/.test(p.ds) ? p.ds : '', link: /^https?:\/\//i.test(p.link) ? str(p.link, 500) : '', tile: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.tile) && p.tile.length < 9e4 ? p.tile : '' }; };
     const amt = v => num(v, 0, 0, 1), chip = c => { const n = tidy(str(c?.n, 80)) || '색'; if (Array.isArray(c?.lab) && c.lab.length === 3 && c.lab.every(Number.isFinite)) return { n, lab: LAB(c.lab) }; const o = { n }; if (c?.neon && typeof c.neon === 'object') o.neon = Object.fromEntries(['p', 'y', 'c'].filter(k => amt(c.neon[k])).map(k => [k, amt(c.neon[k])])); if (Array.isArray(c?.cmyk) && c.cmyk.length === 4) o.cmyk = c.cmyk.map(amt); return o.neon || o.cmyk ? o : null; };
     return { body: P(x.body, f.body), cover: P(x.cover, f.cover), own: typeof x.own === 'boolean' ? x.own : '', way: Object.hasOwn(WAYS, x.way) ? x.way : 'cmyk', neon: [0, 1, 2].map(i => hex(x.neon?.[i], '')), under: !!x.under, tray: (Array.isArray(x.tray) ? x.tray : []).slice(0, 24).map(chip).filter(Boolean),
-      rules: (Array.isArray(x.rules) ? x.rules : []).slice(0, 24).map(r => ({ from: hex(r?.from, ''), tol: num(r?.tol, 12, 2, 60), on: r?.on !== false, to: chip(r?.to) })).filter(r => r.from && r.to) };
+      rules: (Array.isArray(x.rules) ? x.rules : []).slice(0, 24).map(r => ({ from: hex(r?.from, ''), tol: num(r?.tol, 12, 2, 60), on: r?.on !== false, to: chip(r?.to) })).filter(r => r.from && r.to), spots: Spot() ? Spot().clean(x.spots, chip) : [] };
   }
 
   /* ---------- 결 ----------
@@ -201,10 +202,10 @@
   /* 인쇄소에 보낼 글. 모르는 값은 어림이라고 적는다 */
   function brief(S, b, W) {
     const P = (t, p) => `- ${t}: ${nameOf(p)} ${p.gsm}g, 한 장 ${mmOf(p)}mm${p.mm === '' ? ' (어림)' : ''}${p.link ? `\n  ${p.link}` : ''}`, l = [`‘${b.title}’ 종이와 색`, '', P('본문 종이', S.body)]; if (W.own) l.push(P('표지 종이', S.cover));
-    const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
+    const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); l.push(...Spot().brief(S.spots || [], S.way)); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
   }
 
-  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
+  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
   /* ---------- 화면 ----------
      A는 app.js가 넘긴 것: B, st(지금 값), H, HKPick, esc, opt, hint, update, visit, files, book()(쪽수와 판형), list()(본문 자리마다의 쪽), page(no, px), cover()(표지 쪽들), coverPage(no, px), name(자리) */
   function mount(A) {
@@ -213,15 +214,16 @@
     document.querySelector('#mode input[value=fx]').closest('label').insertAdjacentHTML('afterend', '<label><input class="vh" type="radio" name="tab" value="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v16H4zM10 8.500l4.500-4 4.500 4.500-9 9M12 20h8v-6h-3.500"/><path d="M7 16.500v.1"/></svg>종이·별색</label>');
     $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="stkpane" aria-label="종이와 별색"><div class="ph"><div><h2>종이·별색</h2><p>고른 종이와 인쇄 방식으로 이 책이 어떻게 보일지 어림합니다. 화면 색은 실제 인쇄와 다르니 마지막에는 꼭 종이 견본과 컬러칩으로 확인하세요.</p></div></div>
       <div id="stktools"></div><div id="stkview"><figure><figcaption>원본</figcaption><canvas></canvas></figure><figure><figcaption>예상 모습</figcaption><canvas></canvas></figure></div><p id="stksay" class="note" role="status"></p>
-      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
+      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt,.ai">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
     $('right').insertAdjacentHTML('beforeend', '<div id="stkside"></div>');
     const cfg = () => A.B.stock || fresh(), edit = f => { f(A.B.stock ||= fresh()); A.update(); }, sw = (c, S) => p3css(chipP3(c, S));
 
     /* ---------- 이 기기에만 두는 것: 불러온 견본과 내 종이 ---------- */
-    let libs = [], mine = [], cat = null, ready = null;
+    let libs = [], mine = [], cat = null, vine = {}, ready = null;
     const load = () => ready ||= (async () => {
       const keys = await A.files('readonly', s => s.getAllKeys(IDBKeyRange.bound('stock/lib/', 'stock/lib/\uffff'))) || []; for (const k of keys) { const v = await A.files('readonly', s => s.get(k)); if (v?.chips?.length) libs.push({ key: k, name: v.name, chips: v.chips }); }
       const own = root.harikomiApp?.swatches; if (own) try { libs.unshift(...(await own.list()).map(l => ({ key: 'app/' + l.file, name: l.name, chips: l.chips, file: l.file }))); } catch (e) { console.warn(e); } // 설치 파일에 담아 준 견본
+      vine = await A.files('readonly', s => s.get('stock/vine')) || {};
       mine = (await A.files('readonly', s => s.get('stock/papers')) || []).map(p => clean({ body: p }).body);
       try { const c = await A.files('readonly', s => s.get('stock/catalog')); cat = c ? readCatalog(c) : null; } catch (e) { console.warn(e); cat = null; }
     })();
@@ -237,15 +239,17 @@
       el.innerHTML = `${top.map(p => `<button type="button" data-k="ds:${p.id}" aria-pressed="${p.id === k.ds}"><i style="--c:${p.c0}"></i><span>${esc(p.n)}<small>${esc(TYPES[p.t][0])}${p.g.length ? `, ${p.g[0]}${p.g.length > 1 ? `~${p.g[p.g.length - 1]}` : ''}g` : ''}${p.c.length > 1 ? `, ${p.c.length}색` : ''}</small></span></button>`).join('')}${hit.length > top.length ? `<p class="note">${hit.length - top.length}종이 더 있습니다. 이름을 더 적어 좁혀 주세요.</p>` : ''}${hit.length ? '' : '<p class="note">맞는 종이가 없습니다.</p>'}`;
     }
     async function bring(list) {
-      await load(); let last = null; const bad = [], lost = [];
+      await load(); let last = null, glow = 0; const bad = [], lost = [];
       for (const f of list) {
         try {
-          if (f.size > 3e7) throw new Error('크기'); const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
+          if (f.size > 3e7) throw new Error('크기');
+          if (/\.ai$/i.test(f.name)) { const P = Spot(), h = P.vineHex([P.readCustom(new Uint8Array(await f.arrayBuffer()))]); if (!Object.keys(h).length) throw new Error('형광 별색이 없음'); vine = { ...vine, ...h }; if (await A.files('readwrite', s => s.put(vine, 'stock/vine')) === null) lost.push(f.name); glow++; continue; } // 바인 원본에서는 형광의 화면값만 읽는다
+          const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
           if (await A.files('readwrite', s => s.put({ name: lib.name, chips: lib.chips }, lib.key)) === null) lost.push(lib.name); if (had) libs[libs.indexOf(had)] = lib; else libs.push(lib); last = lib;
         } catch (e) { console.warn(e); bad.push(f.name); }
       }
       if (last) { L.lib = list.length > 1 && libs.length > 1 ? 'all' : last.key; L.q = ''; L.more = 0; } if (A.st.tab === 'stock') chips(); const n = list.length - bad.length;
-      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
+      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', glow ? '바인 원본의 형광값을 별색 판에 씁니다.' : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
     }
 
     /* ---------- 미리보기 ---------- */
@@ -302,7 +306,7 @@
         $('stkchips').innerHTML = `${fits ? '' : `<p class="note">지금 인쇄 방식에는 ${NNAME[mix.key]} 잉크가 없습니다. <button type="button" class="link" data-k="fit:${way}">${WAYS[way][0]}으로 바꾸기</button></p>`}<div class="stkmix" role="group" aria-label="${mix.name}"><span></span>${tens.map(v => `<b>${v ? '' : mix.ink + ' '}${v * 10}</b>`).join('')}${tens.slice(1).map(s => `<b>${s * 10}</b>${tens.map(v => { const i = (s - 1) * 11 + v, c = shown[i]; return `<button type="button" data-k="put:${i}" class="${now && sameChip(now, c) ? 'on' : ''}" style="--c:${sw(c, S)}" title="${c.n}" aria-label="${c.n}"></button>`; }).join('')}`).join('')}</div><p class="note">세로는 ${NNAME[mix.key]}, 가로는 그 위에 겹치는 ${mix.ink}의 양(%)입니다. ${L.from ? '누르면 고른 색에 입힙니다.' : '누르면 대조에 놓습니다. 책에 입히려면 원본에서 바꿀 색을 먼저 누르세요.'} 화면 색은 어림값입니다.${SPOTS[S.way] ? ` 바인엑스트라컬러에 넘길 파일의 별색 이름은 ${SPOTS[S.way]}입니다.` : ''}</p>`; return;
       }
       $('stkchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && sameChip(now, c) ? ' on' : ''}${chipFits(c, S) ? '' : ' off'}"><button type="button" data-k="put:${i}" style="--c:${sw(c, S)}"><i></i><span title="${esc(from0(c))}">${esc(c.n)}</span>${D.has(c) ? `<small>ΔE ${D.get(c).toFixed(1)}</small>` : ''}</button><button type="button" class="stkadd" data-k="add:${i}" aria-label="${esc(c.n)} 대조에 더하기" title="대조에 더하기">+</button></div>`).join('')}</div>` : '<p class="note">맞는 견본이 없습니다.</p>') + (!near && all > shown.length ? `<button type="button" class="add" data-k="more">${all - shown.length}개 더 보기</button>` : '')
-        + (libs.length ? '' : '<p class="note stkhelp">가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
+        + (libs.length ? '' : '<p class="note stkhelp">팬톤 견본은 앱에 들어 있지 않습니다. 가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 직접 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
     }
 
     /* ---------- 옆 칸 ---------- */
@@ -374,7 +378,7 @@
     /* 누른 자리의 색. 두 그림 어느 쪽을 눌러도 원본의 색을 고른다 */
     $('stkview').addEventListener('click', e => { if (e.target.tagName !== 'CANVAS' || !seen) return; const r = e.target.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * seen.W), y = Math.floor((e.clientY - r.top) / r.height * seen.H), o = (cap(y, 0, seen.H - 1) * seen.W + cap(x, 0, seen.W - 1)) * 4, d = seen.px.data; if (d[o] > 250 && d[o + 1] > 250 && d[o + 2] > 250) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); L.from = rgbHex([d[o], d[o + 1], d[o + 2]].map(v => v / 255)); const near = cfg().rules.find(q => deltaE(hexLab(q.from), hexLab(L.from)) < 3); if (near) L.from = near.from; from(); trays(); chips(); });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock') paint(); }, 250); });
-    return { draw, bring };
+    return { draw, bring, libs: async () => { await load(); return libs; }, vine: async () => { await load(); return vine; } };
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}

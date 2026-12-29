@@ -7,13 +7,14 @@
 
   /* ---------- PDF 읽기 ---------- */
   const SPACE = new Set([0, 9, 10, 12, 13, 32]), DELIM = new Set([40, 41, 60, 62, 91, 93, 123, 125, 47, 37]);
-  /* 쪽의 그리는 명령을 하나씩: f(명령, 앞에 놓인 값들). 글자는 길이만 남긴다 */
+  /* 쪽의 그리는 명령을 하나씩: f(명령, 앞에 놓인 값들, 첫 값의 자리, 명령이 끝난 자리). 글자는 길이만 남긴다 */
   function read(b, f) {
-    let i = 0, args = []; const n = b.length, deep = [], put = v => { (deep.length ? deep.at(-1) : args).push(v); };
+    let i = 0, args = [], from = -1; const n = b.length, deep = [], put = v => { (deep.length ? deep.at(-1) : args).push(v); };
     while (i < n) {
       const c = b[i];
       if (SPACE.has(c)) { i++; continue; }
       if (c === 37) { while (i < n && b[i] !== 10 && b[i] !== 13) i++; continue; }
+      if (from < 0) from = i;
       if (c === 40) { let d = 1, s = ++i; while (i < n && d) { if (b[i] === 92) i++; else if (b[i] === 40) d++; else if (b[i] === 41) d--; i++; } put({ str: Math.max(0, i - 1 - s) }); continue; }
       if (c === 60 && b[i + 1] !== 60) { const s = ++i; while (i < n && b[i] !== 62) i++; put({ str: i++ - s }); continue; }
       if (c === 60 || c === 91) { i += c === 60 ? 2 : 1; deep.push([]); continue; }
@@ -25,8 +26,8 @@
       if (t === 'true' || t === 'false' || t === 'null') { put(null); continue; }
       if (t === 'BI') { args = []; continue; }
       if (t === 'ID') { // 명령 사이에 바로 적힌 작은 그림. 끝은 앞뒤가 빈칸인 EI
-        i++; while (i < n && !(b[i] === 69 && b[i + 1] === 73 && SPACE.has(b[i - 1]) && (i + 2 >= n || SPACE.has(b[i + 2])))) i++; i += 2; f('BI', args); args = []; continue; }
-      deep.length = 0; f(t, args); args = [];
+        i++; while (i < n && !(b[i] === 69 && b[i + 1] === 73 && SPACE.has(b[i - 1]) && (i + 2 >= n || SPACE.has(b[i + 2])))) i++; i += 2; f('BI', args, from, i); args = []; from = -1; continue; }
+      deep.length = 0; f(t, args, from, i); args = []; from = -1;
     }
   }
   const text = (b, s, e) => { let t = ''; for (; s < e; s++) t += String.fromCharCode(b[s]); return t; };

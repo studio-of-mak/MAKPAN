@@ -178,20 +178,21 @@
   const brief = (list, way) => { const l = live(list, way, {}); return l.length ? [`- 별색 판: ${platesOf(l).map(k => k.name).join(', ')}`, ...l.map(r => `  ${say(r.from)} → ${r.inks.map(k => `${k.name}${k.amt < 1 || k.process !== undefined ? ` ${Math.round(k.amt * 100)}%` : ''}`).join(' + ')}`)] : []; };
 
   /* ---------- 화면 ----------
-     종이·별색 화면의 두 번째 보기. A는 app.js가 넘긴 것: B, st, jobs, stock(견본), esc, opt, hint, update, name, list, cover, book, INK */
+     별색 화면. 종이 화면의 미리보기도 여기서 그려 두 화면의 색이 늘 같다. A는 app.js가 넘긴 것: B, st, jobs, stock(견본), esc, opt, hint, update, name, list, cover, book, INK */
   function mount(A) {
-    const $ = id => document.getElementById(id), T = S(), { esc, opt } = A, V = { cover: false, pos: -1, pure: false, from: '', lib: '', q: '', more: 0, off: new Set() };
+    const $ = id => document.getElementById(id), T = S(), { esc, opt } = A, W = A.stock.view, V = { get cover() { return W.cover; }, set cover(v) { W.cover = v; W.side = v ? 'cover' : 'body'; }, get pos() { return W.pos; }, set pos(v) { W.pos = v; }, pure: false, from: '', lib: '', q: '', more: 0, near: false, off: new Set() }; // 보는 쪽은 종이 화면과 함께 쓴다
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
-    $('stkpane').querySelector('.ph').insertAdjacentHTML('afterend', '<div id="spsw" class="stl two" role="group" aria-label="보기"><button type="button" data-sw="" aria-pressed="true">종이와 색 시험</button><button type="button" data-sw="1" aria-pressed="false">별색 판</button></div>');
-    $('stkpane').insertAdjacentHTML('beforeend', '<div id="sp"><div id="sptools"></div><div id="spplates" role="group" aria-label="볼 판"></div><canvas id="spview" aria-label="별색을 입힌 모습"></canvas><p id="spsay" class="note" role="status"></p><div class="stkh"><h3>별색 고르기</h3></div><div id="splib"></div><div id="spchips"></div></div>');
+    document.querySelector('#mode input[value=stock]').closest('label').insertAdjacentHTML('afterend', '<label><input class="vh" type="radio" name="tab" value="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a5 5 0 1 0 0 10A5 5 0 0 0 9 5zM15 9a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>별색</label>');
+    $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="spotpane" aria-label="별색"><div class="ph"><div><h2>별색</h2><p>책에 쓰인 색을 팬톤이나 바인 형광으로 정합니다. 오른쪽에서 색을 고르고 아래에서 번호를 누르면 저장하는 PDF에 그 이름의 별색 판이 들어갑니다.</p></div></div>
+      <div id="sptools"></div><div id="spplates" role="group" aria-label="볼 판"></div><canvas id="spview" aria-label="별색을 입힌 모습"></canvas><p id="spsay" class="note" role="status"></p><div id="sptray"></div><div class="stkh"><h3>별색 고르기</h3></div><div id="splib"></div><div id="spchips"></div></section>`);
     $('stkside').insertAdjacentHTML('afterend', '<div id="spside"></div>');
-    const cfg = () => A.B.stock || T.fresh(), spots = () => cfg().spots || [], edit = f => { const s = A.B.stock ||= T.fresh(); s.spots ||= []; f(s); A.update(); }, on = () => 'spot' in document.body.dataset;
+    const cfg = () => A.B.stock || T.fresh(), spots = () => cfg().spots || [], edit = f => { const s = A.B.stock ||= T.fresh(); s.spots ||= []; f(s); A.update(); };
 
     /* 형광값: 책에서 맞춘 색, 바인 원본 파일의 화면값, 어림값 차례 */
     let vine = {}, vined = null; const readVine = async () => { await (vined ||= bundled()); vine = { ...inApp, ...await A.stock.vine() }; }; let inApp = {}; const bundled = async () => { try { const l = []; for (const q of await A.stock.libs()) if (q.file) { const b = await root.harikomiApp.swatches.file(q.file); if (b) l.push(readCustom(b)); } inApp = vineHex(l); } catch (e) { console.warn(e); } };
     const neonHex = () => { const s = cfg(); return Object.fromEntries(['p', 'y', 'c'].map((k, i) => [k, s.neon[i] || vine[k] || T.p3Hex(T.neonOf({ neon: ['', '', ''] })[k])])); };
     const neonRgb = () => Object.fromEntries(Object.entries(neonHex()).map(([k, h]) => [k, rgbOf(h)])), rules = () => live(spots(), cfg().way, neonRgb()), tuned = () => { const h = neonHex(); return { ...cfg(), neon: [h.p, h.y, h.c] }; };
-    const chipP3 = c => T.chipP3(c, tuned()), sw = c => T.p3css(chipP3(c)), inkP3 = k => k.lab ? T.labP3(k.lab) : T.hexP3('#' + k.rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')), paperOf = () => V.cover ? cfg().cover : cfg().body;
+    const chipP3 = c => T.chipP3(c, tuned()), sw = c => T.p3css(chipP3(c)), inkP3 = k => k.lab ? T.labP3(k.lab) : T.hexP3('#' + k.rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')), seat = () => (views()[V.pos] || []).find(Boolean), paperOf = () => V.cover ? cfg().cover : A.stock.paperAt(seat()?.i ?? 0);
 
     /* ---------- 책에 쓰인 색 ---------- */
     let used = [], scanned = null;
@@ -209,30 +210,53 @@
     const ruleOf = key => spots().find(r => keyOf(r.from) === key);
 
     /* ---------- 미리보기 ---------- */
-    let job = 0, shot = null, seen = null;
+    let job = 0, shot = null, seen = null; const hex3 = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
     function views() { if (V.cover) { const c = A.cover(); return c.length ? [c] : []; } const l = A.list().map((no, i) => ({ no, i })); if (A.st.binding === 'nup') return l.map(q => [q]); const out = []; for (let i = -1; i < l.length; i += 2) { const p = [l[i] || null, l[i + 1] || null]; out.push(A.st.direction === 'rtl' ? p.reverse() : p); } return out; }
     async function raster(bytes, place, W, Hh) {
       const f = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh);
       try { for (const q of place) { const p = await f.getPage(q.n), v = p.getViewport({ scale: q.scale }), b = q.src.box, [ax, ay, bx, by] = v.convertToViewportRectangle([b.x, b.y, b.x + b.width, b.y + b.height]), t = document.createElement('canvas'); t.width = q.w; t.height = Hh; await p.render({ canvasContext: t.getContext('2d'), viewport: p.getViewport({ scale: q.scale, offsetX: (q.w - Math.abs(bx - ax)) / 2 - Math.min(ax, bx), offsetY: (Hh - Math.abs(by - ay)) / 2 - Math.min(ay, by) }) }).promise; g.drawImage(t, q.x, 0); } } finally { f.destroy(); }
       return g.getImageData(0, 0, W, Hh).data;
     }
-    async function paint(my) {
-      const all = views(), now = all[V.pos] || [], J = V.cover ? A.jobs.cover : A.jobs.body, cv = $('spview'); if (!now.length || !J.doc) { cv.width = cv.height = 0; return; }
-      const R = rules(), P = platesOf(R), { w, h } = A.book(), size = now.map(q => q?.w || w), W0 = size.reduce((a, b) => a + b, 0), H0 = now.find(q => q?.h)?.h || h, k = Math.min(1600, (cv.parentElement.clientWidth || 700) * Math.min(2, devicePixelRatio)) / W0, W = Math.round(W0 * k), Hh = Math.round(H0 * k);
-      const key = JSON.stringify([V.cover, now.map(q => q?.no), W, Hh, R.map(r => [r.from, r.tint, r.inks])]);
-      if (!shot || shot.key !== key || shot.doc !== J.doc) {
-        const phys = [...new Set(now.filter(q => q?.no).map(q => J.src[q.no - 1].no - 1))]; let x = 0; const place = []; now.forEach((q, i) => { const pw = Math.round(size[i] * k); if (q?.no) { const src = J.src[q.no - 1]; place.push({ n: phys.indexOf(src.no - 1) + 1, src, x: Math.round(x), w: pw, scale: Math.min(size[i] / src.w, H0 / src.h) * k / (72 / 25.4) }); } x += size[i] * k; });
-        const pic = async what => phys.length ? raster(await proof(PDFLib, J.doc, phys, what === 'orig' ? [] : R, what), place, W, Hh) : new Uint8ClampedArray(W * Hh * 4).fill(255), rest = await pic('rest'); if (my !== job) return;
-        const none = R.some(r => r.inks.some(q => q.process !== undefined)) ? await pic('none') : rest, px = {}; for (const q of P) { if (my !== job) return; px[q.name] = await pic(q.name); } if (my !== job) return; shot = { key, doc: J.doc, rest, none, px, W, Hh, pic, orig: null };
+    /* 지금 펼친 쪽을 판별로 그려 둔다. 별색 판과 원본은 같은 크기의 화소다 */
+    async function shoot(room, live) {
+      const now = views()[V.pos] || [], J = V.cover ? A.jobs.cover : A.jobs.body; if (!now.length || !J.doc) return null;
+      const R = rules(), P = platesOf(R), { w, h } = A.book(), size = now.map(q => q?.w || w), W0 = size.reduce((a, b) => a + b, 0), H0 = now.find(q => q?.h)?.h || h, k = Math.min(1600, room * Math.min(2, devicePixelRatio)) / W0, W = Math.round(W0 * k), Hh = Math.round(H0 * k);
+      const key = JSON.stringify([V.cover, now.map(q => q?.no), W, Hh, R.map(r => [r.from, r.tint, r.inks])]); if (shot && shot.key === key && shot.doc === J.doc) return shot;
+      const phys = [...new Set(now.filter(q => q?.no).map(q => J.src[q.no - 1].no - 1))]; let x = 0; const place = []; now.forEach((q, i) => { const pw = Math.round(size[i] * k); if (q?.no) { const src = J.src[q.no - 1]; place.push({ n: phys.indexOf(src.no - 1) + 1, src, x: Math.round(x), w: pw, scale: Math.min(size[i] / src.w, H0 / src.h) * k / (72 / 25.4) }); } x += size[i] * k; });
+      const pic = async what => phys.length ? raster(await proof(PDFLib, J.doc, phys, what === 'orig' ? [] : R, what), place, W, Hh) : new Uint8ClampedArray(W * Hh * 4).fill(255), rest = await pic('rest'); if (!live()) return null;
+      const none = R.some(r => r.inks.some(q => q.process !== undefined)) ? await pic('none') : rest, px = {}; for (const q of P) { if (!live()) return null; px[q.name] = await pic(q.name); } if (!live()) return null;
+      const s = { key, doc: J.doc, rest, none, px, P, W, Hh, H: Hh, k, now, size, orig: R.length ? null : rest }; s.raw = async () => s.orig ||= await pic('orig'); return shot = s;
+    }
+    /* 쪽마다 그 쪽의 종이에 찍은 모습. 별색은 그 위에 판마다 얹는다 */
+    async function onPaper(s, { off = new Set(), pure = false } = {}) {
+      const S = tuned(), base = off.has('4') ? new Uint8ClampedArray(s.rest.length).fill(255) : s.rest, full = new Uint8ClampedArray(base.length); let at = 0;
+      for (let i = 0; i < s.now.length; i++) {
+        const x0 = Math.round(at), x1 = i === s.now.length - 1 ? s.W : Math.round(at += s.size[i] * s.k), w = x1 - x0, one = new Uint8ClampedArray(w * s.Hh * 4), q = s.now[i], p = V.cover ? S.cover : A.stock.paperAt(q?.i ?? (s.now.find(Boolean)?.i ?? 0)); for (let y = 0; y < s.Hh; y++) one.set(base.subarray((y * s.W + x0) * 4, (y * s.W + x1) * 4), y * w * 4);
+        const o = T.print(one, w, s.Hh, S, p, s.k, await A.stock.tileOf(p).catch(() => null), pure); for (let y = 0; y < s.Hh; y++) full.set(o.subarray(y * w * 4, (y + 1) * w * 4), (y * s.W + x0) * 4);
       }
-      const s = cfg(), white = V.off.has('4'), base = white ? new Uint8ClampedArray(shot.rest.length).fill(255) : shot.rest, printed = T.print(base, W, Hh, { ...s, way: VINE[s.way] ? s.way : 'cmyk', rules: [] }, paperOf(), k, null, V.pure);
-      const out = compose(printed, shot.none, P.filter(q => !V.off.has(q.name)).map(q => ({ px: shot.px[q.name], ink: inkP3(q) })), { color: (r, g, b, o) => { o[0] = r / 255; o[1] = g / 255; o[2] = b / 255; } });
-      cv.width = W; cv.height = Hh; const g = cv.getContext('2d', matchMedia('(color-gamut: p3)').matches ? { colorSpace: 'display-p3' } : {}); g.putImageData(new ImageData(out, W, Hh, { colorSpace: 'display-p3' }), 0, 0); let x = 0; now.forEach((q, i) => { if (!q) g.clearRect(x, 0, size[i] * k, Hh); x += size[i] * k; });
-      seen = { W, Hh };
+      return compose(full, s.none, s.P.filter(q => !off.has(q.name)).map(q => ({ px: s.px[q.name], ink: inkP3(q) })), { color: (r, g, b, o) => { o[0] = r / 255; o[1] = g / 255; o[2] = b / 255; } });
+    }
+    const wide = matchMedia('(color-gamut: p3)').matches;
+    function put2(cv, s, data, p3) { cv.width = s.W; cv.height = s.Hh; const g = cv.getContext('2d', p3 && wide ? { colorSpace: 'display-p3' } : {}); g.putImageData(new ImageData(data, s.W, s.Hh, p3 ? { colorSpace: 'display-p3' } : {}), 0, 0); let x = 0; s.now.forEach((q, i) => { if (!q) g.clearRect(x, 0, s.size[i] * s.k, s.Hh); x += s.size[i] * s.k; }); }
+    /* 종이 화면의 미리보기: 찍은 모습과, 나란히 볼 때는 원본까지 */
+    async function paintTo(cv, first, live) {
+      await readVine(); if (!live()) return null; const s = await shoot(cv.closest('.pane').clientWidth - 40 || 700, live); if (!live()) return null; if (!s) { cv.width = cv.height = 0; if (first) first.width = first.height = 0; return null; }
+      const out = await onPaper(s), raw = first && await s.raw(); if (!live()) return null; put2(cv, s, out, true); if (first) put2(first, s, raw, false); return s;
+    }
+    async function paint(my) {
+      const cv = $('spview'), live = () => my === job, s = await shoot($('spotpane').clientWidth - 40 || 700, live); if (!live()) return; if (!s) { cv.width = cv.height = 0; seen = null; return; }
+      const out = await onPaper(s, { off: V.off, pure: V.pure }); if (!live()) return; put2(cv, s, out, true); seen = s; if (photoInks(s)) side();
+    }
+    /* 글자와 도형의 색이 아닌데 쪽에 넓게 보이는 색. 별색 판은 못 되고 미리보기에서만 바꿔 본다 */
+    let had = [];
+    function photoInks(s) {
+      if (s.had) { const same = had === s.had; had = s.had; return !same; } const n = new Map(), d = s.rest; for (let i = 0; i < d.length; i += 28) { if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) continue; const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4, v = n.get(k) || [0, 0, 0, 0]; v[0]++; v[1] += d[i]; v[2] += d[i + 1]; v[3] += d[i + 2]; n.set(k, v); }
+      const far = used.filter(u => u.rgb).map(u => T.hexLab(hex3(u.rgb))), l = []; for (const v of [...n.values()].sort((a, b) => b[0] - a[0]).slice(0, 80)) { const x = hex3([v[1], v[2], v[3]].map(q => q / v[0])), lab = T.hexLab(x); if (v[0] > 40 && lab[0] < 88 && [...far, ...l.map(q => q.lab)].every(q => T.deltaE(q, lab) > 14)) l.push({ x, lab }); if (l.length > 3) break; }
+      had = s.had = l; return true;
     }
 
     /* ---------- 고르기 ---------- */
-    let libs = [], shown = [], pool = null; const VLIB = [['v:one', '바인 형광 단색'], ...Object.entries(T.MIXES).filter(([k]) => /^mix:[py]/.test(k)).map(([k, m]) => [k, `바인 ${m.name}`])], singles = ['p', 'y'].flatMap(k => [1, .9, .8, .7, .6, .5, .4, .3, .2, .1].map(v => ({ n: `${T.NNAME[k]} ${v * 100}`, neon: { [k]: v } })));
+    let libs = [], shown = [], pool = null; const VLIB = [['v:one', '바인 형광 단색'], ...Object.entries(T.MIXES).filter(([k]) => /^mix:[py]/.test(k)).map(([k, m]) => [k, `바인 ${m.name}`])], singles = [...T.NEONS.filter(c => c.neon.p && c.neon.y && !c.neon.c), ...['p', 'y'].flatMap(k => [1, .9, .8, .7, .6, .5, .4, .3, .2, .1].map(v => ({ n: `${T.NNAME[k]} ${v * 100}`, neon: { [k]: v } })))];
     /* 견본 파일이 여럿이면 같은 번호가 겹친다. 소수까지 적힌 쪽을 남긴다 */
     const merged = () => pool ||= (() => { const m = new Map(), fine = c => c.lab.some(v => v % 1); for (const l of libs) for (const c of l.chips) { if (!c.lab) continue; const k = plateName(c.n).toLowerCase(), was = m.get(k); if (!was || (!fine({ lab: was.lab.slice(1) }) && fine({ lab: c.lab.slice(1) }))) m.set(k, c); } return [...m.values()]; })();
     const labs = () => libs.filter(l => l.chips.some(c => c.lab)), chipsOf = id => id === 'all' ? merged() : id === 'v:one' ? singles : T.MIXES[id] ? T.MIXES[id].chips : (libs.find(l => l.key === id)?.chips || []).filter(c => c.lab || c.neon);
@@ -240,24 +264,32 @@
     const need = () => { const l = [labs().length ? '' : '팬톤 견본(.acb, .ase)', vine.p && vine.y ? '' : '바인엑스트라컬러 형광 견본(.ai)'].filter(Boolean); return l.length ? `<p class="note spneed">${l.join('과 ')}은 앱에 들어 있지 않습니다. 가지고 있는 파일을 직접 불러와 주세요. 파일은 이 기기에만 저장됩니다.${vine.p && vine.y ? '' : ' 형광 견본을 불러오기 전에는 어림한 형광색으로 보입니다.'}</p>` : ''; };
     function lib() {
       const L = labs(); if (!V.lib || (V.lib === 'all' ? !L.length : !VLIB.some(v => v[0] === V.lib) && !libs.some(l => l.key === V.lib))) V.lib = L.length ? 'all' : 'v:one';
-      $('splib').innerHTML = `<select data-sp="lib" aria-label="견본">${opt([...(L.length ? [['all', `불러온 견본 모두 (${merged().length})`]] : []), ...(L.length > 1 ? L.map(l => [l.key, `${l.name} (${l.chips.length})`]) : []), ...VLIB], V.lib)}</select><input type="search" data-sp="q" placeholder="번호로 찾기, 예: 185" value="${esc(V.q)}" aria-label="별색 번호"><label class="chip"><input class="vh" type="file" id="spfile" multiple accept=".ase,.acb,.aco,.ai">견본 파일 불러오기</label>${need()}`; chips();
+      $('splib').innerHTML = `<select data-sp="lib" aria-label="견본">${opt([...(L.length ? [['all', `불러온 견본 모두 (${merged().length})`]] : []), ...(L.length > 1 ? L.map(l => [l.key, `${l.name} (${l.chips.length})`]) : []), ...VLIB], V.lib)}</select><input type="search" data-sp="q" placeholder="번호로 찾기, 예: 185" value="${esc(V.q)}" aria-label="별색 번호"><label class="chip"><input class="vh" type="file" id="spfile" multiple accept=".ase,.acb,.aco,.ai">견본 파일 불러오기</label><label class="stkck"><input type="checkbox" data-sp="near"${V.near ? ' checked' : ''}${fromHex() ? '' : ' disabled'}>고른 색에 가까운 순</label>${libs.some(l => l.key === V.lib) ? `<button type="button" class="link" data-sp="${libs.find(l => l.key === V.lib).file ? 'orig' : 'forget'}">${libs.find(l => l.key === V.lib).file ? '원본 일러스트 파일 저장' : '이 견본 지우기'}</button>` : ''}${need()}`; chips();
     }
     function chips() {
-      const q = V.q.trim().toLowerCase(), want = coat(paperOf().type), now = V.from && ruleOf(V.from)?.to, mix = !q && T.MIXES[V.lib]; let l = chipsOf(V.lib); if (q) l = l.filter(c => plateName(c.n).toLowerCase().includes(q));
+      const q = V.q.trim().toLowerCase(), want = coat(paperOf().type), now = chosen(), hexNow = fromHex(), near = V.near && hexNow, mix = !q && !near && T.MIXES[V.lib], D = new Map(); let l = chipsOf(V.lib); if (q) l = l.filter(c => plateName(c.n).toLowerCase().includes(q));
       if (mix) { shown = l; const tens = [...Array(11).keys()]; $('spchips').innerHTML = `<div class="stkmix" role="group" aria-label="${mix.name}"><span></span>${tens.map(v => `<b>${v ? '' : mix.ink + ' '}${v * 10}</b>`).join('')}${tens.slice(1).map(s => `<b>${s * 10}</b>${tens.map(v => { const i = (s - 1) * 11 + v, c = l[i]; return `<button type="button" data-sp="put:${i}" class="${now && T.sameChip(now, c) ? 'on' : ''}" style="--c:${sw(c)}" title="${c.n}" aria-label="${c.n}"></button>`; }).join('')}`).join('')}</div><p class="note">세로는 ${T.NNAME[mix.key]}, 가로는 그 위에 겹치는 ${mix.ink}의 양(%)입니다. PDF에는 두 판에 나뉘어 들어갑니다.</p>`; return; }
-      const fit = c => !suffix(c.n) || suffix(c.n) === want; const rank = c => (q && !(' ' + plateName(c.n).toLowerCase() + ' ').includes(` ${q} `) ? 2 : 0) + (fit(c) ? 0 : 1); l = l.map(c => [rank(c), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]); shown = l.slice(0, 60 + V.more);
-      $('spchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && T.sameChip(now, c) ? ' on' : ''}"><button type="button" data-sp="put:${i}" style="--c:${sw(c)}"><i></i><span>${esc(c.lab ? plateName(c.n) : c.n)}</span></button></div>`).join('')}</div>` : '<p class="note">맞는 별색이 없습니다.</p>') + (l.length > shown.length ? `<button type="button" class="add" data-sp="more">${l.length - shown.length}개 더 보기</button>` : '');
+      if (near) { l = T.nearest(T.hexLab(hexNow), l, tuned(), 60).map(x => { D.set(x.c, x.d); return x.c; }); shown = l; } else {
+      const fit = c => !suffix(c.n) || suffix(c.n) === want; const rank = c => (q && !(' ' + plateName(c.n).toLowerCase() + ' ').includes(` ${q} `) ? 2 : 0) + (fit(c) ? 0 : 1); l = l.map(c => [rank(c), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]); shown = l.slice(0, 60 + V.more); }
+      $('spchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && T.sameChip(now, c) ? ' on' : ''}"><button type="button" data-sp="put:${i}" style="--c:${sw(c)}"><i></i><span>${esc(c.lab ? plateName(c.n) : c.n)}</span>${D.has(c) ? `<small>ΔE ${D.get(c).toFixed(1)}</small>` : ''}</button><button type="button" class="stkadd" data-sp="add:${i}" aria-label="${esc(c.n)} 대조에 더하기" title="대조에 더하기">+</button></div>`).join('')}</div>` : '<p class="note">맞는 별색이 없습니다.</p>') + (l.length > shown.length ? `<button type="button" class="add" data-sp="more">${l.length - shown.length}개 더 보기</button>` : '');
+    }
+    const trial = () => V.from.startsWith('x:') ? V.from.slice(2) : '', trialRule = () => cfg().rules.find(r => r.from === trial()), chosen = () => trial() ? trialRule()?.to : V.from && ruleOf(V.from)?.to, fromHex = () => { const u = used.find(q => q.key === V.from); return trial() || (u?.rgb ? hex3(u.rgb) : ''); };
+    const fitWay = f => { const was = cfg().way; edit(s => { f(s); s.way = wayFor(neonKeys([...s.spots, ...s.rules.filter(r => r.on)]), s.way); }); if (cfg().way !== was) A.hint(`인쇄 방식을 맞췄습니다: ${wayName(cfg().way)}`); };
+    function tray() {
+      const S = tuned(), l = S.tray || [], p = paperOf(), base = fromHex() ? T.hexLab(fromHex()) : l[0] && T.p3Lab(chipP3(l[0])); $('sptray').hidden = !l.length; if (!l.length) return;
+      $('sptray').innerHTML = `<div class="stkh"><h3>나란히 대조</h3><small>숫자는 ${fromHex() ? '고른 색' : '첫 견본'}과의 차이(ΔE)입니다. 2 아래면 거의 같아 보입니다.</small></div><div class="stkcmp" style="--p:${p.color}">${l.map((c, i) => `<div><button type="button" class="stkbig" data-sp="tput:${i}" style="--c:${sw(c)}" aria-label="${esc(c.n)} 입히기"></button><b>${esc(c.lab ? plateName(c.n) : c.n)}</b><small>${T.deltaE(base, T.p3Lab(chipP3(c))).toFixed(1)}</small><button type="button" class="stkx" data-sp="tdrop:${i}" aria-label="${esc(c.n)} 빼기">×</button></div>`).join('')}</div>`;
     }
     function put(c) {
+      if (trial()) { if (!trialRule() && cfg().rules.length >= 24) return A.hint('바꿔 볼 색은 24개까지입니다.'); return fitWay(s => { const r = s.rules.find(r => r.from === trial()), to = JSON.parse(JSON.stringify(c)); if (r) { r.to = to; r.on = true; } else s.rules.push({ from: trial(), tol: 12, on: true, to }); }); }
       const u = used.find(q => q.key === V.from), r = ruleOf(V.from); if (!u && !r) return A.hint('오른쪽 ‘책에 쓰인 색’에서 별색으로 찍을 색을 먼저 고르세요.'); if (!r && spots().length >= 24) return A.hint('별색은 24개까지 지정합니다.');
-      const from = r ? r.from : { k: u.c.k, v: u.c.v.map(v => Math.round(v * 1e5) / 1e5) }, was = cfg().way, next = { from, to: JSON.parse(JSON.stringify(c)), name: c.lab ? plateName(c.n) : '', tint: r ? r.tint : true, on: true };
-      edit(s => { if (r) s.spots[s.spots.indexOf(r)] = next; else s.spots.push(next); s.way = wayFor(neonKeys(s.spots), s.way); }); if (cfg().way !== was) A.hint(`바인 인쇄기를 맞췄습니다: ${WAY[cfg().way]}`);
+      const from = r ? r.from : { k: u.c.k, v: u.c.v.map(v => Math.round(v * 1e5) / 1e5) }, next = { from, to: JSON.parse(JSON.stringify(c)), name: c.lab ? plateName(c.n) : '', tint: r ? r.tint : true, on: true };
+      fitWay(s => { if (r) s.spots[s.spots.indexOf(r)] = next; else s.spots.push(next); });
     }
 
     /* ---------- 옆 칸 ---------- */
-    const WAY = { fsp: 't5, 형광 분홍 한 판', fsy: 't5, 형광 노랑 한 판', fs2: 'i6, 형광 분홍과 노랑 두 판' }, css3 = c => `rgb(${c.join()})`;
+    const WAY = { fsp: 't5, 형광 분홍 한 판', fsy: 't5, 형광 노랑 한 판', fs2: 'i6, 형광 분홍과 노랑 두 판' }, wayName = k => WAY[k] ? `바인 ${WAY[k]}` : T.WAYS[k][0], css3 = c => `rgb(${c.join()})`;
     function side() {
-      const s = cfg(), R = spots(), lost = R.filter(r => !used.some(u => u.key === keyOf(r.from) || share(r, u.c))), rows = [...used.slice(0, 40)], one = V.from && ruleOf(V.from), w = warn(R, s.way), p = paperOf();
+      const s = cfg(), R = spots(), lost = R.filter(r => !used.some(u => u.key === keyOf(r.from) || share(r, u.c))), rows = [...used.slice(0, 40)], one = V.from && ruleOf(V.from), w = warn(R, s.way), p = paperOf(), photos = [...new Set([...had.map(q => q.x), ...s.rules.map(r => r.from)])];
       const row = u => { const m = match(R.filter(r => r.on), u.c); return `<li><button type="button" data-sp="from:${u.key}" aria-pressed="${u.key === V.from}"><i style="--c:${css3(u.rgb || [128, 128, 128])}"></i><span>${esc(inkName(u.c))}<small>${say(u.c)}</small></span>${m ? `<em><i style="--c:${sw(m.r.to)}"></i>${esc(m.r.to.lab ? m.r.name : m.r.to.n)}${m.t < 1 ? ` ${Math.round(m.t * 100)}%` : ''}</em>` : `<em>${[u.body.size ? `${u.body.size}쪽` : '', u.cover ? '표지' : ''].filter(Boolean).join(', ')}</em>`}</button></li>`; };
       let box = ''; if (one) {
         const a = chipP3(one.to), pc = T.hexP3(p.color), b = a.map((v, i) => v * pc[i]), d = T.deltaE(T.p3Lab(a), T.p3Lab(b)), sf = suffix(one.to.n), want = coat(p.type), t = sf && sf !== want ? twin(one.to, merged()) : null, vineOn = one.to.neon && Object.keys(one.to.neon).every(k => vine[k] && !s.neon['pyc'.indexOf(k)]);
@@ -265,10 +297,14 @@
           ${one.to.lab ? `<div class="row"><span>판 이름</span><span class="ctl long"><input type="text" data-sp="name" value="${esc(one.name)}" maxlength="60"></span></div>` : `<div class="row"><span>판 이름</span><span>${esc((inks(one, s.way, neonRgb()) || []).map(k => k.name).join(' + ') || '없음')}</span></div>`}
           ${t ? `<p class="note">이 종이는 ${want === 'C' ? '코팅지라 C' : '비코팅지라 U'} 색표로 보는 편이 맞습니다. <button type="button" class="link" data-sp="twin">${esc(plateName(t.n))}로 바꾸기</button></p>` : ''}
           <label class="check"><input type="checkbox" data-sp="tint"${one.tint ? ' checked' : ''}>같은 색을 옅게 쓴 곳도 이 별색으로</label><p><button type="button" class="link" data-sp="drop">별색 지정 풀기</button></p></div>`;
-      } else if (V.from) box = '<p class="note spone">아래 ‘별색 고르기’에서 번호를 찾아 누르면 이 색이 그 별색으로 바뀝니다.</p>';
+      } else if (trial()) { const r = trialRule(); box = r ? `<div class="spone"><div class="sppair"><div style="--c:${trial()}"><b>원래 색</b></div><div style="--c:${sw(r.to)}"><b>바꿔 본 색</b></div></div><label class="stktol">비슷한 색까지<input type="range" data-sp="tol" min="2" max="60" value="${r.tol}"></label><p><button type="button" class="link" data-sp="untry">원래 색으로 되돌리기</button></p></div>` : '<p class="note spone">아래 ‘별색 고르기’에서 번호를 누르면 이 색을 그 별색으로 바꾼 모습을 보여 줍니다.</p>'; }
+      else if (V.from) box = '<p class="note spone">아래 ‘별색 고르기’에서 번호를 찾아 누르면 이 색이 그 별색으로 바뀝니다.</p>'; tray();
       $('spside').innerHTML = `<h3>책에 쓰인 색<small>${used.length ? `${used.length}가지` : ''}</small></h3>${used.length ? `<ul class="splist">${rows.map(u => row(u) + (u.key === V.from ? `<li>${box}</li>` : '')).join('')}</ul>` : '<p class="note">글자나 도형에 쓰인 색이 아직 없습니다.</p>'}${used.length > 40 ? '<p class="note">많이 쓰인 40가지만 보입니다.</p>' : ''}
         ${lost.length ? `<h3>지금 책에 없는 색</h3><ul class="splist">${lost.map(r => `<li><button type="button" data-sp="lose:${keyOf(r.from)}"><i style="--c:${sw(r.to)}"></i><span>${esc(r.name || r.to.n)}<small>${say(r.from)}</small></span><em>지우기</em></button></li>`).join('')}</ul>` : ''}
-        ${neonKeys(R).length ? `<h3>바인 인쇄기</h3><select data-sp="way" class="stkway" aria-label="바인 인쇄기">${opt([...(VINE[s.way] ? [] : [[s.way, `${T.WAYS[s.way][0]} (형광 판 없음)`]]), ...Object.entries(WAY)], s.way)}</select><p class="note">별색 이름은 바인엑스트라컬러 안내를 따릅니다. t5는 SpotColor_White, i6는 FL_Magenta와 FL_Yellow입니다. 화면의 형광은 ${['p', 'y'].filter(k => neonKeys(R).includes(k)).every(k => vine[k]) ? '바인 원본 파일에 적힌 화면값' : '어림값'}입니다. 실제 형광 잉크는 화면보다 밝게 보일 수 있습니다.</p>` : ''}
+        ${photos.length ? `<h3>사진 속 색<small>미리보기만</small></h3><ul class="splist">${photos.map(x => { const r = s.rules.find(q => q.from === x); return `<li><button type="button" data-sp="from:x:${x}" aria-pressed="${trial() === x}"><i style="--c:${x}"></i><span>${x.toUpperCase()}</span>${r ? `<em><i style="--c:${sw(r.to)}"></i>${esc(r.to.lab ? plateName(r.to.n) : r.to.n)}</em>` : ''}</button></li>${trial() === x ? `<li>${box}</li>` : ''}`; }).join('')}</ul><p class="note">사진은 별색 판이 되지 않습니다. 별색으로 찍으면 어떨지 여기서만 보고, 저장하는 PDF에는 원래 색이 들어갑니다.</p>` : ''}
+        <h3>인쇄 방식</h3><select data-sp="way" class="stkway" aria-label="인쇄 방식">${opt(Object.keys(T.WAYS).map(k => [k, wayName(k)]), s.way)}</select><p class="note">${T.WAYS[s.way][1]}.${VINE[s.way] ? ` 판 이름은 바인엑스트라컬러 안내를 따라 ${s.way === 'fs2' ? 'FL_Magenta와 FL_Yellow' : 'SpotColor_White'}입니다.` : ''}</p>
+        ${s.way === 'cmyk' ? '' : `<div class="stkneon">${T.WAYS[s.way][3].map(k => { const i = 'pyc'.indexOf(k); return `<button type="button" data-sp="neon:${i}" title="실물 컬러칩을 보며 맞추기"><i style="--c:${T.p3css(T.neonOf(tuned())[k])}"></i>${T.NNAME[k]}${s.neon[i] ? ' •' : ''}</button>`; }).join('')}</div><p class="note">화면의 형광은 ${T.WAYS[s.way][3].every(k => s.neon['pyc'.indexOf(k)]) ? '직접 맞춘 색' : T.WAYS[s.way][3].every(k => vine[k]) ? '바인 원본 파일에 적힌 화면값' : '어림값'}입니다. 실제 형광 잉크는 더 밝게 보일 수 있으니 컬러칩을 보며 맞추세요.${s.neon.some(Boolean) ? ' <button type="button" class="link" data-sp="unneon">처음 색으로</button>' : ''}</p>`}
+        <label class="check"><input type="checkbox" data-sp="under"${s.under ? ' checked' : ''}>흰색을 먼저 깔고 찍기 (색지)</label>
         ${w.map(t => `<p class="note spbad">${esc(t)}</p>`).join('')}<h3>저장할 때</h3><p class="note">${rules().length ? `저장하는 PDF에 ${platesOf(rules()).map(k => esc(k.name)).join(', ')} 판이 들어갑니다. ` : ''}글자와 도형의 색만 별색이 됩니다. 사진과 그러데이션은 원래 색 그대로 둡니다. 마지막 색은 실물 컬러칩으로 확인하세요.</p>`;
     }
     function tools() {
@@ -278,44 +314,45 @@
     }
     async function draw() {
       const my = ++job; if (V.cover) { await A.ready(); if (my !== job) return; } await readVine(); libs = await A.stock.libs(); pool = null; if (my !== job) return; const n = views().length; if (V.pos < 0) V.pos = Math.min(n - 1, 2); V.pos = Math.max(0, Math.min(V.pos, n - 1));
-      const f = document.activeElement?.closest?.('#sp,#spside')?.id && document.activeElement.dataset.sp; tools(); lib(); if (!await scan(my).catch(e => { console.error(e); return true; })) return; side(); if (f) document.querySelector(`:is(#sp,#spside) [data-sp="${root.CSS.escape(f)}"]`)?.focus({ preventScroll: true });
+      const f = document.activeElement?.closest?.('#spotpane,#spside')?.id && document.activeElement.dataset.sp; tools(); lib(); if (!await scan(my).catch(e => { console.error(e); return true; })) return; side(); if (f) document.querySelector(`:is(#spotpane,#spside) [data-sp="${root.CSS.escape(f)}"]`)?.focus({ preventScroll: true });
       await paint(my).catch(e => { if (my !== job) return; console.error(e); $('spsay').textContent = '이 쪽을 그리지 못했습니다.'; });
     }
     const repaint = () => { tools(); return paint(++job).catch(console.error); };
     const DO = {
-      cover: v => { V.cover = !!v; V.pos = v ? 0 : -1; draw(); }, turn: v => { V.pos += +v; repaint(); }, pure: v => { V.pure = !!v; repaint(); }, from: v => { V.from = V.from === v ? '' : v; side(); chips(); }, put: v => put(shown[v]), more: () => { V.more += 300; chips(); },
+      cover: v => { V.cover = !!v; V.pos = v ? 0 : -1; draw(); }, turn: v => { V.pos += +v; repaint(); }, pure: v => { V.pure = !!v; repaint(); }, from: v => { V.from = V.from === v ? '' : v; side(); lib(); }, put: v => put(shown[v]), add: v => { const c = shown[v]; if ((cfg().tray || []).some(q => T.sameChip(q, c))) return; if (cfg().tray.length >= 24) return A.hint('대조에는 24개까지 놓습니다.'); edit(s => { s.tray.push(JSON.parse(JSON.stringify(c))); }); }, tput: v => put(cfg().tray[v]), tdrop: v => edit(s => { s.tray.splice(+v, 1); }),
+      untry: () => edit(s => { s.rules = s.rules.filter(r => r.from !== trial()); }), neon: (v, b) => A.pick.open(b, { value: neonHex()['pyc'[v]], swatches: [], done: x => edit(s => { s.neon[v] = x; }) }), unneon: () => edit(s => { s.neon = ['', '', '']; }),
+      forget: async () => { const l = libs.find(q => q.key === V.lib); if (!l || l.file) return; await A.stock.drop(l); V.lib = ''; A.hint('견본을 지웠습니다. 책에 이미 정한 별색은 남아 있습니다.'); draw(); }, orig: async () => { const l = libs.find(q => q.key === V.lib); try { const b = await root.harikomiApp.swatches.file(l.file); if (!b) throw new Error('없음'); await root.harikomiApp.save(l.file, b); } catch (e) { console.warn(e); A.hint('원본 파일을 꺼내지 못했습니다.'); } },
+      more: () => { V.more += 300; chips(); },
       drop: () => edit(s => { s.spots = s.spots.filter(r => keyOf(r.from) !== V.from); }), lose: v => edit(s => { s.spots = s.spots.filter(r => keyOf(r.from) !== v); }), twin: () => { const r = ruleOf(V.from), t = r && twin(r.to, merged()); if (t) put(t); },
     };
-    for (const id of ['sp', 'spside']) {
-      $(id).addEventListener('click', e => { const b = e.target.closest('button[data-sp]'); if (!b) return; const [k, ...v] = b.dataset.sp.split(':'); DO[k]?.(v.join(':')); });
+    for (const id of ['spotpane', 'spside']) {
+      $(id).addEventListener('click', e => { const b = e.target.closest('button[data-sp]'); if (!b) return; const [k, ...v] = b.dataset.sp.split(':'); DO[k]?.(v.join(':'), b); });
       $(id).addEventListener('change', async e => {
         e.stopPropagation(); const t = e.target, k = t.dataset.sp; if (t.dataset.plate !== undefined) { V.off[t.checked ? 'delete' : 'add'](t.dataset.plate); repaint(); return; }
-        if (t.id === 'spfile') { await A.stock.bring([...t.files]); V.lib = ''; return draw(); } if (k === 'lib') { V.lib = t.value; V.q = ''; V.more = 0; lib(); } if (k === 'way') edit(s => { s.way = t.value; });
+        if (t.id === 'spfile') { await A.stock.bring([...t.files]); V.lib = ''; return draw(); } if (k === 'lib') { V.lib = t.value; V.q = ''; V.more = 0; lib(); } if (k === 'way') edit(s => { s.way = t.value; }); if (k === 'under') edit(s => { s.under = t.checked; }); if (k === 'near') { V.near = t.checked; chips(); } if (k === 'tol') edit(s => { s.rules.find(r => r.from === trial()).tol = +t.value; });
         if (k === 'tint') edit(s => { s.spots.find(r => keyOf(r.from) === V.from).tint = t.checked; }); if (k === 'name') { const v = cleanName(t.value); if (!v) { t.value = ruleOf(V.from).name; return A.hint('이 이름은 별색 판에 쓸 수 없습니다.'); } edit(s => { s.spots.find(r => keyOf(r.from) === V.from).name = v; }); }
       });
       $(id).addEventListener('input', e => { if (e.target.dataset.sp !== 'q') return; e.stopPropagation(); V.q = e.target.value; V.more = 0; chips(); });
     }
     /* 쪽에서 색을 누르면 책에 쓰인 색 가운데 그 색을 고른다 */
     $('spview').addEventListener('click', async e => {
-      if (!shot || !seen) return; const r = e.target.getBoundingClientRect(), s = shot, x = Math.min(s.W - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * s.W))), y = Math.min(s.Hh - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * s.Hh))); const px = s.orig ||= await s.pic('orig'), o = (y * s.W + x) * 4, c = [px[o], px[o + 1], px[o + 2]];
-      if (c.every(v => v > 250)) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); const near = used.filter(u => u.rgb).map(u => [Math.hypot(...u.rgb.map((v, i) => v - c[i])), u]).sort((a, b) => a[0] - b[0])[0]; if (!near || near[0] > 22) return A.hint('사진이나 그러데이션이라 별색으로 바꿀 수 없는 자리입니다. 글자 가장자리라면 안쪽을 누르세요.');
-      V.from = near[1].key; side(); chips(); $('spside').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+      if (!shot || !seen) return; const r = e.target.getBoundingClientRect(), s = shot, x = Math.min(s.W - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * s.W))), y = Math.min(s.Hh - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * s.Hh))); const px = await s.raw(), o = (y * s.W + x) * 4, c = [px[o], px[o + 1], px[o + 2]];
+      if (c.every(v => v > 250)) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); const near = used.filter(u => u.rgb).map(u => [Math.hypot(...u.rgb.map((v, i) => v - c[i])), u]).sort((a, b) => a[0] - b[0])[0]; if (!near || near[0] > 22) { const x = hex3(c), old = cfg().rules.find(r => T.deltaE(T.hexLab(r.from), T.hexLab(x)) < 3), h = had.find(q => T.deltaE(q.lab, T.hexLab(x)) < 8); V.from = 'x:' + (old?.from || h?.x || x); if (!old && !h) had = seen.had = [...had, { x, lab: T.hexLab(x) }]; } else V.from = near[1].key; side(); lib(); $('spside').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
     });
-    $('spsw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.sw) document.body.dataset.spot = ''; else delete document.body.dataset.spot; $('spsw').querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', q === b)); A.draw(); });
-    let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock' && on()) repaint(); }, 250); });
+    let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'spot') repaint(); }, 250); });
     /* 저장할 때: 지정한 별색이 있으면 판을 넣는다. 실패하면 별색이 빠진 파일을 내주지 않고 저장을 멈춘다 */
     let last = null;
     /* 인디자인으로 보낼 때: 켜진 별색을 지금 형광값까지 채워서 */
     const ready = async () => { await readVine(); return rules(); };
-    return { draw, on, ready, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
+    return { draw, plates: ready, views, paintTo, ready: () => A.ready(), show: id => { V.lib = id; V.q = ''; V.more = 0; }, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
       said: () => !last ? '' : last.names.size ? ` 별색 판: ${[...last.names].join(', ')}.${last.warn.length ? ' ' + last.warn[0] : ''}` : ` ${last.warn[0] || '지정한 별색이 이 파일에는 쓰이지 않아 별색 판은 없습니다.'}` };
   }
-  const CSS = `body[data-spot] #stkpane>:not(.ph,#spsw,#sp),body:not([data-spot]) :is(#sp,#spside),body[data-spot] #stkside,body:not([data-tab=stock]) #spside{display:none}
-#spsw{width:260px;margin:0 0 18px}#sptools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:12px}#sptools .stl{width:220px;margin:0}#sptools .stl:first-child{width:150px}#spview{display:block;max-width:100%;max-height:54vh;width:auto;height:auto;cursor:crosshair}
+  const CSS = `[data-tab=spot] :is(#stagebox,#side,#over),body:not([data-tab=spot]) :is(#spotpane,#spside){display:none}
+#sptools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:12px}#sptools .stl{width:220px;margin:0}#sptools .stl:first-child{width:150px}#spview{display:block;max-width:100%;max-height:54vh;width:auto;height:auto;cursor:crosshair}
 #spplates{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:12px}#spplates:empty,#spsay:empty{display:none}#spplates label{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}#spplates input,#spside input[type=checkbox]{accent-color:#f5f5f7}
 #spside i{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}
 #splib{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}#splib .chip{position:relative;cursor:pointer;background:var(--card)}#splib select{max-width:300px}#splib .spneed{flex-basis:100%;margin:0;max-width:60em}#splib input[type=search]{min-height:34px;width:200px;padding:0 12px;border:0;border-radius:6px;background:var(--card)}
-.splist{list-style:none;margin:0 -8px;padding:0}.splist button[data-sp^=from],.splist button[data-sp^=lose]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border-radius:6px;text-align:left;font-size:13px}.splist button:hover{background:var(--card)}.splist button[aria-pressed=true]{background:var(--sel)}.splist span{flex:1;min-width:0}.splist small{display:block;color:var(--mute);font-size:12px}.splist em{display:flex;align-items:center;gap:6px;max-width:54%;font-style:normal;font-size:12px;color:var(--mute)}
+.splist{list-style:none;margin:0 -8px;padding:0}.splist button[data-sp^=from],.splist button[data-sp^=lose],.stkbook button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border-radius:6px;text-align:left;font-size:13px}.splist button:hover{background:var(--card)}.splist button[aria-pressed=true]{background:var(--sel)}.splist span{flex:1;min-width:0}.splist small{display:block;color:var(--mute);font-size:12px}.splist em{display:flex;align-items:center;gap:6px;max-width:54%;font-style:normal;font-size:12px;color:var(--mute)}
 .spone{padding:8px 8px 16px}.sppair{display:grid;grid-template-columns:1fr 1fr}.sppair div{height:84px;background:var(--c);display:flex;align-items:flex-end}.sppair b{margin:6px;padding:2px 6px;border-radius:4px;background:#ffffffe0;color:#111;font-size:12px;font-weight:500}#spside .note{margin:8px 0}.spbad{color:var(--ink)!important}#spside h3:first-child{margin-top:0}`;
 
   const api = { norm, keyOf, share, match, inks, live, wayFor, neonKeys, plateName, cleanName, clean, recolor, apply, idml, proof, platesOf, compose, readCustom, vineHex, coat, twin, suffix, warn, brief, say, VINE, rgbOf, mount };

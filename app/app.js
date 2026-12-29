@@ -331,7 +331,7 @@ function update() {
   $('save').disabled = !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
-  if (st.tab === 'stock') queueMicrotask(() => (spotUI.on() ? spotUI : stock).draw());
+  if (st.tab === 'stock') queueMicrotask(() => stock.draw()); if (st.tab === 'spot') queueMicrotask(() => spotUI.draw());
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
   drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'view3d') show3d(); if (st.tab === 'spread') drawSpreads();
   if (st.tab === 'riso') riso.draw();
@@ -1169,7 +1169,8 @@ const tagOf = m => { const k = kindOf(m); return { name: k.name, color: k.color 
 const isPaper = k => k.sort === '종이';
 function paperAt(i) {
   const at = j => { const m = B.marks.find(m => spots.get(m.t) === j && isPaper(kindOf(m))); return m && { k: kindOf(m), note: m.note }; }, k = at(i); if (k) return { ...k, back: false };
-  const b = st.binding === 'nup' ? null : at(i ^ 1); return b ? { ...b, back: true } : null;
+  const nup = st.binding === 'nup', b = nup ? null : at(i ^ 1); if (b) return { ...b, back: true };
+  const n = HKStock.leafMap(B.stock, spots, nup).get(HKStock.leafOf(i, nup)); if (n === undefined) return null; const p = B.stock.leaves[n].paper; return { k: { name: `${HKStock.nameOf(p)} ${p.gsm}g`, color: '', sort: '종이' }, note: '', back: false }; // 종이 화면에서 장마다 정한 것
 }
 function paperSvg(p, x, y, w, h) {
   const f = Math.min(Math.max(Math.min(w, h) * .115, 5), h * .11), g = Math.min(w, h) * .055, id = `pp${++paperSvg.n}`, name = (p.note || p.k.name) + (p.back ? ' 뒷면' : ''), n = [...name].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? .95 : .4), 0), z = Math.min(f, w * .88 / n);
@@ -1960,7 +1961,7 @@ async function take(f) {
   if (photo.isImage(f)) return photo.take([f]);
   if (/\.json$/i.test(f.name)) return bring(f);
   if (/\.(ttf|otf|ttc|otc|woff2?)$/i.test(f.name)) return addFont(f);
-  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
+  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'spot') go2('spot'); return stock.bring([f]); }
   if (/\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name)) return bringText(f);
   if (!$('shelf').hidden) $('shelf').hidden = true;
   const W = st.tab === 'cover' ? jobs.cover : jobs.body, mine = jobs, id = B.id;
@@ -2009,7 +2010,7 @@ async function toInDesign() {
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
     const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!l.fn && !tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
-    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf), spots: await spotUI.ready() };
+    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf), spots: await spotUI.plates() };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
     if (B.marks.length || B.inserts.length) pack.push([`${name}/가공 목록.txt`, '\ufeff' + fxText()]);
@@ -2499,10 +2500,10 @@ function offerUpdate(u) {
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
 const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
   book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px)),
-  cover: () => jobs.cover.isSample ? [] : coverSeats() });
-/* 표지에서 볼 쪽들. 템플릿으로 만든 표지는 별색 판에서만 본다 */
+  spot: { draw: () => spotUI.draw(), views: () => spotUI.views(), ready: () => spotUI.ready(), show: id => spotUI.show(id), paintTo: (...a) => spotUI.paintTo(...a) }, where: () => spots, tok: i => grid[i]?.tok, sigs: () => sigs(), cover: () => coverSeats() });
+/* 표지에서 볼 쪽들 */
 function coverSeats() { const c = jobs.cover; if (!c.doc || noCover() || (c.isSample && !cvOn())) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); }
-const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, INK: T.INK, stock, esc, opt, hint, update: () => update(), name: pageName, list: () => jobs.body.list, cover: coverSeats, draw: () => update(),
+const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, INK: T.INK, stock, pick: HKPick, esc, opt, hint, update: () => update(), name: pageName, list: () => jobs.body.list, cover: coverSeats, draw: () => update(),
   book: () => { const s = jobs.body.src[0] || B; return { w: s.w, h: s.h }; }, ready: async () => { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); } });
 
 if (window.harikomiApp) {

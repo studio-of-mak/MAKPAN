@@ -7,7 +7,7 @@
     id: 'bring', date: '2026. 12. 29.', title: '별색 견본과 글꼴은 직접 넣어야 합니다',
     lead: '팬톤 견본, 바인엑스트라컬러 형광 견본, 기본 글꼴이 아닌 글꼴은 저작권과 이용 조건 때문에 앱에 담지 않았습니다. 아래에서 받거나 가지고 있는 파일을 넣어 주세요. 넣은 파일은 이 기기에만 저장됩니다.',
     parts: [
-      { h: '바인엑스트라컬러 형광 견본', p: ['아래 페이지에서 일러스트 파일(.ai)을 받아 [종이·별색] > [별색 판]의 ‘견본 파일 불러오기’로 넣습니다.', '넣기 전에는 어림한 형광색으로 보입니다.'],
+      { h: '바인엑스트라컬러 형광 견본', p: ['아래 페이지에서 일러스트 파일(.ai)을 받아 [인쇄] > [별색]의 ‘견본 파일 불러오기’로 넣습니다.', '넣기 전에는 어림한 형광색으로 보입니다.'],
         links: [['그래픽 스타일 받기', 'https://vineextracolor.com/graphicstyles', '세 파일이 모두 있습니다'], ['t5 형광 인쇄 안내와 파일', 'https://vineextracolor.com/85', '4도에 형광 분홍(fM)이나 형광 노랑(fY) 하나'], ['i6 형광 인쇄 안내와 파일', 'https://vineextracolor.com/86', '4도에 형광 분홍과 형광 노랑 모두']] },
       { h: '팬톤 견본', p: ['가지고 있는 견본 파일(.acb, .ase)을 같은 단추로 넣습니다. 여러 개를 한꺼번에 고를 수 있습니다.', '파일이 없으면 팬톤 커넥트(Pantone Connect)를 씁니다. 어도비 앱에 확장을 설치해 쓸 색을 견본 패널에 더한 다음, 일러스트레이터의 견본 패널 메뉴에서 견본을 ASE 파일로 저장해 막판에 넣습니다.', '팬톤 계정이 필요합니다. 무료로 쓸 수 있는 범위와 요금은 팬톤 안내에서 확인해 주세요.'],
         links: [['팬톤 커넥트', 'https://www.pantone.com/pantone-connect', ''], ['어도비 앱에 설치하는 법', 'https://support.pantone.com/en/how-do-i-install-the-pantone-connect-extension-within-adobe-creative-cloud', '영어'], ['무료로 쓸 수 있는 범위', 'https://support.pantone.com/en/can-i-use-pantone-connect-for-free', '영어'], ['견본을 다른 앱과 나누는 법', 'https://helpx.adobe.com/illustrator/desktop/manage-colors/use-swatches/share-swatches-between-applications.html', '어도비 도움말, 영어']] },

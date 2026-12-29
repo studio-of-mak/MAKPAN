@@ -51,3 +51,12 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   const q = S.fromCatalog(b, S.paper('snow', { gsm: 250 })); as.deepEqual([q.gsm, q.mm], [250, .11]); as.deepEqual(S.clean({ body: p }).body, { ...p }); as.equal(S.clean({ body: { ...p, ds: 'x<' } }).body.ds, '');
   as.ok(S.TYPES.hanji && S.TYPES.trace); console.log('종이 목록 ok');
 }
+{ // 장마다 다른 종이: 5쪽의 종이를 바꾸면 뒷면인 6쪽도 바뀐다
+  const at = new Map(['a:0', 'b:0', 'c:0', 'd:0', 'e:0', 'f:0'].map((t, i) => [t, i])), kraft = S.paper('kraft', { gsm: 120 }), snow = S.paper('snow', { gsm: 150 }), s = S.fresh(); as.deepEqual(s.leaves, []);
+  S.setLeaves(s, ['e:0', 'f:0'], kraft); as.deepEqual([...S.leafMap(s, at, false)], [[2, 0]]); as.deepEqual([...S.leafMap(s, at, true).keys()], [4, 5]); // 낱장은 쪽마다
+  S.setLeaves(s, ['a:0'], kraft); as.equal(s.leaves.length, 1, '같은 종이는 한 묶음'); S.setLeaves(s, ['e:0', 'f:0'], snow); as.deepEqual([...S.leafMap(s, at, false)], [[0, 0], [2, 1]]);
+  as.deepEqual([...S.leafMap(s, new Map([['e:0', 0]]), false)], [[0, 1]], '없어진 쪽은 건너뛰고 옮긴 쪽은 따라간다');
+  const c = S.clean(JSON.parse(JSON.stringify(s))); as.deepEqual(c.leaves, s.leaves); as.deepEqual(S.clean({ leaves: 'x' }).leaves, []); as.equal(S.clean({ leaves: [{ at: ['a:0'], paper: null }, { at: [3] }, null] }).leaves.length <= 1, true);
+  const b = { pages: 6, w: 100, h: 100, binding: 'saddle' }, one = S.weigh(b, s), two = S.weigh({ ...b, more: [{ paper: snow, n: 3 }] }, s); as.equal(one.main, 3); as.equal(two.main, 0); as.equal(Math.round(two.body * 100), Math.round(3 * 150 * 1)); as.ok(Math.abs(two.inner - 3 * S.mmOf(snow)) < 1e-9);
+  S.setLeaves(s, ['a:0', 'e:0', 'f:0'], null); as.deepEqual(s.leaves, []); console.log('장마다 종이 ok');
+}

@@ -111,8 +111,8 @@ select{appearance:none;width:auto;max-width:100%;min-height:34px;border:0;border
 #custom input{width:100%;min-height:38px;border:0;background:none;padding:0;font-size:22px;text-align:right;outline:0}#swap{place-self:center;width:36px;height:36px;border-radius:50%;background:var(--on);margin-bottom:10px;font-size:16px}
 em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}
-/* 숫자 칸 끌기(scrub.js): 끌 수 있는 칸과 이름표에 위아래 화살표, 끄는 동안에는 화면 어디서나 */
-html:not(.noscrub) input[type=number]:not(:focus,:disabled,[readonly]),html:not(.noscrub) label:has(input[type=number]):not(:has(select,button,textarea,input:not([type=number]),input[type=number]~input)){cursor:ns-resize}html.scrubbing,html.scrubbing *{cursor:ns-resize!important;user-select:none!important;-webkit-user-select:none!important}html.scrub-x,html.scrub-x *{cursor:ew-resize!important}
+/* 숫자 칸 끌기(scrub.js): 끌 수 있는 칸과 이름표에 좌우 화살표, 끄는 동안에는 화면 어디서나 */
+html:not(.noscrub) input[type=number]:not(:focus,:disabled,[readonly]),html:not(.noscrub) label:has(input[type=number]):not(:has(select,button,textarea,input:not([type=number]),input[type=number]~input)){cursor:ew-resize}html.scrubbing,html.scrubbing *{cursor:ew-resize!important;user-select:none!important;-webkit-user-select:none!important}html.scrub-x,html.scrub-x *{cursor:ew-resize!important}
 input::-webkit-inner-spin-button{appearance:none;margin:0}input::placeholder{color:var(--mute);opacity:1}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;min-height:42px;padding:5px 0}.row>span:first-child small{display:block;line-height:1.35}.ctl{display:flex;align-items:baseline;gap:4px;justify-content:flex-end;max-width:160px}.ctl:has(select){padding:0}
 .ctl select{text-align-last:right;color:#d6d6d6}.ctl input{width:144px;min-height:32px;padding:0 9px;border:0;border-radius:10px;background:var(--card);text-align:right}.row:has(.long){grid-template-columns:minmax(0,1fr);gap:6px}.ctl.long{max-width:none}.long input{width:100%;text-align:left}
@@ -357,7 +357,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <details class="helpsec" data-part="시작하기" name="helpsec" open><summary>시작하기</summary>
   <p>왼쪽 메뉴를 위에서 아래로 따라가면 책 한 권이 끝납니다. 기획에서 차례와 글을 넣고, 조판에서 모양을 정하고, 인쇄에서 판을 확인해 PDF로 저장합니다. 제목 옆의 ‘?’를 누르면 그 화면의 짧은 설명이 나옵니다. 고친 것은 바로 저장되고, 오른쪽 위 화살표나 ⌘Z로 되돌립니다.</p>
   <p>오른쪽 위 ‘가이드’를 켜면 지금 화면의 요소마다 하는 일이 옆 창에 짧게 뜹니다. 켜 두면 화면을 옮길 때마다 그 화면의 안내로 바뀌고, 줄을 누르면 화면에서 그 자리를 보여 줍니다.</p>
-  <p>숫자 칸은 누른 채 위로 끌면 커지고 아래로 끌면 작아집니다. 칸 옆의 이름표에서는 좌우로 끌어도 됩니다. ⇧를 누르면 10씩, ⌥를 누르면 잘게 움직이고, 끄는 중에 esc를 누르면 처음 값으로 돌아갑니다. 한 번 끈 것은 되돌리기 한 번으로 돌아옵니다. 쓰지 않으려면 이 창 맨 아래의 ‘숫자 칸을 끌어서 바꾸기’를 끕니다.</p>
+  <p>숫자 칸은 누른 채 오른쪽으로 끌면 커지고 왼쪽으로 끌면 작아집니다. 칸 옆의 이름표를 끌어도 됩니다. 칸을 눌러 숫자를 치는 중에는 끌어도 글자만 골라집니다. ⇧를 누르면 10씩, ⌥를 누르면 잘게 움직이고, 끄는 중에 esc를 누르면 처음 값으로 돌아갑니다. 한 번 끈 것은 되돌리기 한 번으로 돌아옵니다. 쓰지 않으려면 이 창 맨 아래의 ‘숫자 칸을 끌어서 바꾸기’를 끕니다.</p>
   <p>왼쪽 메뉴는 지금 있는 묶음만 펼쳐집니다. ‘조판’ 같은 묶음 이름을 누르면 그 묶음에서 마지막에 보던 화면으로 갑니다. 메뉴의 차례는 마음대로 바꿀 수 있습니다. 항목을 끌면 다른 묶음으로도 옮겨지고, ‘기획’ 같은 묶음 제목을 끌면 묶음이 통째로 움직입니다. 키보드로는 고른 뒤 ⌥↑, ⌥↓를 누릅니다. 바꾼 뒤에는 메뉴 맨 아래에 ‘메뉴 처음 차례로’가 나옵니다.</p>
   <p>책장에서 ‘새 책’을 누르고 단행본, 진(zine), 사진집 가운데 하나를 골라 새 책을 만듭니다. 판형은 목록에서 고르거나 가로·세로를 mm로 직접 넣습니다. 아래 ‘마스터 미리 짜기’에서 레이아웃마다 A·B·C 이름과 쓰임(본문용, 제목용, 속지용은 속표지·간지, 내지용은 차례·판권, 도판용)을 고르고, ‘직접 짜기’ 팝업에서 글 상자를 끌어 그리고 크기를 바꾸면 그대로 마스터가 됩니다. 판형과 제본은 나중에 인쇄판 탭에서도 바꿀 수 있습니다.</p>
   <p>책과 PDF는 이 기기 안에만 저장됩니다. Mac 앱은 고친 책을 문서의 ‘막판 백업’ 폴더에 자동으로 백업합니다(하리꼬미 때부터 쓰던 Mac에서는 ‘하리꼬미 백업’ 폴더를 이어서 씁니다). 왼쪽 위 책장의 ‘파일로 저장’은 원고, 낙서, 넣은 PDF와 글꼴까지 파일 하나로 담고, 그 파일을 책장에서 다시 불러오면 다른 기기에서도 이어서 작업할 수 있습니다.</p>

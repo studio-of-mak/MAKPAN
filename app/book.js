@@ -216,7 +216,30 @@
     return [...head, ...res.flatMap(t => t !== 0 && after.has(t) ? [t, ...after.get(t)] : [t])];
   }
   const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
-  const planSeq = b => reconcile(b.flow.plan, natural(b));
+  /* 두 쪽에 걸친 그림(펼침 그림)이 앞뒤 장으로 갈라지는 자리를 읽는 순서에서 찾는다. 첫 쪽은 혼자이므로 홀수 자리(0부터)가 먼저 오는 면이다 */
+  function pairAt(b, seq, i) {
+    const a = seq[i] && owner(b, seq[i]), c = seq[i + 1] && owner(b, seq[i + 1]); if (!a || !c) return false; const on = o => (o.item.pics || []).filter(q => q.k === o.k), p = on(a), q = on(c);
+    return !!(p.length || q.length) && Photo.pair(p, q, b.w, b.set?.direction === 'rtl' ? 'R' : 'L', a.item === c.item && c.k === a.k + 1);
+  }
+  const splits = (b, seq, lead = 0) => b.set?.binding === 'nup' ? [] : seq.flatMap((_, i) => (i + lead) % 2 === 0 && pairAt(b, seq, i) ? [i] : []);
+  /* 갈라진 펼침 그림을 다시 마주 보게 한다. 글 사이에 있으면 이어지는 글 한 쪽을 앞으로 당기고, 아니면 앞에 빈 쪽을 넣는다(이미 빈 쪽이 있으면 뺀다).
+     저장된 배열은 건드리지 않으므로 글이 줄면 제자리로 돌아간다. { seq, moved 당긴 곳, added 넣은 빈 쪽 } */
+  function hold(b, seq) {
+    const text = t => { const o = t && owner(b, t); return o && o.item.text && !(o.item.pics || []).some(q => q.k === o.k) ? o : null; }, at = b.set?.blankAt; let lead = 0, out;
+    for (let round = 0; round < 4; round++) { // 맞춤 빈 쪽을 책 앞에 넣는 책은 빈 쪽 수에 따라 면이 바뀐다
+      const s = [...seq]; let moved = 0, added = 0;
+      for (let i = 0; i < s.length - 1; i++) {
+        const up = i ? lead : 0; if (!pairAt(b, s, i)) continue; if ((i + up) % 2 === 1) { i++; continue; }
+        const p = text(s[i - 1]), n = text(s[i + 2]);
+        if (p && n && p.item === n.item && !pairAt(b, s, i + 2)) { s.splice(i, 0, ...s.splice(i + 2, 1)); moved++; i += 2; }
+        else if (i > 1 && s[i - 1] === 0) { s.splice(i - 1, 1); added--; }
+        else { s.splice(i, 0, 0); added++; i += 2; }
+      }
+      out = { seq: s, moved, added }; const next = at === 'front' && b.set.binding !== 'nup' ? (4 - s.length % 4) % 4 : 0; if (next === lead) break; lead = next;
+    }
+    return out;
+  }
+  const rawSeq = b => reconcile(b.flow.plan, natural(b)), held = b => b.flow.hold === false || b.set?.binding === 'nup' || !b.parts.some(p => p.items.some(i => i.pics?.length)) ? { seq: rawSeq(b), moved: 0, added: 0 } : hold(b, rawSeq(b)), planSeq = b => held(b).seq;
   const setPlan = (b, seq) => { b.flow.plan = same(seq, natural(b)) ? null : seq; };
   const split = t => { const i = t.indexOf(':'); return [t.slice(0, i), +t.slice(i + 1)]; };
   const itemById = (b, i) => { for (const p of b.parts) for (const it of p.items) if (it.id === i) return { part: p, item: it }; };
@@ -228,7 +251,7 @@
     const go = t => { if (typeof t !== 'string' || t.startsWith('cover:') || split(t)[0] !== it) return t; const k = to(split(t)[1]); return k === null ? null : `${it}:${k}`; };
     Proof.carry(b.proof, go);
     const own = itemById(b, it)?.item; if (own?.pics) own.pics = own.pics.flatMap(q => { const k = to(q.k); return k === null ? [] : [{ ...q, k }]; });
-    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; }); if (b.riso) b.riso.pages = b.riso.pages.flatMap(p => { const t = go(p.t); return t === null ? [] : [{ ...p, t }]; });
+    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; }); if (b.stock?.leaves) b.stock.leaves = b.stock.leaves.map(g => ({ ...g, at: g.at.map(go).filter(t => t !== null) })).filter(g => g.at.length); if (b.riso) b.riso.pages = b.riso.pages.flatMap(p => { const t = go(p.t); return t === null ? [] : [{ ...p, t }]; });
     for (const s of b.inserts) if (s.t) { let t = go(s.t); if (t === null) { let k = split(s.t)[1]; while (k-- > 0 && (t = go(`${it}:${k}`)) === null); s.d = 0; } if (t !== null) s.t = t; }
   }
   /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */
@@ -370,14 +393,14 @@
     if (x.hue !== 2) for (const [name, was, now] of [['백색 잉크', 'gray', 'white'], ['타공', 'red', 'gray'], ['레이저 커팅', 'red', 'brown'], ['다른 종이', 'brown', '']]) for (const k of ks) if (k.name === name && k.color === was) k.color = now;
     if (!('riso' in x) && !ks.some(k => k.name === '리소') && ks.length < 100) ks.push({ id: id(), name: '리소', sort: '잉크', color: '#1700f2' }); // 리소가 없던 때의 책
     const at = t => isNo(t) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t));
-    return refill({ masters: ms, styles: ss, ...Rich.cleanBook(x), ...Note.cleanBook(x), flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
-      id: okId(x.id), ...(x.stock ? { stock: Stock().clean(x.stock) } : {}), hue: 2, tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, ...(typeof x.sample === 'string' && x.sample ? { sample: x.sample.slice(0, 20) } : {}), set: x.set && typeof x.set === 'object' ? x.set : {},
+    return refill({ masters: ms, styles: ss, ...Rich.cleanBook(x), ...Note.cleanBook(x), flow: { plan: seq(x.flow?.plan, t => /^[a-z0-9]{1,12}:\d{1,4}$/.test(t)), ...(x.flow?.hold === false ? { hold: false } : {}), pdf: seq(x.flow?.pdf, isNo), out: (Array.isArray(x.flow?.out) ? x.flow.out : []).filter(isNo) }, folio: { from: Math.round(num(fo.from, 1, 1, 9999)), start: Math.round(num(fo.start, 1, 0, 99999)), before: one(fo.before, ['none', 'roman']) },
+      id: okId(x.id), ...(x.stock ? { stock: Stock().clean(x.stock) } : {}), hue: 2, ...(['coated', 'uncoated', 'mine'].includes(x.space) ? { space: x.space } : {}), tpl: one(x.tpl, Object.keys(LOOKS)), title: s(x.title) || '이름 없는 책', plan: long(x.plan), memo: long(x.memo), w: num(x.w, 148, 20, 2000), h: num(x.h, 210, 20, 2000), due: date(x.due), off: s(x.off), perPage: num(x.perPage, 600, 1, 1e5), example: !!x.example, ...(typeof x.sample === 'string' && x.sample ? { sample: x.sample.slice(0, 20) } : {}), set: x.set && typeof x.set === 'object' ? x.set : {},
       parts: x.parts.map(p => ({ ...Object.fromEntries(['bx', 'by'].map(k => [k, Number.isFinite(p?.bx) && Number.isFinite(p?.by) ? Math.max(-1e5, Math.min(1e5, p[k])) : ''])), id: okId(p?.id), name: s(p?.name), fold: !!p?.fold, plan: long(p?.plan), memo: long(p?.memo), aim: opt(p?.aim) === '' ? '' : Math.min(5000, Math.round(opt(p.aim))) || '', items: (Array.isArray(p?.items) ? p.items : []).map(i => ({ id: okId(i?.id), type: Object.hasOwn(TYPES, i?.type) ? i.type : 'text', name: s(i?.name), pages: opt(i?.pages) === '' ? '' : Math.min(5000, opt(i.pages)), chars: opt(i?.chars) === '' ? '' : Math.min(3e6, opt(i.chars)), who: s(i?.who), text: typeof i?.text === 'string' ? i.text.slice(0, 3e6) : '', master: ms.some(m => m.id === i?.master) ? i.master : '', pm: Object.fromEntries(Object.entries(i?.pm && typeof i.pm === 'object' ? i.pm : {}).filter(([k, v]) => /^\d{1,4}$/.test(k) && ms.some(m => m.id === v))), ps: paraOf(i?.ps), ...(i?.po && typeof i.po === 'object' ? { po: Object.fromEntries(Object.entries(i.po).filter(([k, v]) => /^\d{1,4}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { R: F(v.R), L: F(v.L) }])) } : {}), ...Rich.cleanItem(i, x), ...picsOf(i?.pics), ...Toc.clean(i), ...Note.clean(i), n: Math.round(num(i?.n, 0, 0, 5000)), due: date(i?.due), from: date(i?.from), color: hue(i?.color), status: num(Math.round(i?.status), 0, 0, 3) })) })),
       board: Board.clean(x.board), riso: Riso.clean(x.riso), press: Spec.clean(x.press), proof: Proof.clean(x.proof), kinds: ks, marks: (Array.isArray(x.marks) ? x.marks : []).slice(0, 2e4).filter(m => at(m?.t) && ks.some(k => k.id === m.kind)).map(m => ({ id: okId(m.id), t: m.t, kind: m.kind, note: s(m.note), done: !!m.done })),
       inserts: (Array.isArray(x.inserts) ? x.inserts : []).slice(0, 500).map(q => insert({ id: okId(q?.id), name: s(q?.name), t: at(q?.t) ? q.t : '', d: Math.round(num(q?.d, 0, 0, 9999)), w: opt(q?.w), h: opt(q?.h), ...Object.fromEntries(['x', 'y'].map(k => [k, Number.isFinite(q?.[k]) ? num(q[k], 0, -500, 3000) : ''])), faces: FACES.some(f => f[0] === q?.faces) ? q.faces : 2, paper: s(q?.paper), how: one(q?.how, HOWS.map(h => h[0])), note: s(q?.note), done: !!q?.done, ...Object.fromEntries(['fa', 'ba'].map(k => [k, /^ph[a-z0-9]{1,22}$/.test(q?.[k]) ? q[k] : ''])) })),
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { uiColor, LOOKS, LAYS, USES, plan, fromPlan, baseOf, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
+  const api = { hold, held, splits, uiColor, LOOKS, LAYS, USES, plan, fromPlan, baseOf, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

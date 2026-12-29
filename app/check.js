@@ -146,7 +146,7 @@
       if (low.length) say('bad', `${who}이미지 해상도가 낮음`, `가장 낮은 것은 ${least(low)}dpi입니다. 인쇄하면 흐리거나 깨져 보입니다. 300dpi가 되는 원본으로 바꾸거나 작게 앉히세요.`, go ? [] : at(low.map(x => x[0])), go);
       if (mid.length) say('warn', `${who}이미지 해상도가 조금 모자람`, `가장 낮은 것은 ${least(mid)}dpi입니다. 인쇄에는 보통 300dpi를 씁니다.`, go ? [] : at(mid.map(x => x[0])), go);
       if (bits.length) say('warn', `${who}흑백 선그림의 해상도`, '600dpi보다 낮아 가장자리가 계단처럼 보일 수 있습니다.', go ? [] : at(bits), go);
-      if (rgb.length) say('warn', `${who}RGB 이미지`, '인쇄할 때 CMYK로 바뀌면서 색이 달라집니다. 인쇄소가 정한 색 설정으로 미리 바꿔 확인하세요.', go ? [] : at(rgb), go);
+      if (rgb.length) say(d.press ? 'ok' : 'warn', `${who}RGB 이미지`, d.press ? `저장할 때 CMYK로 바꿉니다(${d.press}).` : '인쇄할 때 CMYK로 바뀌면서 색이 달라집니다. 인쇄판 화면의 ‘작업 색’이나 내보내기의 ‘색’에서 CMYK를 고르면 바꿔서 저장합니다.', go ? [] : at(rgb), go);
       const cut = list.map(p => [p, short(p, d.need)]).filter(x => x[1] !== null);
       if (cut.length) say('bad', `${who}도련 부족`, `색이나 이미지가 재단선에 닿는데 바깥으로 ${d.need}mm가 나가 있지 않습니다. 가장 모자란 곳은 ${r1(Math.min(...cut.map(x => x[1])))}mm입니다. 재단하면 흰 틈이 보일 수 있습니다.`, go ? [] : at(cut.map(x => x[0])), go);
       else { const bare = list.filter(p => p.src.bleed < d.need - .1); if (bare.length) say('none', `${who}도련 없는 PDF`, '가장자리에 닿는 색이나 이미지가 없어 이대로도 괜찮습니다.', [], go); else if (list.length) say('ok', `${who}도련`, '가장자리에 닿는 색과 이미지가 재단선 밖까지 나가 있거나, 닿는 것이 없습니다.'); }
@@ -161,7 +161,7 @@
       if (spots.size) say('warn', `${who}별색 ${spots.size}개`, `${[...spots.keys()].join(', ')}. 별색마다 판과 비용이 더해집니다. 의도한 색인지 확인하세요.`, go ? [] : at([...spots.values()].flat()), go);
       if (mix.length) say('bad', `${who}검은 글자가 먹 1도가 아님`, '검은 글자에 여러 잉크가 섞여 있습니다. 판이 조금만 어긋나도 글자가 번져 보입니다. 먹 100%(C0 M0 Y0 K100)로 바꾸세요.', go ? [] : at(mix), go);
       else if (list.some(p => p.scan.paints.some(c => c.use.has('text') && black(c)))) say('ok', `${who}검은 글자`, '모두 먹 1도입니다.');
-      if (tint.length) say('warn', `${who}RGB 색`, '인쇄할 때 CMYK로 바뀌면서 색이 달라질 수 있습니다.', go ? [] : at(tint), go);
+      if (tint.length) say(d.press ? 'ok' : 'warn', `${who}RGB 색`, d.press ? `저장할 때 CMYK로 바꿉니다(${d.press}).` : '인쇄할 때 CMYK로 바뀌면서 색이 달라질 수 있습니다. ‘작업 색’을 CMYK로 바꾸면 저장할 때 맞춰 바꿉니다.', go ? [] : at(tint), go);
       if (heavy.length) say('warn', `${who}잉크가 많은 색`, '네 잉크를 더한 값이 300%를 넘습니다. 잘 마르지 않아 뒷장에 묻을 수 있습니다.', go ? [] : at(heavy), go);
     }
     if (!pics) say('none', '이미지', '아직 이미지가 없습니다.');
@@ -173,7 +173,8 @@
     if (d.sample && !d.lost.length && !d.missing.length) say('ok', '글꼴', '빠진 글꼴이나 없는 글자가 없습니다.');
     const pad = d.pages.filter(p => p.kind === 'pad'), blank = d.pages.filter(p => p.kind === 'blank'), wait = d.pages.filter(p => p.kind === 'wait');
     if (wait.length) say('bad', `아직 빈 원고 ${wait.length}쪽`, '쪽수만 정해져 있고 글이나 이미지가 없습니다. 지금 저장하면 쪽번호만 크게 찍힙니다.', at(wait));
-    if (blank.length) say('warn', `빈 쪽 ${blank.length}쪽`, '일부러 비운 쪽인지 확인하세요.', at(blank)); if (pad.length) say('warn', `맞춤 빈 쪽 ${pad.length}쪽`, '쪽수를 4의 배수로 맞추려고 넣은 쪽입니다. 자리는 인쇄판 탭의 ‘원본과 표시’에서 바꿉니다.', at(pad));
+    if (blank.length) say('warn', `빈 쪽 ${blank.length}쪽`, '일부러 비운 쪽인지, 펼침 그림을 마주 보게 하려고 저절로 들어간 쪽인지 확인하세요.', at(blank)); if (pad.length) say('warn', `맞춤 빈 쪽 ${pad.length}쪽`, '쪽수를 4의 배수로 맞추려고 넣은 쪽입니다. 자리는 인쇄판 탭의 ‘원본과 표시’에서 바꿉니다.', at(pad));
+    if (d.cut?.length) say('bad', `갈라진 펼침 그림 ${d.cut.length}곳`, '두 쪽에 걸친 그림이 한 장의 앞면과 뒷면으로 나뉘어 마주 보지 않습니다. 인쇄판의 쪽 배열에서 ‘펼침 그림을 늘 마주 보게 두기’를 켜거나, 앞에 한 쪽을 더하거나 빼세요.', d.cut.flatMap(i => [i, i + 1]), ['인쇄판 열기', 'body']);
     if (!wait.length && !blank.length && !pad.length) say('ok', '빈 쪽', '빈 쪽이 없습니다.');
     const odd = real.filter(p => Math.abs(p.src.w - real[0].src.w) > .5 || Math.abs(p.src.h - real[0].src.h) > .5); if (odd.length) say('bad', '크기가 다른 쪽', `첫 쪽은 ${r1(real[0].src.w)}×${r1(real[0].src.h)}mm인데 이 쪽은 크기가 다릅니다.`, at(odd));
     const n = d.pages.length, P = d.plate;
@@ -181,7 +182,7 @@
     else if (d.binding === 'nup') say('ok', '쪽수', `${n}쪽을 낱장으로 앉힙니다.`);
     else if (d.binding === 'saddle') say(n % 4 ? 'bad' : 'ok', '쪽수와 종이', `${n}쪽, 종이 ${P.sheets}장입니다.${n % 4 ? ' 중철은 4의 배수여야 합니다.' : ''}`);
     else if (P.sizes.length > 1) say('warn', '쪽수와 대수', `${n}쪽이 ${P.sizes[0]}쪽 접지로 딱 나뉘지 않아 ${P.sizes.slice(1).join('쪽, ')}쪽 접지를 따로 씁니다. ${P.sizes[0]}쪽 단위로 맞추면 종이와 판을 아낄 수 있습니다.`, [], ['인쇄판 열기', 'body']);
-    else say('ok', '쪽수와 대수', `${n}쪽이 ${P.sizes[0]}쪽 접지 ${P.groups}대로 딱 나뉩니다.`);
+    else say('ok', '쪽수와 대수', d.binding === 'sewn' && Math.round(n / P.sizes[0]) !== P.groups ? `${n}쪽이 ${P.sizes[0]}쪽 접지 ${Math.round(n / P.sizes[0])}장으로 딱 나뉩니다. 접지를 겹쳐 ${P.groups}대로 묶습니다.` : `${n}쪽이 ${P.sizes[0]}쪽 접지 ${P.groups}대로 딱 나뉩니다.`);
     if (d.spine) { if (d.spine.guess) say('warn', '책등이 어림값', `지금 ${r1(d.spine.mm)}mm는 쪽수와 종이 두께 ${d.spine.thick}mm로 셈한 값입니다. 본문 종이를 정한 뒤 제본소가 알려 준 두께를 표지 탭에 적으세요.`, [], ['표지 열기', 'cover']); else say('ok', '책등', `직접 적은 ${r1(d.spine.mm)}mm를 씁니다.`); }
     if (d.cover?.bare) say('none', '표지', '표지를 따로 만들지 않는 책입니다. 1쪽과 마지막 쪽이 겉면이 됩니다.', [], ['표지 열기', 'cover']);
     else if (d.cover?.sample) say('none', '표지', d.cover.tpl ? '표지 템플릿을 씁니다. 도련 3mm가 들어 있고 글자는 외곽선이라 글꼴 문제가 없습니다. 네온색은 CMYK로 찍으면 화면보다 어둡습니다.' : '표지 PDF가 없어 표지는 점검하지 못했습니다.', [], ['표지 열기', 'cover']);
@@ -214,7 +215,8 @@
     }
     const lost = sample ? [...A.usedFonts()].filter(([f]) => !A.faces.has(f)).map(([f, m]) => ({ name: A.fontName(f), master: m?.id, at: [...use.get(f) || []] })) : [];
     const ink = new Set(B.marks.filter(m => A.kindOf(m)?.sort === '잉크').map(m => A.coverSlot(m.t) ? 'cover' : A.spots.get(m.t))), P = W.pl, mm = A.spineNow();
-    return { sample, binding: st.binding, need: Math.min(5, Math.max(0, +(st.set.bleed ?? 3))) || 3, pages, over, lost, missing: [...miss.values()].map(q => ({ ...q, chars: [...q.chars], at: [...q.at] })),
+    const cut = sample && A.K.splits ? A.K.splits(B, grid.map(g => g.no ? g.tok : 0)) : [];
+    return { sample, press: A.press?.() || '', cut, binding: st.binding, need: Math.min(5, Math.max(0, +(st.set.bleed ?? 3))) || 3, pages, over, lost, missing: [...miss.values()].map(q => ({ ...q, chars: [...q.chars], at: [...q.at] })),
       cover: { sample: V.isSample || bare, bare, tpl: !!V.seat, pages: V.isSample || bare ? [] : V.src.map((src, i) => ({ src, scan: cs[src.no - 1], inner: src.w < .35 * Math.max(...V.src.map(q => q.w)) ? 'lr' : V.src.length > 1 ? (i % 2 === 0) !== (st.direction === 'rtl') ? 'l' : 'r' : '' })) }, plate: P && { ok: P.ok, sizes: P.sizes, groups: P.groups, sheets: P.sheets.length },
       spine: mm === null ? null : { mm, guess: st.spine === '', thick: +st.thick || 0 }, inks: Object.values(A.INK).filter(q => q[0].startsWith('네온')).map(q => q[2]), spot: i => ink.has(i), spineText: !bare && st.spineText.trim() && A.cmyk(st.spineInk), more: root.HKPlug.list.flatMap(p => p.check?.(A) || []) };
   };

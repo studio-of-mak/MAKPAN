@@ -84,7 +84,8 @@
 
   /* ---------- 재질 ---------- */
   const canvas = (w, h) => { const c = $e('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-  const PAPERS = { white: ['백색 모조', '#fbfbf9', .96, 1], cream: ['미색 모조', '#f7edd6', .96, 1], rough: ['거친 종이', '#f3efe6', 1, 2.6], kraft: ['크라프트', '#c9a27a', 1, 2.2], art: ['아트지 (광택)', '#ffffff', .34, .12], matte: ['스노우지 (무광)', '#fefefe', .62, .25] };
+  /* 종이 결마다 [거칠기, 오톨도톨함]. 열쇠는 stock.js의 종이 결 이름 */
+  const SURF = { fine: [.96, 1], soft: [1, 1.5], flat: [.62, .25], gloss: [.34, .12], felt: [1, 2.2], laid: [.96, 1.8], rough: [1, 2.6], pearl: [.45, .5], fiber: [1, 2.2] };
   const COATS = { none: ['코팅 없음', .88, 0], matte: ['무광 코팅', .56, 0], gloss: ['유광 코팅', .42, 1] };
   /* 표지를 만드는 방식. [이름, 두께, 책보다 나온 폭, 천인지] */
   const MAKES = { auto: ['제본에 맞춰'], soft: ['소프트커버', .32, 0, false], hard: ['하드커버 (종이)', 2.7, 3, false], cloth: ['하드커버 (천)', 2.7, 3, true] };
@@ -92,7 +93,7 @@
   const WHERE = [['ink', '글자와 그림'], ['white', '흰 부분'], ['all', '전체'], ['file', '이미지로 지정']];
   /* 가공 이름으로 3D에서 보일 모양을 정한다. 어디를 따낼지 모르는 가공은 그리지 않는다 */
   function effect(k) {
-    const n = k.name; if (/박/.test(n)) return 'foil'; if (/uv|유브이|에폭시/i.test(n)) return 'uv'; if (/형압|엠보/.test(n)) return 'emboss'; if (/형광/.test(n)) return 'fluo'; if (k.sort === '종이') return 'paper'; return '';
+    const n = k.name; if (/박/.test(n)) return 'foil'; if (/uv|유브이|에폭시/i.test(n)) return 'uv'; if (/형압|엠보/.test(n)) return 'emboss'; if (/형광/.test(n)) return 'fluo'; if (k.sort === '종이') return 'paper'; if (/^(별색|리소)/.test(n)) return 'ink'; return '';
   }
   /* 처음 고른 값은 가공 이름에서, 이름에 없으면 메모에서 읽는다(은박, 흰 부분) */
   const firstOf = f => { const t = f.note || ''; return { on: true, where: /흰 (부분|곳)/.test(t) ? 'white' : 'ink', foil: foilOf(foilOf(f.name) === 'gold' && !/금박/.test(f.name) ? t : f.name) }; };
@@ -140,7 +141,7 @@
     return c;
   }
 
-  const LIGHT = { power: 100, ambient: 60, az: 26, el: 50, shadow: 100, soft: 45 }, BASE = { ...LIGHT, make: 'auto', cloth: '#c8402b', end: '#ecd9a0', paper: 'white', coat: 'matte', grain: 40, bg: 'black', color: '#2b6ff0', drop: true, glow: true, clear: true };
+  const LIGHT = { power: 100, ambient: 60, az: 26, el: 50, shadow: 100, soft: 45 }, BASE = { ...LIGHT, make: 'auto', cloth: '#c8402b', end: '#ecd9a0', coat: 'matte', grain: 40, bg: 'black', color: '#2b6ff0', drop: true, glow: true, clear: true };
   let seat = { id: '', sp: 0 }; // 다른 화면에 다녀와도 펼친 곳을 기억한다
   const KEY = 'makpan-view3d', read = () => { try { return JSON.parse(localStorage[KEY] || '{}') || {}; } catch { return {}; } };
 
@@ -157,7 +158,7 @@
   /* ---------- 화면 ----------
      o: { save(이름, bytes, type), hint(글), pick(기준, 옵션) } */
   function start(host, o) {
-    const THREE = root.THREE, was = read(), set = { ...BASE }; for (const k in BASE) if (typeof was[k] === typeof BASE[k]) set[k] = was[k]; if (!PAPERS[set.paper]) set.paper = 'white'; if (!COATS[set.coat]) set.coat = 'matte'; if (!MAKES[set.make]) set.make = 'auto'; for (const k of ['color', 'cloth', 'end']) if (!/^#[0-9a-f]{6}$/i.test(set[k])) set[k] = BASE[k]; if (set.bg === 'image') set.bg = 'black';
+    const THREE = root.THREE, was = read(), set = { ...BASE }; for (const k in BASE) if (typeof was[k] === typeof BASE[k]) set[k] = was[k]; if (!COATS[set.coat]) set.coat = 'matte'; if (!MAKES[set.make]) set.make = 'auto'; for (const k of ['color', 'cloth', 'end']) if (!/^#[0-9a-f]{6}$/i.test(set[k])) set[k] = BASE[k]; if (set.bg === 'image') set.bg = 'black';
     const fxSet = was.fx && typeof was.fx === 'object' ? was.fx : {}, masks = new Map(), keep = () => { try { const ks = Object.keys(fxSet); if (ks.length > 200) for (const k of ks.slice(0, ks.length - 200)) delete fxSet[k]; localStorage[KEY] = JSON.stringify({ ...set, fx: fxSet }); } catch { } };
     if (!document.getElementById('v3css')) document.head.append($e('style', { id: 'v3css', textContent: CSS }));
     host.innerHTML = `<div class="v3"><div class="v3s" tabindex="0" role="application" aria-label="3D 책. 끌면 돌고, 왼쪽과 오른쪽 화살표로 책장을 넘깁니다"><div class="v3bg"></div><canvas></canvas><div class="v3top"><div class="seg" role="radiogroup" aria-label="끌 때 할 일"><label><input class="vh" type="radio" name="v3drag" value="turn" checked>돌리기</label><label><input class="vh" type="radio" name="v3drag" value="move">옮기기</label></div><i></i>${[['front', '정면'], ['tilt', '비스듬히'], ['spine', '책등'], ['back', '뒤']].map(([k, t]) => `<button type="button" class="chip" data-look="${k}">${t}</button>`).join('')}</div><p class="v3say" role="status"></p><div class="v3nav"><button type="button" class="round" data-go="-1" aria-label="이전 장">←</button><input type="range" min="0" step="1" aria-label="펼친 곳"><button type="button" class="round" data-go="1" aria-label="다음 장">→</button><b></b></div></div><aside class="v3p"></aside></div>`;
@@ -184,7 +185,7 @@
     const fxOf = key => (M.fx.get(key) || []).map(f => ({ ...f, set: { ...firstOf(f), ...(fxSet[`${M.id}/${f.kind}`] || {}) }, mask: masks.get(`${M.id}/${f.kind}`) }));
     const isCover = key => key[0] === 'c' || (!M.wrap && M.binding === 'saddle' && [0, 1, M.pages - 2, M.pages - 1].includes(+key.slice(1)));
     function dress(q) { // 종이와 코팅 값만 다시 입힌다
-      const m = q.mat, cover = isCover(q.key), inside = /In$/.test(q.key) || q.key === `p1` || q.key === `p${M.pages - 2}`, other = q.fx?.find(f => f.does === 'paper' && f.set.on), [, tint, rough, bump] = PAPERS[other ? other.set.paper || 'kraft' : set.paper], out = cover && !inside && M.binding !== 'nup', isCloth = out && Mk.cloth, coated = out && !isCloth && set.coat !== 'none', [, cr, coat] = COATS[set.coat], k = set.grain / 40;
+      const m = q.mat, cover = isCover(q.key), inside = /In$/.test(q.key) || q.key === `p1` || q.key === `p${M.pages - 2}`, [tint, rough, bump] = M.paper(q.key), out = cover && !inside && M.binding !== 'nup', isCloth = out && Mk.cloth, coated = out && !isCloth && set.coat !== 'none', [, cr, coat] = COATS[set.coat], k = set.grain / 40;
       m.color.set(coated || isCloth || (Mk.hard && inside && q.key[0] === 'c') ? '#ffffff' : tint); q.rough = isCloth ? .92 : coated ? cr : rough; q.coat = coated ? coat : 0; q.cloth = isCloth;
       if (!q.orm) { m.roughness = q.rough; m.clearcoat = q.coat; } m.clearcoatRoughness = .07; m.specularIntensity = isCloth ? .12 : coated ? .7 : rough < .7 ? .6 : .3; m.sheen = isCloth ? .16 : 0; m.sheenRoughness = .5; m.sheenColor.set(set.cloth).lerp(new THREE.Color('#ffffff'), .35);
       m.normalMap = q.slope || (isCloth ? cloth : grain); const v = q.slope ? 1 : isCloth ? 1.35 * k : (coated ? .12 : .3 * bump) * k; m.normalScale.set(v, v);
@@ -203,7 +204,7 @@
     }
     async function fill(q, px) {
       const mine = M; let art = null; try { art = await M.art(q.key, px, set.cloth); if (art && Mk.hard && /^c:.*In$/.test(q.key)) art = await lining(q.key, art); if (art && q.cloth) { const g = art.getContext('2d'), k = art.height / Mk.h * 22.86 / shade0.width, p = g.createPattern(shade0, 'repeat'); p.setTransform(new DOMMatrix().scale(k)); g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = .45 * Math.min(1, set.grain / 40); g.fillStyle = p; g.fillRect(0, 0, art.width, art.height); g.restore(); } } catch (e) { console.error(e); } if (dead || M !== mine || looks.get(q.key) !== q) return; q.px = px; if (!art) return;
-      const w = art.width, h = art.height, on = q.fx.filter(f => f.set.on && f.does && f.does !== 'paper'), m = q.mat; for (const k of ['map', 'orm', 'slope', 'glow']) { q[k]?.dispose(); q[k] = null; }
+      const w = art.width, h = art.height, on = q.fx.filter(f => f.set.on && f.does && f.does !== 'paper' && f.does !== 'ink'), m = q.mat; for (const k of ['map', 'orm', 'slope', 'glow']) { q[k]?.dispose(); q[k] = null; }
       if (on.length) {
         const g = art.getContext('2d', { willReadFrequently: true }), ink = inkMask(art), img = g.getImageData(0, 0, w, h), d = img.data, orm = g.createImageData(w, h), z = orm.data, up = on.some(f => f.does === 'emboss' || f.does === 'foil') ? new Float32Array(w * h) : null, flat = up ? new Float32Array(w * h).fill(1) : null, glow = on.some(f => f.does === 'fluo') ? g.createImageData(w, h) : null, pale = on.some(f => f.set.where === 'white') ? whiteMask(d) : null; let mets = false;
         for (let i = 0; i < z.length; i += 4) { z[i] = q.coat * 255; z[i + 1] = q.rough * 255; z[i + 3] = 255; }
@@ -244,7 +245,7 @@
     /* ---------- 책 세우기 ---------- */
     function build() {
       making(); body.clear(); edge?.dispose(); for (const m of Object.values(meshes)) m.geometry?.dispose(); band?.dispose(); band = null; const plain = new THREE.MeshPhysicalMaterial({ color: '#fff', vertexColors: true, roughness: .95, specularIntensity: .25 }); edge = tex(edgeArt(M.leaves, M.cuts, Mk.hard ? set.end : ''), true);
-      const side = new THREE.MeshPhysicalMaterial({ color: PAPERS[set.paper][1], map: edge, roughness: .95, specularIntensity: .2 }), core = new THREE.MeshPhysicalMaterial({ color: '#f1efe9', roughness: .9 }), steel = new THREE.MeshPhysicalMaterial({ color: '#c9ccd2', metalness: 1, roughness: .28 }), add = (k, nx, ny, m) => { const s = surf(THREE, nx, ny, m); meshes[k] = s; body.add(s); return s; };
+      const side = new THREE.MeshPhysicalMaterial({ color: M.paper('p0')[3], map: edge, roughness: .95, specularIntensity: .2 }), core = new THREE.MeshPhysicalMaterial({ color: '#f1efe9', roughness: .9 }), steel = new THREE.MeshPhysicalMaterial({ color: '#c9ccd2', metalness: 1, roughness: .28 }), add = (k, nx, ny, m) => { const s = surf(THREE, nx, ny, m); meshes[k] = s; body.add(s); return s; };
       meshes = { plain, side, core }; for (const k of ['R', 'L']) { add('top' + k, S, 1, plain); add('low' + k, S, 1, plain); add('head' + k, S, ROWS, side); add('tail' + k, S, ROWS, side); add('fore' + k, ROWS, 1, side); }
       add('liftF', S, TALL, plain); add('liftB', S, TALL, plain);
       if (M.wrap) for (const k of ['front', 'back']) { add(k, S + 4, 9, plain); add(k + 'In', S, 1, plain); add(k + 'E', S, 1, core); add(k + 'T', S, 1, core); add(k + 'O', 1, 1, core); } if (M.wrap) { add('spine', 18, 9, plain); add('spineIn', 1, 1, plain); add('spineE', 18, 1, core); add('spineT', 18, 1, core); }
@@ -260,7 +261,7 @@
       meshes.wires = M.binding === 'saddle' ? [-.27, .27].flatMap(y => [0, 1].map(k => ({ y: y * M.h, inner: !!k, m: wire(.32, 12) }))) : M.binding === 'sewn' ? [-.4, -.24, -.08, .08, .24, .4].map(y => ({ y: y * M.h, inner: true, m: wire(.28, M.h * .11) })) : [];
       paper();
     }
-    function paper() { const c = PAPERS[set.paper][1]; meshes.plain.color.set(c); meshes.side.color.set(c); for (const q of looks.values()) dress(q); for (const l of slipLooks) l.mat.normalScale.setScalar(.3 * set.grain / 40); }
+    function paper() { const c = M.paper('p0')[3]; meshes.plain.color.set(c); meshes.side.color.set(c); for (const q of looks.values()) dress(q); for (const l of slipLooks) l.mat.normalScale.setScalar(.3 * set.grain / 40); }
     /* 삽지 앞뒤 그림. 그림을 넣지 않았으면 이름과 크기만 적힌 종이 */
     async function slipArt() {
       const mine = M, list = slipLooks; for (const l of list) l.mat.normalScale.setScalar(.3 * set.grain / 40);
@@ -421,10 +422,10 @@
     const colour = (k, name) => `<div class="v3f"><span>${name}</span><button type="button" class="v3w" data-col="${k}" style="--c:${set[k]}"><i></i>${set[k].toUpperCase()}</button></div>`;
     function side() {
       const kinds = new Map(); for (const [key, l] of M.fx) for (const f of l) { const q = kinds.get(f.kind) || { ...f, does: effect(f), at: [] }; if (!q.at.includes(key)) q.at.push(key); kinds.set(f.kind, q); }
-      const rows = [...kinds.values()].map(f => { const v = { ...firstOf(f), paper: 'kraft', ...(fxSet[`${M.id}/${f.kind}`] || {}) }, n = f.at.length > 1 ? `${f.at.length}곳` : f.at[0][0] === 'p' ? M.label(+f.at[0].slice(1)) + '쪽' : ({ front: '앞표지', back: '뒤표지', spine: '책등', frontIn: '앞표지 안쪽', backIn: '뒤표지 안쪽' })[f.at[0].slice(2)] || '표지'; if (!f.does) return `<div class="v3x off"><b>${esc(f.name)}</b><small>${n}</small><p>자르거나 접는 자리를 알 수 없어 3D에는 나타나지 않습니다.</p></div>`;
-        return `<div class="v3x" data-f="${esc(f.kind)}"><label class="v3c"><input type="checkbox" data-x="on"${v.on ? ' checked' : ''}><b>${esc(f.name)}</b></label><small>${n}</small>${f.does === 'foil' ? sel('data-x="foil"', '색', FOILS, v.foil) : ''}${f.does === 'paper' ? sel('data-x="paper"', '종이', PAPERS, v.paper) : sel('data-x="where"', '자리', Object.fromEntries(WHERE), v.where)}${v.where === 'file' && f.does !== 'paper' ? `<label class="chip v3m"><input class="vh" type="file" accept="image/*" data-x="mask">${masks.has(`${M.id}/${f.kind}`) ? '이미지 바꾸기' : '이미지 고르기'}</label><p>검은 부분에 가공이 들어갑니다. 이미지는 앱을 닫으면 다시 골라야 합니다.</p>` : ''}</div>`; }).join('');
+      const rows = [...kinds.values()].filter(f => f.does !== 'paper' && f.does !== 'ink').map(f => { const v = { ...firstOf(f), ...(fxSet[`${M.id}/${f.kind}`] || {}) }, n = f.at.length > 1 ? `${f.at.length}곳` : f.at[0][0] === 'p' ? M.label(+f.at[0].slice(1)) + '쪽' : ({ front: '앞표지', back: '뒤표지', spine: '책등', frontIn: '앞표지 안쪽', backIn: '뒤표지 안쪽' })[f.at[0].slice(2)] || '표지'; if (!f.does) return `<div class="v3x off"><b>${esc(f.name)}</b><small>${n}</small><p>자르거나 접는 자리를 알 수 없어 3D에는 나타나지 않습니다.</p></div>`;
+        return `<div class="v3x" data-f="${esc(f.kind)}"><label class="v3c"><input type="checkbox" data-x="on"${v.on ? ' checked' : ''}><b>${esc(f.name)}</b></label><small>${n}</small>${f.does === 'foil' ? sel('data-x="foil"', '색', FOILS, v.foil) : ''}${sel('data-x="where"', '자리', Object.fromEntries(WHERE), v.where)}${v.where === 'file' ? `<label class="chip v3m"><input class="vh" type="file" accept="image/*" data-x="mask">${masks.has(`${M.id}/${f.kind}`) ? '이미지 바꾸기' : '이미지 고르기'}</label><p>검은 부분에 가공이 들어갑니다. 이미지는 앱을 닫으면 다시 골라야 합니다.</p>` : ''}</div>`; }).join('');
       panel.innerHTML = `<h3>조명</h3><div class="v3l"><div class="v3d" tabindex="0" role="slider" aria-label="빛의 방향. 화살표로 옮깁니다"><i></i></div><p>점을 끌어 빛이 오는 쪽을 정합니다. 가운데로 갈수록 책을 똑바로 비춥니다.</p></div>${range('power', '빛의 세기', 0, 220)}${range('ambient', '둘레 빛', 0, 160)}${range('shadow', '그림자 진하기', 0, 100)}${range('soft', '그림자 번짐', 0, 100)}<button type="button" class="chip" data-do="light">조명 처음 값으로</button>
-        <h3>종이와 가공</h3>${sel('data-s="paper"', '본문 종이', PAPERS, set.paper)}${M.wrap && M.binding !== 'saddle' ? sel('data-s="make"', '표지', MAKES, set.make) : ''}${M.plain ? colour('cloth', '표지 색') : ''}${Mk.hard ? colour('end', '면지 색') : ''}${M.binding === 'nup' || Mk.cloth ? '' : sel('data-s="coat"', '표지 코팅', COATS, set.coat)}${range('grain', '종이 결', 0, 100)}${rows || '<p>‘가공’ 화면에서 박, 형압, 부분 UV를 쪽이나 표지에 붙이면 여기에 나타납니다.</p>'}
+        <h3>표지와 가공</h3><p>종이, 별색, 리소는 인쇄판에 보이는 그대로 들어갑니다.</p>${M.wrap && M.binding !== 'saddle' ? sel('data-s="make"', '표지', MAKES, set.make) : ''}${M.plain ? colour('cloth', '표지 색') : ''}${Mk.hard ? colour('end', '면지 색') : ''}${M.binding === 'nup' || Mk.cloth ? '' : sel('data-s="coat"', '표지 코팅', COATS, set.coat)}${range('grain', '종이 결', 0, 100)}${rows || '<p>‘가공’ 화면에서 박, 형압, 부분 UV를 쪽이나 표지에 붙이면 여기에 나타납니다.</p>'}
         <h3>배경</h3><div class="v3b">${[['black', '검정'], ['color', '색'], ['image', '이미지'], ['none', '없음']].map(([k, t]) => `<button type="button" class="chip" data-bg="${k}" aria-pressed="${set.bg === k}">${t}</button>`).join('')}</div>${set.bg === 'color' ? colour('color', '배경 색') + `<label class="v3c"><input type="checkbox" data-s="glow"${set.glow ? ' checked' : ''}>배경에 빛 번짐</label>` : ''}${set.bg === 'image' ? '<button type="button" class="chip" data-do="image">다른 이미지</button>' : ''}<input class="vh" type="file" accept="image/*" data-x="bg" tabindex="-1" aria-hidden="true"><label class="v3c"><input type="checkbox" data-s="drop"${set.drop ? ' checked' : ''}>배경에 그림자</label>
         <h3>그림으로 저장</h3><label class="v3c"><input type="checkbox" data-s="clear"${set.clear ? ' checked' : ''}>배경 없이 저장</label><button type="button" class="v3go" data-do="save">PNG 저장</button>
         <h3>책</h3><dl>${M.facts.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${M.note ? `<p>${esc(M.note)}</p>` : ''}`; dot();
@@ -437,7 +438,7 @@
     panel.addEventListener('input', e => { const t = e.target, k = t.dataset.k; if (!k) return; e.stopPropagation(); set[k] = +t.value; t.previousElementSibling.textContent = t.value + t.dataset.u; if (k === 'grain') { paper(); clearTimeout(held0); if (Mk.cloth || [...looks.values()].some(q => q.slope)) held0 = setTimeout(relook, 250); } paint(); keep(); });
     const loadImg = f => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); });
     panel.addEventListener('change', async e => {
-      const t = e.target, x = t.dataset.x, s = t.dataset.s, kind = t.closest('[data-f]')?.dataset.f; if (s) { set[s] = t.type === 'checkbox' ? t.checked : t.value; if (s === 'paper') paper(); if (s === 'coat') relook(); if (s === 'make') { build(); relook(); side(); } keep(); return paint(); }
+      const t = e.target, x = t.dataset.x, s = t.dataset.s, kind = t.closest('[data-f]')?.dataset.f; if (s) { set[s] = t.type === 'checkbox' ? t.checked : t.value; if (s === 'coat') relook(); if (s === 'make') { build(); relook(); side(); } keep(); return paint(); }
       if (x === 'bg' || x === 'mask') { const f = t.files[0]; t.value = ''; if (!f) return; let i; try { i = await loadImg(f); } catch { return o.hint('이미지를 읽지 못했습니다. PNG나 JPG 파일로 골라 주세요.'); } if (x === 'bg') { if (bgImg) URL.revokeObjectURL(bgImg.src); bgImg = i; set.bg = 'image'; backdrop(); } else { masks.set(`${M.id}/${kind}`, i); relook(); } side(); return paint(); }
       if (x && kind) { const k = `${M.id}/${kind}`; fxSet[k] = { ...fxSet[k], [x]: t.type === 'checkbox' ? t.checked : t.value }; keep(); relook(); if (x === 'where') side(); }
     });
@@ -466,17 +467,19 @@
 
   /* ---------- 막판의 책 읽기 ----------
      app.js의 상태와 함수를 받아 위 화면이 읽는 꼴로 바꾼다. 책의 자료는 고치지 않는다 */
-  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names, bare = false, slips: S0 = [], pic = async () => '' }) {
+  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names, press, bare = false, slips: S0 = [], pic = async () => '' }) {
     const b = jobs.body, c = jobs.cover, src = b.src[(b.list.find(Boolean) || 1) - 1], pages = grid.length, leaves = Math.max(1, Math.ceil(pages / 2)), binding = st.binding, thick = Math.max(.02, +st.thick || .1), real = !bare && !!c.doc && (!c.isSample || !!c.seat), wrap = binding === 'perfect' || binding === 'sewn' || (binding === 'saddle' && real);
     const csrc = c.doc ? H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0)) : [], cm = csrc.length ? coverModel(csrc) : null, T = Math.max(.12, binding === 'perfect' || binding === 'sewn' ? spineNow() || leaves * thick : leaves * thick), { w, h } = src;
     /* PDF의 한 부분(mm, 재단선 기준)을 긴 변 px로 그린다 */
-    async function paint(job, at, px, [x, y, cw, ch] = [0, 0, at.w, at.h], into) {
+    async function paint(job, at, px, [x, y, cw, ch] = [0, 0, at.w, at.h], into, where = 0) {
+      if (press) { const k = into ? into.k : px / Math.max(cw, ch), im = await press.art(job, at, k, where, job === c); if (!x && !y && cw === at.w && ch === at.h) return im; const cv = canvas(cw * k, ch * k); cv.getContext('2d', { willReadFrequently: true }).drawImage(im, -x * k, -y * k); return cv; }
       const page = await job.js.getPage(at.no), k = into ? into.k : px / Math.max(cw, ch), v = page.getViewport({ scale: k / H.MM }), q = v.convertToViewportRectangle([at.box.x, at.box.y, at.box.x + at.box.width, at.box.y + at.box.height]), cv = canvas(cw * k, ch * k), g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
       await page.render({ canvasContext: g, viewport: page.getViewport({ scale: k / H.MM, offsetX: -Math.min(q[0], q[2]) - x * k, offsetY: -Math.min(q[1], q[3]) - y * k }) }).promise; return cv;
     }
+    const blank = (where, cov) => press?.under ? press.paper(where, cov).color : '#fff'; // 흰색을 깔 때는 종이 색까지 그림에 담는다
     async function page(i, px) {
-      const g = grid[i], at = g && g.no && b.src[g.no - 1], k = px / Math.max(w, h), out = canvas(w * k, h * k), t = out.getContext('2d', { willReadFrequently: true }); t.fillStyle = '#fff'; t.fillRect(0, 0, out.width, out.height); if (!at) return out;
-      const z = Math.abs(at.w - w) < .5 && Math.abs(at.h - h) < .5 ? 1 : st.fitPages ? Math.min(w / at.w, h / at.h) : 1, im = await paint(b, at, 0, undefined, { k: k * z }); t.drawImage(im, (out.width - im.width) / 2, (out.height - im.height) / 2); return out;
+      const g = grid[i], at = g && g.no && b.src[g.no - 1], k = px / Math.max(w, h), out = canvas(w * k, h * k), t = out.getContext('2d', { willReadFrequently: true }); t.fillStyle = blank(i, false); t.fillRect(0, 0, out.width, out.height); if (!at) return out;
+      const z = Math.abs(at.w - w) < .5 && Math.abs(at.h - h) < .5 ? 1 : st.fitPages ? Math.min(w / at.w, h / at.h) : 1, im = await paint(b, at, 0, undefined, { k: k * z }, i); t.drawImage(im, (out.width - im.width) / 2, (out.height - im.height) / 2); return out;
     }
     const cw = wrap && real && cm ? cm.spread ? w : cm.w : w, ch = wrap && real && cm ? cm.h : h, spineW = Math.max(T, .5);
     /* 표지를 아직 넣지 않았으면 제목만 얹은 흰 표지 */
@@ -489,10 +492,10 @@
     async function cover(slot, px, color) {
       if (!real || !cm) return plain(slot, px, color); const rtl = st.direction === 'rtl', inside = /In$/.test(slot), base = slot.replace('In', ''), sw = slot === 'spine' ? spineW : cw;
       if (cm.spread) { // 펼친 표지 한 장에서 자리만 잘라 낸다
-        const no = cm.slots[inside ? 'frontIn' : 'front'], at = no && csrc[no - 1]; if (!at) return null; const mid = at.w / 2, s = cm.spine, first = (base === 'front') !== rtl !== inside; return paint(c, at, px, slot === 'spine' ? [mid - s / 2, 0, Math.max(.5, s), at.h] : [first ? mid + s / 2 : mid - s / 2 - w, 0, w, at.h]);
+        const no = cm.slots[inside ? 'frontIn' : 'front'], at = no && csrc[no - 1]; if (!at) return null; const mid = at.w / 2, s = cm.spine, first = (base === 'front') !== rtl !== inside; return paint(c, at, px, slot === 'spine' ? [mid - s / 2, 0, Math.max(.5, s), at.h] : [first ? mid + s / 2 : mid - s / 2 - w, 0, w, at.h], undefined, inside ? 'frontIn' : 'front');
       }
-      const k = px / Math.max(sw, ch), out = canvas(sw * k, ch * k), g = out.getContext('2d', { willReadFrequently: true }), lay = async (no, x, ww) => { const at = csrc[no - 1], im = await paint(c, at, 0, undefined, { k }); g.save(); g.beginPath(); g.rect(x * k, 0, ww * k, out.height); g.clip(); g.drawImage(im, (x + ww / 2) * k - im.width / 2, (out.height - im.height) / 2); g.restore(); }; g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
-      if (slot === 'spine') { if (cm.slots.spine) await lay(cm.slots.spine, 0, sw); else { const bg = cmyk(st.spineBg), text = st.spineText.trim(); if (bg) { g.fillStyle = rgb(bg); g.fillRect(0, 0, out.width, out.height); } if (text) g.drawImage(drawSpine(sw, ch, k, rgb(cmyk(st.spineInk) || [0, 0, 0, 100])), 0, 0, out.width, out.height); } return out; }
+      const k = px / Math.max(sw, ch), out = canvas(sw * k, ch * k), g = out.getContext('2d', { willReadFrequently: true }), lay = async (no, x, ww) => { const at = csrc[no - 1], im = await paint(c, at, 0, undefined, { k }, slot); g.save(); g.beginPath(); g.rect(x * k, 0, ww * k, out.height); g.clip(); g.drawImage(im, (x + ww / 2) * k - im.width / 2, (out.height - im.height) / 2); g.restore(); }; g.fillStyle = blank(slot, true); g.fillRect(0, 0, out.width, out.height);
+      if (slot === 'spine') { if (cm.slots.spine) await lay(cm.slots.spine, 0, sw); else { const bg = cmyk(st.spineBg), text = st.spineText.trim(); if (bg) { g.fillStyle = press?.dye(bg) || rgb(bg); g.fillRect(0, 0, out.width, out.height); } if (text) g.drawImage(drawSpine(sw, ch, k, press?.dye(cmyk(st.spineInk) || [0, 0, 0, 100]) || rgb(cmyk(st.spineInk) || [0, 0, 0, 100])), 0, 0, out.width, out.height); } return out; }
       if (cm.slots[slot]) await lay(cm.slots[slot], 0, cw);
       if (inside && cm.flap) { // 날개는 접혀 안쪽 바깥 끝에 얹힌다
         const f = Math.min(cm.flap, cw), x = (base === 'front') !== rtl ? 0 : cw - f, no = cm.slots[base === 'front' ? 'flapFront' : 'flapBack']; g.fillStyle = '#fff'; g.fillRect(x * k, 0, f * k, out.height); if (no) await lay(no, x, f); const e = (x ? x : f) * k, d = 2.2 * k * (x ? -1 : 1), s = g.createLinearGradient(e, 0, e + d, 0); s.addColorStop(0, '#0006'); s.addColorStop(1, '#0000'); g.fillStyle = s; g.fillRect(Math.min(e, e + d), 0, Math.abs(d), out.height);
@@ -522,10 +525,11 @@
     const sig = new Map(); if (b.pl?.ok && binding === 'sewn') for (const s of b.pl.sheets) sig.set(s.sig, [s.first, s.last]); const sigs = [...sig.values()], bodyArt = names.key();
     return {
       id: B.id, title: B.title, w, h, T, pages, leaves, binding, dir: st.direction === 'rtl' ? -1 : 1, wrap, cover: { w: cw, h: ch, c: binding === 'sewn' ? .4 : .3 }, cuts: sigs.map(s => (s[0] - 1) / 2).filter(Boolean), mids: new Set(sigs.map(([a, z]) => (a - 1 + (z - a + 1) / 2) / 2 + 1)), fx,
+      paper: key => { const cov = key[0] === 'c', p = press?.paper(cov ? key.slice(2) : +key.slice(1), cov); return p ? [press.under ? '#ffffff' : p.color, ...(SURF[root.HKStock.TYPES[p.type][2]] || SURF.fine), p.color] : ['#fbfbf9', ...SURF.fine, '#fbfbf9']; },
       slips, slipArt, label: i => names.page(i), art: (key, px, color) => key[0] === 'p' ? page(+key.slice(1), px) : cover(key.slice(2), px, color), plain: wrap && !real, lined: real && !!cm && !!(cm.slots.frontIn || cm.slots.backIn),
       facts: [['판형', `${Math.round(w * 10) / 10}×${Math.round(h * 10) / 10}mm`], ['제본', names.bind], ['쪽수', `${pages}쪽`], [binding === 'perfect' || binding === 'sewn' ? '책등' : '두께', `${Math.round(T * 10) / 10}mm`], ...(slips.length ? [['삽지', `${slips.length}장`]] : [])],
       note: [S0.length > slips.length ? `자리가 없어진 삽지 ${S0.length - slips.length}장은 3D에 넣지 않았습니다. ‘가공’ 화면에서 자리를 다시 정해 주세요.` : '', wrap && bare ? '표지 없이 만드는 책이라 책 제목만 얹은 표지로 감싸 보입니다.' : wrap && !real ? '표지가 비어 있어 책 제목만 얹은 표지로 보입니다. ‘표지’ 화면에서 템플릿을 고르거나 PDF를 넣으면 바뀝니다.' : wrap && cm && !cm.spread && !cm.slots.spine && !cmyk(st.spineBg)?.some(Boolean) ? '책등 그림이 없고 바탕색도 비어 있어 책등이 희게 보입니다. ‘표지’ 화면의 책등 바탕색에서 바꿀 수 있습니다.' : ''].filter(Boolean).join(' '),
-      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, real, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips]),
+      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, real, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips, press?.sign()]),
     };
   }
   root.HKView3D = { start, fromApp, glued, folded, loose, lifting, run, along };

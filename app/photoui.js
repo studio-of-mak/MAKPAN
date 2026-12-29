@@ -23,14 +23,15 @@
     const real = () => holder(sel)?.pics?.find(q => q.id === sel.id) || null;
     const flips = s => s.in === 'master' && holder(s).mirror && s.side === 'L';
     /* 화면에 보이는 자리로 읽고 쓴다. 뒤집어 쓰는 마스터의 왼쪽 면은 자리만 뒤집어 적는다 */
-    const seen = () => { const q = real(); return q && (flips(sel) ? { ...q, x: r2(A.B.w - q.x - q.w) } : q); };
-    const put = more => { const q = real(); if (!q) return; const v = { ...more }; for (const k of ['x', 'y', 'w', 'h']) if (k in v) v[k] = r2(v[k]); if (flips(sel) && ('x' in v || 'w' in v)) { const now = seen(); v.x = r2(A.B.w - (v.x ?? now.x) - (v.w ?? now.w)); } P.set(q, v); };
+    const seen = () => { const q = real(); return q && (flips(sel) ? { ...q, x: r2(A.B.w - q.x - q.w) } : sel.in === 'page' ? P.turn(q, sel.side, A.B.w) : q); };
+    const put = more => { const q = real(); if (!q) return; if (sel.in === 'page') q.x = seen().x; const v = { ...more }; for (const k of ['x', 'y', 'w', 'h']) if (k in v) v[k] = r2(v[k]); if (flips(sel) && ('x' in v || 'w' in v)) { const now = seen(); v.x = r2(A.B.w - (v.x ?? now.x) - (v.w ?? now.w)); } P.set(q, v); };
     const choose = s => { sel = s; crop = false; if (s?.in === 'master') A.unpick(); };
     const inTab = () => A.st.tab === 'photo' ? 'page' : A.st.tab === 'master' ? 'master' : '';
     const redo = () => A.refresh(), paint = () => { if (A.st.tab === 'master') A.drawMaster(); show(); };
 
     /* ---------- 파일 ---------- */
-    const shots = new Map(), key = (f, b = A.B.id) => `${b}/pic/${f}`, get = f => A.files('readonly', s => s.get(key(f)));
+    /* look: CMYK로 작업하는 책은 화면용 그림의 색이 달라 따로 기억한다 */
+    const look = f => { const t = A.proofKey(); return key(f) + (t && `~${t}`); }, shots = new Map(), key = (f, b = A.B.id) => `${b}/pic/${f}`, get = f => A.files('readonly', s => s.get(key(f)));
     const isImage = f => /^image\//.test(f.type) || KIND.test(f.name || '');
     const blobOf = (cv, type) => new Promise(ok => cv.toBlob(ok, type, .95));
     async function bitmap(blob, name) {
@@ -51,15 +52,16 @@
     }
     /* 화면과 화면용 PDF에는 줄인 그림을 쓴다. 기억에만 두고 저장하지 않는다. 비치는 데가 없으면 JPEG로 줄여야 PDF에 빨리 들어간다 */
     async function shot(f, bytes) {
-      const k = key(f); if (shots.has(k)) return shots.get(k);
+      const tone = A.proofKey(), k = look(f); if (shots.has(k)) return shots.get(k);
       const run = (async () => {
         const r = bytes ? { bytes } : await get(f); if (!r) return null; const b = new Uint8Array(r.bytes), png = P.isPng(b), clear = png && P.png(b).alpha, im = await createImageBitmap(new Blob([b], { type: png ? 'image/png' : 'image/jpeg' })), s = Math.min(1, SMALL / Math.max(im.width, im.height));
         let small = b; if (s < 1 || !png && P.jpeg(b).n === 4) { const cv = canvas(im, Math.max(1, Math.round(im.width * s)), Math.max(1, Math.round(im.height * s))), o = await blobOf(cv, clear ? 'image/png' : 'image/jpeg'); if (o) small = new Uint8Array(await o.arrayBuffer()); }
-        im.close(); return { bytes: small, url: URL.createObjectURL(new Blob([small], { type: P.isPng(small) ? 'image/png' : 'image/jpeg' })) };
+        let view = small; if (tone) { const cv = A.proofed(canvas(im, Math.max(1, Math.round(im.width * s)), Math.max(1, Math.round(im.height * s)))), o = await blobOf(cv, clear ? 'image/png' : 'image/jpeg'); if (o) view = new Uint8Array(await o.arrayBuffer()); }
+        im.close(); return { bytes: small, url: URL.createObjectURL(new Blob([view], { type: P.isPng(small) ? 'image/png' : 'image/jpeg' })) };
       })().catch(e => { console.error(e); return null; }).then(v => { shots.set(k, v); return v; });
       shots.set(k, run); return run;
     }
-    const url = f => { const v = shots.get(key(f)); if (v === undefined) shot(f).then(() => { if (!g) paint(); }); return v?.url || ''; };
+    const url = f => { const v = shots.get(look(f)); if (v === undefined) shot(f).then(() => { if (!g) paint(); }); return v?.url || ''; };
     const ready = () => Promise.all([...P.fileIds(A.B)].map(f => shot(f)));
     /* PDF에 그림을 넣는 함수. 같은 그림은 한 번만 넣는다. full이면 원본, 아니면 줄인 그림 */
     const embedder = full => { const had = new Map(); return (d, f) => { if (!had.has(f)) had.set(f, (async () => { const r = full ? await get(f) : await shot(f); return r ? P.embed(root.PDFLib, d, new Uint8Array(r.bytes)) : null; })().catch(e => { console.error(e); return null; })); return had.get(f); }; };
@@ -263,7 +265,7 @@
 
     /* 조판할 때 함께 알릴 것 */
     function notes() {
-      const out = [], open = ['이미지 열기', () => A.go2('photo')], l = P.list(A.B), lost = l.filter(o => shots.get(key(o.q.f)) === null), have = new Set(K.natural(A.B)), away = l.filter(o => o.at && !have.has(o.at));
+      const out = [], open = ['이미지 열기', () => A.go2('photo')], l = P.list(A.B), lost = l.filter(o => shots.get(look(o.q.f)) === null), have = new Set(K.natural(A.B)), away = l.filter(o => o.at && !have.has(o.at));
       if (lost.length) out.push([`이미지 파일을 찾지 못해 비워 두었습니다: ${[...new Set(lost.map(o => o.name))].slice(0, 5).join(', ')}`, open]); if (away.length) out.push([`쪽이 줄어 나오지 않는 이미지가 ${away.length}장 있습니다.`, open]); return out;
     }
     return { show, draw, master, holds, take, drop, isImage, ready, embedder, base64, tidy, notes, keep, shot };

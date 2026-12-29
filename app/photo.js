@@ -33,9 +33,19 @@
   const resize = (l, kx, ky) => l?.forEach(q => set(q, { x: r2(q.x * kx), y: r2(q.y * ky), w: Math.max(1, r2(q.w * kx)), h: Math.max(1, r2(q.h * ky)) }));
   const last = it => (it.pics || []).reduce((a, q) => Math.max(a, q.k), -1);
 
+  /* 쪽 가득한 이미지가 어느 면에 맞춰 놓였는지: 한쪽은 재단선 밖(도련), 다른 쪽은 책등에 딱 닿는다. 아니면 '' */
+  const sideOf = (q, w) => q.x < -1 && Math.abs(q.x + q.w - w) < 1 ? 'L' : q.x + q.w > w + 1 && Math.abs(q.x) < 1 ? 'R' : '';
+  /* 그 이미지가 앞 글이 늘고 줄어 반대쪽 면에 오면 도련이 책등 쪽에 남으므로, 자리만 뒤집어 바깥으로 보낸다 */
+  const turned = (q, side, w) => { const s = sideOf(q, w); return !!s && s !== side; }, turn = (q, side, w) => turned(q, side, w) ? { ...q, x: r2(w - q.x - q.w) } : q;
+  /* 두 쪽이 한 그림인지. a는 먼저 오는 쪽의 이미지, b는 다음 쪽의 이미지, first는 먼저 오는 면('L', 오른쪽 넘김은 'R') */
+  function pair(a = [], b = [], w, first = 'L', same = true) {
+    const next = first === 'L' ? 'R' : 'L', out = (q, s) => s === 'L' ? q.x + q.w > w + 10 && q.x < w : q.x < -10 && q.x + q.w > 0;
+    return a.some(q => out(q, first)) || b.some(q => out(q, next)) || same && a.some(q => sideOf(q, w) === first) && b.some(q => sideOf(q, w) === next);
+  }
+
   /* ---------- 쪽마다 놓이는 것 ---------- */
   const onMaster = (m, side, w) => (m.pics || []).filter(q => m.mirror || q.side === side).map(q => m.mirror && side === 'L' ? { ...q, x: w - q.x - q.w } : q);
-  const onPage = (m, side, w, it, k) => [...onMaster(m, side, w), ...(it?.pics || []).filter(q => q.k === k)];
+  const onPage = (m, side, w, it, k) => [...onMaster(m, side, w), ...(it?.pics || []).filter(q => q.k === k).map(q => turn(q, side, w))];
   /* 마주 보는 쪽에서 책등을 넘어오는 이미지 */
   const over = (list, side, w) => list.map(q => ({ ...q, x: q.x + (side === 'R' ? -w : w), far: true })).filter(q => q.x < w - .01 && q.x + q.w > .01);
   /* page와 mate는 { it, k, m, side }. mate는 마주 보는 쪽이고 없으면 null */
@@ -110,6 +120,6 @@
   }
   const wrap = (on, t, l, b, r) => `<TextWrapPreference Inverse="false" ApplyToMasterPageOnly="false" TextWrapSide="LargestArea" TextWrapMode="${on ? 'BoundingBoxTextWrap' : 'None'}"><Properties><TextWrapOffset Top="${t}" Left="${l}" Bottom="${b}" Right="${r}"/></Properties></TextWrapPreference>`;
 
-  const api = { inner, ppi, set, make, fid, clean, resize, last, onMaster, onPage, over, around, caption, holes, list, fileIds, isJpeg, isPng, jpeg, png, embed, ops, idml, wrap, join };
+  const api = { sideOf, turned, turn, pair, inner, ppi, set, make, fid, clean, resize, last, onMaster, onPage, over, around, caption, holes, list, fileIds, isJpeg, isPng, jpeg, png, embed, ops, idml, wrap, join };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HKPhoto = api;
 })(typeof self !== 'undefined' ? self : this);

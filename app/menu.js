@@ -12,7 +12,7 @@
     return out;
   }
   /* 인쇄 묶음의 차례는 막이 정했다. 전에 차례를 바꿔 저장한 기기에서도 한 번은 이 차례로 놓고, 다른 묶음으로 옮긴 항목은 그대로 둔다 */
-  const PRESS = ['인쇄', ['body', 'fx', 'stock', 'riso', 'check', 'view3d', 'spec']], ONCE = KEY + '-press';
+  const PRESS = ['인쇄', ['body', 'fx', 'stock', 'spot', 'riso', 'check', 'view3d', 'spec']], ONCE = KEY + '-press';
   /* 공지사항은 늘 맨 아래. 전에 차례를 바꿔 저장한 기기에서도 처음 생길 때 맨 끝에 놓는다 */
   const TAIL = '공지사항';
   const settle = l => l.map(([g, ts]) => g !== PRESS[0] ? [g, [...ts]] : [g, [...PRESS[1].filter(t => ts.includes(t)), ...ts.filter(t => !PRESS[1].includes(t))]]);

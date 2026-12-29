@@ -44,6 +44,7 @@ const old=JSON.parse(JSON.stringify(mk()));old.stages.forEach((x,i)=>{delete x.s
   const c = K.clean(JSON.parse(JSON.stringify({ ...b, marks: [...b.marks, { t: 'cover:front', kind }, { t: 'x y', kind }, { t: 3, kind: 'nope' }] })));
   as.equal(c.marks.length, 3); as.equal(c.inserts.length, 1); as.equal(K.clean({ ...b, kinds: undefined }).kinds.length, 12); as.equal(K.clean({ ...b, kinds: [], marks: [] }).kinds.length, 0);
   { const q = K.clean(JSON.parse(JSON.stringify({ ...b, inserts: [K.insert({ x: 12.5, y: 0 }), { name: '옛 삽지', w: 100, h: 148 }, { name: 'x', x: '9', y: 1e9 }] }))).inserts; as.deepEqual(q.map(i => [i.x, i.y]), [[12.5, 0], ['', ''], ['', 3000]]); } // 삽지 자리
+  { const q = K.clean(JSON.parse(JSON.stringify({ ...b, inserts: [K.insert({ fa: 'phab12cd34', ba: 'phzz' }), { name: '옛 삽지' }, { fa: '../x', ba: 7 }] }))).inserts; as.deepEqual(q.map(i => [i.fa, i.ba]), [['phab12cd34', 'phzz'], ['', ''], ['', '']]); } // 삽지 앞뒤 그림
   const S = [[1, 16], [17, 32]], s = (h, f, n, q = S) => K.slip(h, f, n, 32, q);
   as.ok(s('tip', 2, 6).ok); as.equal(s('tip', 2, 7).near, 6); as.ok(s('between', 4, 16).ok); as.equal(s('between', 4, 10).near, 16); as.ok(s('center', 4, 8).ok); as.ok(s('center', 4, 24).ok); as.equal(s('center', 4, 16).near, 8); as.ok(!s('center', 2, 8).ok); as.ok(!s('between', 2, 16, null).ok);
   console.log('가공·삽지 ok');

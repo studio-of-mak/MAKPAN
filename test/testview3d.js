@@ -17,4 +17,10 @@ for (const [name, book] of Object.entries(kinds)) for (const w of [120, 148, 210
   for (const lo of [0, 1, Math.floor(leaves / 2), leaves - 1]) for (let u = 0; u <= 1.0001; u += .05) { const tl = T * (lo + u) / leaves, tr = T - tl, G = book(T, tl, w), A = G.right(tr), B = G.left(tl), c = V.lifting(A, B, Math.min(1, u), .55, w);
     for (let i = 1; i < c.x.length; i++) { const x = c.x[i], y = x > A.x[0] ? at(A, x) : x < B.x[0] ? at(B, x) : null; n++; if (y !== null) assert(c.h[i] > y - .01, `${name} ${w}mm 책등 ${T}mm ${lo}장 ${u.toFixed(2)}: 넘어가는 종이가 더미를 ${(y - c.h[i]).toFixed(2)}mm 뚫음`); } }
 }
+// 삽지: 곡선 위 자리 찾기가 점과 맞고, 더미 위에 띄운 삽지가 더미 밑으로 들어가지 않는지
+for (const [name, book] of Object.entries(kinds)) for (const w of [120, 148]) for (const T of name === '중철' ? [.4, 1.2] : [.12, 1.2, 10]) for (const k of [.25, .5, .75]) {
+  const G = book(T, T * k, w), A = G.right(T * (1 - k)), B = G.left(T * k);
+  for (const c of [A, B]) for (let i = 0; i <= 40; i++) { const [x, h] = V.along(c, c.s[i]); assert(Math.abs(x - c.x[i]) < 1e-9 && Math.abs(h - c.h[i]) < 1e-9, `${name} 자리 찾기 ${i}`); }
+  for (const [c, d] of [[A, .1], [B, -.1]]) for (let s = w * .05; s <= w; s += w / 37) { const [x, h, a] = V.along(c, s), px = x - Math.sin(a) * d, ph = h + Math.cos(a) * d, y = at(c, px); n++; if (y !== null) assert(ph > y, `${name} ${w}mm ${T}mm 삽지가 더미 밑으로 들어감 (${s.toFixed(1)}mm)`); }
+}
 console.log('3D 단면', n, '곳 통과');

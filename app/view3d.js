@@ -513,7 +513,7 @@
       // 그림이 없으면 이름과 크기를 연필로 적은 듯 옅게
       const lines = [q.name + (back ? ' 뒷면' : ''), q.size, q.paper].filter(Boolean), font = (z, b) => `${b ? 600 : 500} ${z}px "Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif`; let z = Math.min(c.width, c.height) * .11; g.font = font(z, true); const wide = Math.max(...lines.map((t, i) => g.measureText(t).width * (i ? .62 : 1))); if (wide > c.width * .8) z *= c.width * .8 / wide;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = /크라프트|kraft/i.test(q.paper) ? '#6b5338' : '#9a9da3'; const step = z * 1.3, top = c.height / 2 - (lines.length - 1) * step / 2; lines.forEach((t, i) => { g.font = font(i ? z * .62 : z, !i); g.fillText(t, c.width / 2, top + i * step); });
-      g.strokeStyle = '#00000014'; g.lineWidth = Math.max(1, c.width / 400); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, c.width - g.lineWidth, c.height - g.lineWidth); return c;
+      g.strokeStyle = '#00000030'; g.lineWidth = Math.max(1.5, c.width / 260); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, c.width - g.lineWidth, c.height - g.lineWidth); return c;
     }
     const sig = new Map(); if (b.pl?.ok && binding === 'sewn') for (const s of b.pl.sheets) sig.set(s.sig, [s.first, s.last]); const sigs = [...sig.values()], bodyArt = names.key();
     return {
@@ -524,5 +524,5 @@
       sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips]),
     };
   }
-  root.HKView3D = { start, fromApp, glued, folded, loose, lifting, run };
+  root.HKView3D = { start, fromApp, glued, folded, loose, lifting, run, along };
 })(typeof window === 'undefined' ? globalThis : window);

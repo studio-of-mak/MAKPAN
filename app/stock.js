@@ -185,6 +185,27 @@
     }).filter(Boolean);
     if (!papers.length) throw new Error('종이가 없음'); return { kind: 'makpan-papers', name: tidy(x.name || '종이 목록').slice(0, 40), from, made: /^\d{4}-\d{2}-\d{2}$/.test(x.made) ? x.made : '', papers };
   }
+  /* 색 이름으로 어림한 색. 제품 화면에 적힌 색값은 계열을 찾는 값이라(검정도 흰색) 쓰지 않는다. 모르는 이름은 비운다 */
+  const DYES = [['연보라', '#c9b6dc'], ['진녹|다크그린', '#1f4d36'], ['진곤|다크블루', '#1d2744'], ['진갈|다크브라운', '#4a3226'], ['에메랄드', '#1f9a78'], ['주홍|버밀리온', '#dd4f2e'], ['코발트', '#2850a0'], ['우유|밀크', '#fbf8ee'], ['블랙|검정|흑색|먹색', '#262525'], ['차콜|챠콜', '#46474a'], ['화이트그레이|라이트그레이|연회색', '#d3d3cf'], ['다크그레이|진회색', '#66676a'], ['그레이|회색', '#a3a4a4'], ['실버', '#c3c5c7'], ['골드|금색', '#c3a35d'], ['아이보리', '#f6efdc'], ['크림', '#f5ead0'], ['내츄럴|내추럴|네츄럴', '#f1ebdc'], ['베이지', '#e2d3b8'], ['네이비|남색|곤색', '#27345a'], ['인디고', '#34436f'], ['스카이|하늘', '#a9cfe6'], ['라이트블루', '#b4d0e2'], ['청록|터콰이즈', '#1f8a8c'], ['블루|파랑|청색', '#2f62a8'], ['민트', '#b5dccb'], ['라이트그린|연두|녹두', '#bcd191'], ['올리브', '#7d7b45'], ['그린|초록|녹색', '#2f7d50'], ['라벤더', '#c0b3d9'], ['퍼플|바이올렛|보라', '#6c4a8e'], ['라이트핑크|연분홍', '#f7d3da'], ['핑크|분홍', '#ee9fb5'], ['와인|버건디', '#6d2536'], ['레드|빨강|적색', '#c0302e'], ['오렌지|주황', '#e98331'], ['옐로우|옐로|노랑', '#f3cf3f'], ['초코렛|초콜릿|초코', '#52372b'], ['라이트브라운', '#b08d68'], ['브라운|갈색|밤색', '#7b5638'], ['크라프트', '#b98f62'], ['화이트|백색|흰색', '#fbfbf8']].map(([k, v]) => [new RegExp(k), v]);
+  const dyeOf = n => { const t = String(n).replace(/\s+/g, ''); return DYES.find(([k]) => k.test(t))?.[1] || ''; };
+  /* 두성종이 제품 화면을 저장한 파일(.html) 하나를 목록의 종이로. 화면에 든 품목 정보에서 이름, 평량, 색 이름만 꺼낸다. 제품 화면이 아니면 null */
+  function readPage(html) {
+    const at = html.match(/<meta property="og:url" content="https:\/\/www\.doosungpaper\.co\.kr\/goods\/goods_view\.php\?goodsNo=(\d{1,12})/), og = html.match(/<meta property="og:title" content="([^"]*)"/), raw = v => tidy(v.replace(/&nbsp;?/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'").replace(/\u00a0/g, ' '));
+    if (!at || !og) return null; const n = raw(og[1]).slice(0, 40), g = [], c = new Map(); if (!n) return null;
+    for (const m of html.matchAll(/data-info=\\?["']([A-Za-z0-9+/=]+)/g)) {
+      let d; try { d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]), x => x.charCodeAt(0)))); } catch { continue; }
+      if (+d.weight) g.push(+d.weight); let t = raw(String(d.itemNmDetail || '')).replace(/\[[^\]]*\]\s*$/, '').replace(/\s+/g, ' ').trim(); if (t.startsWith(n)) t = t.slice(n.length);
+      const w = t.replace(/^.*?\d+(\.\d+)?\s*g(?=\s|$)/i, '').trim().split(' ').filter(Boolean), names = w.filter(x => !/^\d+$/.test(x)), k = (names.length ? names : w).join(' ').slice(0, 40); if (k && !c.has(k)) c.set(k, dyeOf(k));
+    }
+    const kind = html.match(/분류\/상태(?:\s|<[^>]*>)*([^<]{1,40})/)?.[1] || '', T = [[/크라프트/, 'kraft'], [/트레싱/, 'trace'], [/한지/, 'hanji'], [/레이드/, 'laid'], [/펄|메탈/, 'pearl'], [/엠보스|펠트/, 'felt'], [/컬러/, 'color'], [/코티드/, 'snow']], h = n + ' ' + kind, t = /언코티드/.test(h) ? 'rough' : T.find(([k, v]) => k.test(h) && TYPES[v])?.[1] || 'rough';
+    return { id: at[1], n, t, c0: '', g: [...new Set(g.map(Math.round))].sort((a, b) => a - b), m: [], c: [...c].map(([k, v]) => v ? [k, v] : [k]) };
+  }
+  /* 새로 읽은 종이를 목록에 더한다. 이미 있는 종이는 평량과 색 이름을 새로 고치고, 있던 색값과 결은 그대로 둔다 */
+  function mergePapers(cat, list) {
+    const key = v => v.replace(/\s+/g, ''), out = new Map((cat?.papers || []).map(p => [p.id, p]));
+    for (const p of list) { const o = out.get(p.id); out.set(p.id, o ? { ...o, g: p.g.length ? p.g : o.g, c: p.c.length ? p.c.map(q => { const w = o.c.find(x => key(x[0]) === key(q[0])); return w?.[1] ? [q[0], w[1]] : q; }) : o.c } : p); }
+    return readCatalog({ kind: 'makpan-papers', name: cat?.name || '두성종이', from: cat ? cat.from : 'https://www.doosungpaper.co.kr/goods/goods_list.php', made: cat?.made || '', papers: [...out.values()] });
+  }
   /* 목록의 종이 하나를 책의 종이로. 평량은 지금 것과 가장 가까운 것, 색은 고른 이름의 색 */
   function fromCatalog(q, was = paper(), ci = -1) {
     const g = q.g.length ? (q.g.includes(was.gsm) ? was.gsm : q.g.reduce((a, b) => Math.abs(b - was.gsm) < Math.abs(a - was.gsm) ? b : a)) : was.gsm, c = q.c[ci];
@@ -243,7 +264,7 @@
     const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); l.push(...Spot().brief(S.spots || [], S.way)); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
   }
 
-  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, guess, shelf, findPapers, hueOf, sift, HUES, FEELS, HEFTS, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
+  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, guess, shelf, findPapers, hueOf, sift, HUES, FEELS, HEFTS, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readPage, mergePapers, dyeOf, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
   /* ---------- 화면 ----------
      A는 app.js가 넘긴 것: B, st(지금 값), H, HKPick, esc, opt, hint, update, visit, files, book()(쪽수와 판형), list()(본문 자리마다의 쪽), page(no, px), cover()(표지 쪽들), coverPage(no, px), name(자리) */
   function mount(A) {
@@ -272,9 +293,12 @@
       try { const c = await A.files('readonly', s => s.get('stock/catalog')); cat = c ? readCatalog(c) : null; } catch (e) { console.warn(e); cat = null; }
     })();
     const keepMine = () => A.files('readwrite', s => s.put(mine, 'stock/papers'));
-    async function bringCat(f) {
-      await load(); try { if (f.size > 2e7) throw new Error('크기'); const c = readCatalog(new Uint8Array(await f.arrayBuffer())); cat = c; const ok = await A.files('readwrite', s => s.put(c, 'stock/catalog')) !== null; L.dq = ''; L.from = ''; papers(); side(); A.hint(`${c.name} ${c.papers.length}종을 불러왔습니다.${ok ? ' 이 기기에만 저장됩니다.' : ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.'}`); }
-      catch (e) { console.warn(e); A.hint('종이 목록 파일을 읽지 못했습니다. 막판 종이 목록(.json)인지 확인해 주세요.'); }
+    async function bringCat(fs) {
+      await load(); const pages = [], bad = []; let c = null;
+      for (const f of fs) { try { if (f.size > 2e7) throw new Error('크기'); const u = new Uint8Array(await f.arrayBuffer()); if (/\.html?$/i.test(f.name)) { const p = readPage(new TextDecoder().decode(u)); if (!p) throw new Error('제품 화면이 아님'); pages.push(p); } else c = readCatalog(u); } catch (e) { console.warn(e); bad.push(f.name); } }
+      if (!c && !pages.length) return A.hint('종이 목록 파일(.json)이나 두성종이 제품 화면을 저장한 파일(.html)이 아닙니다.');
+      cat = pages.length ? mergePapers(c || cat, pages) : c; const ok = await A.files('readwrite', s => s.put(cat, 'stock/catalog')) !== null; L.dq = ''; L.from = ''; papers(); side();
+      A.hint(`${pages.length ? `목록에 더했습니다: ${pages.length === 1 ? pages[0].n : `${pages.length}종`}. 모두 ${cat.papers.length}종입니다.` : `${cat.name} ${cat.papers.length}종을 불러왔습니다.`}${bad.length ? ` 읽지 못한 파일: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}개` : ''}.` : ''}${ok ? ' 이 기기에만 저장됩니다.' : ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.'}`);
     }
     const catOf = p => cat && p.ds ? cat.papers.find(q => q.id === p.ds) : null;
     /* 종이 고르기: 별색 고르기와 같은 모양이다 */
@@ -287,7 +311,7 @@
     }
     function papers() {
       const l = shelf(cat, mine), n = f => l.filter(e => e.from === f).length; if (L.from && !n(L.from)) L.from = '';
-      $('stklib').innerHTML = `<select data-k="from" aria-label="종이 목록">${opt([['', `모든 종이 (${l.length})`], ...[['mine', '내 종이'], ['base', '기본 용지'], ['cat', cat?.name || '']].filter(f => n(f[0])).map(f => [f[0], `${f[1]} (${n(f[0])})`])], L.from || '')}</select><input type="search" data-k="dq" value="${esc(L.dq || '')}" placeholder="종이 이름, 색 이름" aria-label="종이 찾기"><label class="chip"><input class="vh" type="file" id="stkcat" accept=".json,application/json">${cat ? '목록 다시 불러오기' : '두성종이 목록 불러오기'}</label>${cat && L.from === 'cat' ? '<button type="button" class="link" data-k="uncat">이 목록 지우기</button>' : ''}${out(LINKS.doosung, '두성종이 사이트')}<div class="stkf" role="group" aria-label="종이 거르기">${sieve(l)}</div><p class="note">${cat ? `${esc(cat.name)} 목록${cat.made ? `은 ${cat.made}에 모았습니다. 종이의` : '의'} 색과 결은 이름으로 어림한 것이라 견본으로 확인해 주세요.` : '받아 둔 두성종이 목록 파일(.json)을 불러오면 기본 용지와 함께 여기에 나옵니다. 목록은 이 기기에만 저장됩니다.'}</p>`; grid();
+      $('stklib').innerHTML = `<select data-k="from" aria-label="종이 목록">${opt([['', `모든 종이 (${l.length})`], ...[['mine', '내 종이'], ['base', '기본 용지'], ['cat', cat?.name || '']].filter(f => n(f[0])).map(f => [f[0], `${f[1]} (${n(f[0])})`])], L.from || '')}</select><input type="search" data-k="dq" value="${esc(L.dq || '')}" placeholder="종이 이름, 색 이름" aria-label="종이 찾기"><label class="chip"><input class="vh" type="file" id="stkcat" multiple accept=".json,application/json,.html,.htm,text/html">두성종이 목록 불러오기</label>${cat && L.from === 'cat' ? '<button type="button" class="link" data-k="savecat">목록 파일로 저장</button><button type="button" class="link" data-k="uncat">이 목록 지우기</button>' : ''}${out(LINKS.doosung, '두성종이 사이트')}<div class="stkf" role="group" aria-label="종이 거르기">${sieve(l)}</div><p class="note">${cat ? `${esc(cat.name)} 목록${cat.made ? `은 ${cat.made}에 모았습니다. 종이의` : '의'} 색과 결은 이름으로 어림한 것이라 견본으로 확인해 주세요.` : '두성종이 목록 파일(.json)이나 제품 화면을 저장한 파일(.html)을 불러오면 기본 용지와 함께 여기에 나옵니다. 목록은 이 기기에만 저장됩니다.'}</p>`; grid();
     }
     /* 색이 여럿인 종이는 가진 색을 나란히 보인다 */
     const strip3 = e => { const l = [...new Set(e.cs.map(c => c[1]).filter(Boolean))], n = Math.min(6, l.length); if (n < 2) return n ? ` style="background:${l[0]}"` : ''; const m = Array.from({ length: n }, (_, i) => l[Math.floor(i * l.length / n)]); return ` style="background:linear-gradient(90deg,${m.map((c, i) => `${c} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(',')})"`; };
@@ -385,6 +409,7 @@
       ds: v => { const [id, ci] = v.split(':'), q = cat?.papers.find(p => p.id === id); if (!q) return; editP(p => { const g = heft(q.g); return fromCatalog(q, g.length && !g.includes(p.gsm) ? { ...p, gsm: g.reduce((a, b) => Math.abs(b - p.gsm) < Math.abs(a - p.gsm) ? b : a) } : p, ci === undefined ? -1 : +ci); }); A.hint(q.c.length > 1 && ci === undefined ? `${q.n}: 색 이름을 고르세요. 색값은 이름으로 어림한 것입니다.` : `골랐습니다: ${q.n}. 색은 실제 견본으로 확인해 주세요.`); },
       dye: v => { const q = catOf(paperNow()); if (q) editP(p => { const n = fromCatalog(q, p, +v); return { ...p, name: n.name, color: n.color, tile: '' }; }); },
       mmset: v => editP(p => { p.mm = cap(+v || 0, .01, 5); }),
+      savecat: async () => { if (!cat) return; try { if (await A.saveFile(`${cat.name} 목록.json`, new TextEncoder().encode(JSON.stringify({ ...cat, papers: cat.papers.map(({ link, ...p }) => p) }, null, 1)), 'application/json')) A.hint('목록을 파일로 저장했습니다.'); } catch (x) { console.error(x); A.hint('목록을 저장하지 못했습니다.'); } },
       uncat: async () => { await load(); cat = null; await A.files('readwrite', s => s.delete('stock/catalog')); L.from = ''; papers(); side(); A.hint('종이 목록을 지웠습니다. 책에 고른 종이는 그대로 남아 있습니다.'); },
       paste: () => { const r = readPaper($('stkpaste').value); if (!r.name && !r.gsm.length && !r.mm.length && !r.link) return A.hint('글에서 이름이나 평량을 찾지 못했습니다.'); editP(p => { if (r.name) p.name = r.name; if (r.gsm.length && !r.gsm.includes(p.gsm)) p.gsm = r.gsm[0]; p.mm = r.mm.length === 1 && r.gsm.length <= 1 ? r.mm[0] : ''; if (r.link) p.link = r.link; }); A.hint(r.gsm.length > 1 ? `평량이 여러 가지입니다: ${r.gsm.join(', ')}g. 쓸 평량과 두께를 확인하세요.` : '채웠습니다. 색은 견본을 보고 골라 주세요.'); },
       brief: async () => { const S = cfg(); A.hint(await copy(brief(S, A.B, weigh(bookNow(), S), groups().map(g => ({ ...g, pages: say(g.leaves) })))) ? '복사했습니다. 메일이나 메신저에 붙여 넣으세요.' : '복사하지 못했습니다.'); },
@@ -396,7 +421,7 @@
     };
     for (const id of ['stkpane', 'stkside']) {
       $(id).addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; const i = b.dataset.k.indexOf(':'), k = i < 0 ? b.dataset.k : b.dataset.k.slice(0, i); DO[k]?.(i < 0 ? '' : b.dataset.k.slice(i + 1), b); });
-      $(id).addEventListener('change', e => { e.stopPropagation(); const t = e.target; if (t.id === 'stkcat') { const f = t.files[0]; t.value = ''; if (f) bringCat(f); return; } const [k, v] = (t.dataset.k || '').split(':'); if (k !== 'dq') SET[k]?.(t, v); });
+      $(id).addEventListener('change', e => { e.stopPropagation(); const t = e.target; if (t.id === 'stkcat') { const f = [...t.files]; t.value = ''; if (f.length) bringCat(f); return; } const [k, v] = (t.dataset.k || '').split(':'); if (k !== 'dq') SET[k]?.(t, v); });
       $(id).addEventListener('input', e => { e.stopPropagation(); if (e.target.dataset.k === 'dq') { L.dq = e.target.value; grid(); } });
       $(id).addEventListener('toggle', e => { const d = e.target.dataset?.d; if (d) L.open[e.target.open ? 'add' : 'delete'](d); }, true);
     }

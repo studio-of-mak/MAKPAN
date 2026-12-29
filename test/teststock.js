@@ -75,3 +75,12 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   as.equal(k({}).length, l.length); as.deepEqual(k({ c: 'blue' }), ['ds:10', 'ds:11']); as.ok(k({ c: 'ivory' }).includes('ds:2')); as.deepEqual(k({ t: 'laid', x: 'laid' }), ['kind:laid', 'ds:2']); as.deepEqual(k({ t: 'color', g: 'e' }), ['ds:1']); as.deepEqual(k({ t: 'mojo', x: 'pearl' }), []);
   as.deepEqual(S.sift(S.findPapers(l, '바다'), { c: 'blue' }).map(e => e.ci), [1]); for (const t of Object.values(S.TYPES)) as.ok(S.FEELS[t[2]], t[2]); console.log('종이 거르기 ok');
 }
+{ /* 두성종이 제품 화면을 저장한 파일. 지어낸 종이 */
+  const S = require('../app/stock.js'), as = require('assert'), it = (w, d) => `detailKeyID[1] = "<img data-info=\\"${Buffer.from(JSON.stringify({ weight: w, itemNmDetail: d, color: { hex: '#FFFFFF' } })).toString('base64')}\\" />";`;
+  const N = '\u00a0\u00a0', page = (id, ...l) => `<a href="https://www.doosungpaper.co.kr/goods/goods_view.php?goodsNo=999"></a><meta property="og:title" content="시험 &amp; 종이"><meta property="og:url" content="https://www.doosungpaper.co.kr/goods/goods_view.php?goodsNo=${id}"><dt>분류/상태</dt><dd> 컬러플레인 / 정규</dd>${l.join('\n')}`;
+  const p = S.readPage(page(12, it(250, `시험 & 종이${N}250g${N}클래식블랙${N}[ 11 ]`), it('79.6', `시험 & 종이${N}79.6g${N}91${N}인디고${N}블루${N}[ 12 ]`), it(120, `시험 & 종이${N}120g${N}클래식블랙${N}[ 13 ]`), it(120, `시험 &amp; 종이&nbsp;&nbsp;120g&nbsp;&nbsp;도레미&nbsp;&nbsp;[&nbsp;14&nbsp;]`)));
+  as.deepEqual([p.id, p.n, p.t, p.g], ['12', '시험 & 종이', 'color', [80, 120, 250]]); as.deepEqual(p.c.map(c => c[0]), ['클래식블랙', '인디고 블루', '도레미']); as.ok(p.c[0][1] && p.c[0][1] !== '#ffffff'); as.equal(p.c[2].length, 1);
+  as.equal(S.readPage('<html></html>'), null); as.deepEqual(S.readPage(page(13, it(270, `시험 & 종이${N}270g${N}[ 15 ]`))).c, []);
+  const old = S.readCatalog({ kind: 'makpan-papers', name: '내 목록', papers: [{ id: '12', n: '옛 이름', t: 'felt', g: [100], c: [['클래식 블랙', '#111213'], ['없어진 색', '#ffffff']] }, { id: '7', n: '다른 종이' }] }), m = S.mergePapers(old, [p]);
+  as.deepEqual([m.papers.length, m.papers[0].n, m.papers[0].t, m.papers[0].g, m.papers[0].c[0], m.name], [2, '옛 이름', 'felt', [80, 120, 250], ['클래식블랙', '#111213'], '내 목록']); as.equal(S.mergePapers(null, [p]).papers[0].link.endsWith('=12'), true);
+}

@@ -25,3 +25,4 @@ const set = (...n) => n.map(hex).map(R.rgbOf), near = (a, b, d = .06) => a.every
   // 원고 쪽이 늘면 정해 둔 잉크도 그 쪽을 따라간다
   const b = K.clean({ ...c, riso: bad }); K.growPlan(b, K.planSeq(b).indexOf(`${it}:1`)); as.equal(b.riso.pages[0].t, `${it}:4`); console.log('저장 ok');
 }
+{ const f = R.fresh(), v = show => R.clean({ ...f, show }).show; as.deepEqual([f.show, v(false), v(true), v('x')], ['', false, true, '']); console.log('인쇄판에 보이기 ok'); }

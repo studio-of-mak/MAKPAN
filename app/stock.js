@@ -129,6 +129,9 @@
     const pick = new Set(toks), same = JSON.stringify(paper); S.leaves = (S.leaves || []).map(g => ({ ...g, at: g.at.filter(t => !pick.has(t)) })).filter(g => g.at.length); if (!paper || !pick.size) return S;
     const g = S.leaves.find(g => JSON.stringify(g.paper) === same); if (g) g.at.push(...pick); else S.leaves.push({ at: [...pick], paper: JSON.parse(same) }); return S;
   }
+  /* 가공에 적은 글(크라프트지 120g)에서 종이를 짐작한다. 모르는 이름이면 null */
+  const GUESS = [['kraft', /크라프트|kraft/i], ['cream', /미색/], ['snow', /스노우/], ['art', /아트지/], ['trace', /트레(싱|이싱)|tracing|반투명/i], ['hanji', /한지/], ['pearl', /펄지/], ['bulk', /벌크/], ['rough', /그로스/], ['color', /색지/], ['mojo', /모조/]];
+  const guess = text => { const k = GUESS.find(g => g[1].test(text || ''))?.[0], g = /(\d{2,4})\s*(g|그램)/i.exec(text || ''); return k ? paper(k, g ? { gsm: cap(+g[1], 20, 1500) } : {}) : null; };
   /* 고를 수 있는 종이를 한 줄로: 내 종이, 기본 용지, 불러온 종이 회사 목록. { key, from, n, t, c, g: [평량], cs: [[색 이름, 색]] } */
   function shelf(cat, mine = []) {
     return [...mine.map((p, i) => ({ key: `mine:${i}`, from: 'mine', n: nameOf(p), t: p.type, c: p.color, g: [p.gsm], cs: [], p })), ...Object.entries(TYPES).map(([k, v]) => ({ key: `kind:${k}`, from: 'base', n: v[0], t: k, c: v[1], g: v[7], cs: [] })), ...(cat?.papers || []).map(q => ({ key: `ds:${q.id}`, from: 'cat', n: q.n, t: q.t, c: q.c0, g: q.g, cs: q.c }))];
@@ -201,7 +204,7 @@
         was = key; let hit = null, far = 1e9, amt = 0; // 흰 종이에 옅게 깐 같은 색(연한 농도와 글자 가장자리)까지 같은 별색으로 본다
         for (const q of R) { const e = [255 - r, 255 - g, 255 - b], a = Math.min(1, (e[0] * q.d[0] + e[1] * q.d[1] + e[2] * q.d[2]) / q.dd); if (a < .03) continue; const m = Math.hypot(e[0] - a * q.d[0], e[1] - a * q.d[1], e[2] - a * q.d[2]); if (m <= q.tol * Math.max(.35, a) && m < far) { far = m; hit = q; amt = a; } }
         if (hit) for (let c = 0; c < 3; c++) v[c] = 1 - amt * (1 - hit.to[c]); else if (key === 0xffffff) v[0] = v[1] = v[2] = 1; else look(T, r, g, b, v);
-        cov = Math.min(1, (1 - Math.min(v[0], v[1], v[2])) * 6); const kept = hit ? hit.hold : hold; for (let c = 0; c < 3; c++) v[c] = 1 - kept * (1 - v[c]); // 불러온 견본색에는 종이 표면의 영향이 이미 들어 있다
+        cov = Math.min(1, (1 - Math.min(v[0], v[1], v[2])) * 2); const kept = hit ? hit.hold : hold; for (let c = 0; c < 3; c++) v[c] = 1 - kept * (1 - v[c]); // 불러온 견본색에는 종이 표면의 영향이 이미 들어 있다
       }
       if (bare) { out[i] = v[0] * 255; out[i + 1] = v[1] * 255; out[i + 2] = v[2] * 255; out[i + 3] = 255; continue; }
       const gx = x * step & 255, gy = y * step & 255, o = gy * SIZE + gx, n = G[o];
@@ -222,7 +225,7 @@
     const R = S.rules.filter(r => r.on); l.push(`- 인쇄 방식: ${WAYS[S.way][0]} (${WAYS[S.way][1]})`); if (R.some(r => r.to.neon) && SPOTS[S.way]) l.push(`- 바인엑스트라컬러에 맡길 때 별색 이름: ${SPOTS[S.way]}`); if (S.under) l.push('- 흰색 먼저 깔기: 원함'); l.push(...Spot().brief(S.spots || [], S.way)); if (R.length) l.push('- 바꿀 색', ...R.map(r => `  ${r.from} → ${r.to.n}`)); l.push(`- 한 권 무게와 두께: 약 ${Math.round(W.total)}g, ${W.thick.toFixed(1)}mm (어림)`, '', '색은 화면에서 어림한 것이라 실제 견본으로 확인해 주세요. 별색 이름과 데이터 만드는 법도 알려 주세요.'); return l.join('\n');
   }
 
-  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, shelf, findPapers, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
+  const api = { TYPES, WAYS, NNAME, NEONS, GRID, MIXES, SPOTS, LINKS, SIZE, paper, mmOf, nameOf, fresh, clean, weigh, guess, shelf, findPapers, leafMap, setLeaves, leafOf, readPaper, readCatalog, fromCatalog, readSwatches, deltaE, hexLab, labP3, p3Lab, hexP3, p3Hex, p2s, p3css, sep, lay, neonOf, chipP3, chipFits, sameChip, nearest, grain, print, fromPhoto, brief, mount };
   /* ---------- 화면 ----------
      A는 app.js가 넘긴 것: B, st(지금 값), H, HKPick, esc, opt, hint, update, visit, files, book()(쪽수와 판형), list()(본문 자리마다의 쪽), page(no, px), cover()(표지 쪽들), coverPage(no, px), name(자리) */
   function mount(A) {

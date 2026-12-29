@@ -138,16 +138,18 @@
   /* ---------- 판 나눠 보기 ----------
      같은 쪽을 세 가지로 그려 견준다. rest: 별색을 뺀 나머지, none: 별색 자리를 비운 것, 판마다: 그 판의 농도만큼 검게. none과 판의 차이가 그 판의 농도다 */
   const platesOf = rules => { const m = new Map(); for (const r of rules) for (const k of r.inks) if (k.process === undefined && !m.has(k.name)) m.set(k.name, k); return [...m.values()]; };
-  async function proof(L, src, no, rules, what) {
+  const proof = async (...a) => (await proofs(...a)).data;
+  async function proofs(L, src, no, rules, what) { // n은 별색으로 바뀐 곳의 수
     const doc = await L.PDFDocument.create(), pages = await doc.copyPages(src, no); pages.forEach(p => doc.addPage(p));
     const put = ({ r, t }, line) => { const op = l => line ? l.toUpperCase() : l; if (what === 'rest') { const v = [0, 0, 0, 0]; r.inks.forEach(k => { if (k.process !== undefined) v[k.process] = k.amt * t; }); return `${v.map(r4).join(' ')} ${op('k')}`; } return `${r4(1 - (r.inks.find(k => k.name === what)?.amt || 0) * t)} ${op('g')}`; };
-    put.need = () => { }; recolor(L, doc, rules, put); return doc.save();
+    put.need = () => { }; const n = recolor(L, doc, rules, put); return { data: await doc.save(), n };
   }
   /* 바탕(나머지)에 별색을 얹는다. rest, none, plates[i]는 같은 크기의 화소. color(r, g, b, out)는 바탕색을 찍은 색으로, ink는 판의 색(0~1), paper는 종이 */
-  function compose(rest, none, plates, { color, paper = [1, 1, 1], base = true }) {
+  function compose(rest, none, plates, { color, paper = [1, 1, 1], base = true, white = false }) {
     const out = new Uint8ClampedArray(rest.length), v = [1, 1, 1];
     for (let i = 0; i < rest.length; i += 4) {
       if (base) color(rest[i], rest[i + 1], rest[i + 2], v); else v[0] = v[1] = v[2] = 1;
+      if (white) { let a = 0; for (const { px } of plates) a += Math.max(none[i] - px[i], none[i + 1] - px[i + 1], none[i + 2] - px[i + 2]) / 255; if (a > .004) { a = Math.min(1, a * 2) * Math.min(none[i], none[i + 1], none[i + 2]) / 255; for (let c = 0; c < 3; c++) v[c] += (.97 - v[c]) * a; } } // 별색 밑에 까는 흰색
       for (const { px, ink } of plates) { const a = Math.max(none[i] - px[i], none[i + 1] - px[i + 1], none[i + 2] - px[i + 2]) / 255; if (a > .004) for (let c = 0; c < 3; c++) v[c] *= 1 - a * (1 - ink[c]); }
       for (let c = 0; c < 3; c++) out[i + c] = v[c] * paper[c] * 255; out[i + 3] = 255;
     }
@@ -234,8 +236,34 @@
         const x0 = Math.round(at), x1 = i === s.now.length - 1 ? s.W : Math.round(at += s.size[i] * s.k), w = x1 - x0, one = new Uint8ClampedArray(w * s.Hh * 4), q = s.now[i], p = V.cover ? S.cover : A.stock.paperAt(q?.i ?? (s.now.find(Boolean)?.i ?? 0)); for (let y = 0; y < s.Hh; y++) one.set(base.subarray((y * s.W + x0) * 4, (y * s.W + x1) * 4), y * w * 4);
         const o = T.print(one, w, s.Hh, S, p, s.k, await A.stock.tileOf(p).catch(() => null), pure); for (let y = 0; y < s.Hh; y++) full.set(o.subarray(y * w * 4, (y + 1) * w * 4), (y * s.W + x0) * 4);
       }
-      return compose(full, s.none, s.P.filter(q => !off.has(q.name)).map(q => ({ px: s.px[q.name], ink: inkP3(q) })), { color: (r, g, b, o) => { o[0] = r / 255; o[1] = g / 255; o[2] = b / 255; } });
+      return compose(full, s.none, s.P.filter(q => !off.has(q.name)).map(q => ({ px: s.px[q.name], ink: inkP3(q) })), { white: S.under && !pure, color: (r, g, b, o) => { o[0] = r / 255; o[1] = g / 255; o[2] = b / 255; } });
     }
+    /* ---------- 인쇄판과 3D에 쓰는 쪽 그림 ----------
+       쪽 하나를 종이, 별색, 리소까지 찍은 모습으로. at은 원본 쪽, k는 1mm의 화소 수, m은 둘레에 더 그릴 mm, inks는 리소 잉크.
+       bare면 종이 없이 잉크만(3D는 종이 색을 따로 입힌다). 별색을 나눈 PDF는 여덟 쪽씩 만들어 두고 다시 쓴다 */
+    const parts = new Map(), CH = 8;
+    async function part(J, no, R, what) {
+      const from = Math.floor((no - 1) / CH) * CH, key = JSON.stringify([from, what, R.map(r => [r.from, r.tint, r.inks])]); let own = parts.get(J.doc); if (!own) { for (const [d, m] of parts) if (d !== A.jobs.body.doc && d !== A.jobs.cover.doc) { parts.delete(d); for (const q of m.values()) q.then(v => v.f.destroy(), () => { }); } parts.set(J.doc, own = new Map()); }
+      if (!own.has(key)) own.set(key, (async () => { const list = Array.from({ length: Math.min(CH, J.doc.getPageCount() - from) }, (_, i) => from + i), { data, n } = await proofs(PDFLib, J.doc, list, R, what); return { f: await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise, n }; })().catch(e => { own.delete(key); throw e; }));
+      const p = own.get(key); own.delete(key); own.set(key, p); for (const k of [...own.keys()].slice(0, Math.max(0, own.size - 24))) { own.get(k).then(v => v.f.destroy(), () => { }); own.delete(k); } const v = await p; return { page: await v.f.getPage(no - from), n: v.n };
+    }
+    async function art(J, at, o) { // 흰색을 깔 때는 크게 찍어 줄인다. 작게 찍으면 글자 가장자리까지 흰색이 깔려 글자가 묻힌다
+      const z = cfg().under && !o.bare && !o.inks?.length ? Math.min(3, Math.ceil(6 / o.k)) : 1; if (z < 2) return shootArt(J, at, o);
+      const big = await shootArt(J, at, { ...o, k: o.k * z }), c = document.createElement('canvas'); c.width = Math.max(1, Math.round((at.w + 2 * (o.m || 0)) * o.k)); c.height = Math.max(1, Math.round((at.h + 2 * (o.m || 0)) * o.k));
+      const g = c.getContext('2d', wide ? { colorSpace: 'display-p3' } : {}); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, c.width, c.height); big.width = 0; return c;
+    }
+    async function shootArt(J, at, { k, m = 0, paper, inks = [], bare = false }) {
+      await readVine(); const W = Math.max(1, Math.round((at.w + 2 * m) * k)), h = Math.max(1, Math.round((at.h + 2 * m) * k)), S = tuned(), R = inks.length ? [] : rules(), P = platesOf(R), tile = bare ? null : await A.stock.tileOf(paper).catch(() => null);
+      const px = async page => { const c = document.createElement('canvas'); c.width = W; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }), scale = k * 25.4 / 72, b = at.box, [ax, ay, bx, by] = page.getViewport({ scale }).convertToViewportRectangle([b.x, b.y, b.x + b.width, b.y + b.height]); g.fillStyle = '#fff'; g.fillRect(0, 0, W, h); await page.render({ canvasContext: g, viewport: page.getViewport({ scale, offsetX: m * k - Math.min(ax, bx), offsetY: m * k - Math.min(ay, by) }) }).promise; return g.getImageData(0, 0, W, h).data; };
+      const c = document.createElement('canvas'); c.width = W; c.height = h; const p3 = !inks.length && !bare && wide, g = c.getContext('2d', { willReadFrequently: true, ...(p3 ? { colorSpace: 'display-p3' } : {}) }), lay = d => new ImageData(d, W, h, { colorSpace: 'display-p3' });
+      if (inks.length) { const l = A.riso().press(await px(await J.js.getPage(at.no)), W, h, inks); if (bare) { g.putImageData(new ImageData(l, W, h), 0, 0); return c; } g.putImageData(lay(T.print(new Uint8ClampedArray(W * h * 4).fill(255), W, h, S, paper, k, tile)), 0, 0); const t = document.createElement('canvas'); t.width = W; t.height = h; t.getContext('2d').putImageData(new ImageData(l, W, h), 0, 0); g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0); return c; }
+      const first = R.length || J.isSample ? await part(J, at.no, R, R.length ? 'rest' : 'orig') : null, spot = first?.n, rest = await px(first ? first.page : await J.js.getPage(at.no)); // 앱이 만든 책은 화면용과 인쇄용 PDF의 색이 달라 인쇄용을 쓴다
+      let out = T.print(rest, W, h, S, paper, k, tile, bare);
+      if (spot) { const none = R.some(r => r.inks.some(q => q.process !== undefined)) ? await px((await part(J, at.no, R, 'none')).page) : rest, l = []; for (const q of P) l.push({ px: await px((await part(J, at.no, R, q.name)).page), ink: inkP3(q) }); out = compose(out, none, l, { white: S.under && !bare, color: (r, g, b, o) => { o[0] = r / 255; o[1] = g / 255; o[2] = b / 255; } }); }
+      g.putImageData(lay(out), 0, 0); return c;
+    }
+    /* 책등 바탕처럼 PDF가 아니라 화면에서 칠하는 CMYK 색(%)을 찍은 색. 별색으로 정했으면 그 별색 */
+    function dye(v) { const c = { k: 'cmyk', v: v.map(q => q / 100) }, m = !empty(c) && match(rules(), c); if (!m) return T.p3css(T.chipP3({ cmyk: c.v }, tuned())); const o = [1, 1, 1]; for (const k of m.r.inks) { const ink = k.process === undefined ? inkP3(k) : [0, 1, 2].map(i => k.process === 3 || k.process === i ? 0 : 1), a = k.amt * m.t; for (let i = 0; i < 3; i++) o[i] *= 1 - a * (1 - ink[i]); } return T.p3css(o); }
     const wide = matchMedia('(color-gamut: p3)').matches;
     function put2(cv, s, data, p3) { cv.width = s.W; cv.height = s.Hh; const g = cv.getContext('2d', p3 && wide ? { colorSpace: 'display-p3' } : {}); g.putImageData(new ImageData(data, s.W, s.Hh, p3 ? { colorSpace: 'display-p3' } : {}), 0, 0); let x = 0; s.now.forEach((q, i) => { if (!q) g.clearRect(x, 0, s.size[i] * s.k, s.Hh); x += s.size[i] * s.k; }); }
     /* 종이 화면의 미리보기: 찍은 모습과, 나란히 볼 때는 원본까지 */
@@ -344,7 +372,7 @@
     let last = null;
     /* 인디자인으로 보낼 때: 켜진 별색을 지금 형광값까지 채워서 */
     const ready = async () => { await readVine(); return rules(); };
-    return { draw, plates: ready, views, paintTo, ready: () => A.ready(), show: id => { V.lib = id; V.q = ''; V.more = 0; }, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
+    return { draw, art, dye, sign: () => { const s = cfg(); return JSON.stringify([s.rules, s.way, s.neon, s.under, s.spots, vine]); }, plates: ready, views, paintTo, ready: () => A.ready(), show: id => { V.lib = id; V.q = ''; V.more = 0; }, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
       said: () => !last ? '' : last.names.size ? ` 별색 판: ${[...last.names].join(', ')}.${last.warn.length ? ' ' + last.warn[0] : ''}` : ` ${last.warn[0] || '지정한 별색이 이 파일에는 쓰이지 않아 별색 판은 없습니다.'}` };
   }
   const CSS = `[data-tab=spot] :is(#stagebox,#side,#over),body:not([data-tab=spot]) :is(#spotpane,#spside){display:none}

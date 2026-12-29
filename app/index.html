@@ -201,6 +201,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:16px;backgro
 #shelf #vault{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-block:34px 20px;padding-top:16px;border-top:1px solid var(--line);color:var(--mute)}#shelf #vault[hidden]{display:none}#vault p{flex:1 1 340px;overflow-wrap:anywhere}#vaultdo{display:flex;flex-wrap:wrap;gap:8px}#vaultdo[hidden]{display:none}
 #oldapp{color:var(--pt);box-shadow:inset 0 0 0 1px #39ff1480}#oldbox ol{margin:4px 0 14px;padding-left:20px;line-height:1.8}
 /* 책 띠에서 다른 종이인 쪽 */
+.plf{position:absolute;z-index:2;left:6%;right:6%;top:30%;padding:2px 3px;border-radius:2px;background:#ffffffe6;color:#111;font-size:11px;line-height:1.25;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 .pap{position:absolute;inset:0;pointer-events:none;overflow:hidden;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--c) 62%,#0000) 0 3px,color-mix(in srgb,var(--c) 24%,#0000) 3px 8px)}.pap b{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:11px;line-height:1.2;font-weight:700;color:#000;white-space:nowrap;-webkit-text-stroke:2.5px #fff;paint-order:stroke}
 body:not([data-tab=cover]) :is(#cvuse,#nocover),body:not([data-nocover]) #nocover,[data-tab=cover][data-nocover] :is(#stagebox,#side>:not(#cvuse)){display:none!important}#cvuse h3{margin-top:0}#nocover p{max-width:46ch;margin:0 0 12px;color:var(--mute);line-height:1.65}#outview .many .flat{height:170px;width:auto;max-width:100%}
 /* 표지 템플릿 */
@@ -298,7 +299,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <section id="stagebox">
     <div class="tools"><div class="seg" id="viewbox" role="radiogroup" aria-label="보기"><label><input class="vh" type="radio" name="view" value="both">판과 책</label><label><input class="vh" type="radio" name="view" value="book">책만</label><label><input class="vh" type="radio" name="view" value="plates">판만</label></div>
       <div id="gridtools"><label class="z">크기<input type="range" id="zoom" min="54" max="240"></label><div class="tog"><label><input class="vh" type="checkbox" id="showImage">이미지</label><label><input class="vh" type="checkbox" id="showText">원고</label><label><input class="vh" type="checkbox" id="showStep">진행</label><label><input class="vh" type="checkbox" id="showMaster">마스터</label></div></div>
-      <div class="tog"><label><input class="vh" type="checkbox" id="numbers">판에 쪽번호</label><label><input class="vh" type="checkbox" id="showTags">판에 가공</label></div></div>
+      <div class="tog"><label><input class="vh" type="checkbox" id="numbers">판에 쪽번호</label><label><input class="vh" type="checkbox" id="showTags">판에 가공</label><label><input class="vh" type="checkbox" id="showPress">종이와 잉크</label></div></div>
     <div id="stage"><div id="bookbox"><div id="book"></div><div id="acts" role="toolbar" aria-label="고른 쪽" hidden></div></div>
       <div id="plates"><div class="nav"><button id="prev" type="button" aria-label="이전 판">←</button><select id="pick" aria-label="판 고르기"></select><button id="next" type="button" aria-label="다음 판">→</button></div><div id="view"></div></div></div>
   </section>
@@ -386,10 +387,11 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <p>펼침면에서 쪽을 끌면 순서가 바뀝니다. ⇧나 ⌘를 누르고 눌러 여러 쪽을, 두 번 눌러 원고 하나를 통째로 고릅니다. 고른 뒤 아래 단추로 빈 쪽을 넣거나 빼고, 쪽마다 다른 마스터를 입힙니다.</p>
   <p>펼침면 아래의 줄은 같은 종이(대)에 앉는 쪽을 묶어 보여 줍니다. 대마다 밝은 띠와 어두운 띠가 번갈아 나옵니다. 쪽 가장자리의 색인표는 원고 종류마다 높이가 다릅니다.</p>
   <p>가공 탭에서 별색, 박, 형압, 도무송 같은 작업을 쪽이나 표지에 붙이고, 삽지의 자리와 크기를 정합니다. 삽지는 실제 비율의 하늘색 종이로 보이고, 끌어서 자리와 크기를 바꿀 수 있습니다. 붙인 가공은 인쇄판의 그 쪽에 태그로 나옵니다. ‘다른 종이’는 인쇄판 오른쪽 칸에 어떤 종이인지 적으면 판 위에 그 이름이 보입니다. 삽지는 그 자리에 실제로 끼울 수 있는지도 알려 줍니다.</p>
-  <p>별색 탭에서는 책에 쓰인 색을 고르고 팬톤 번호나 바인 형광을 눌러 별색으로 정합니다. 판마다 켜고 끄며 볼 수 있고, 저장하는 PDF에도 그 이름의 별색 판이 들어갑니다. 인디자인으로 내보내면 같은 이름의 별색 견본이 생기고 글자색에 쓰입니다. 글자와 도형의 색만 바뀌고 사진은 그대로입니다. </p>
+  <p>별색 탭에서는 책에 쓰인 색을 고르고 팬톤 번호나 바인 형광을 눌러 별색으로 정합니다. 판마다 켜고 끄며 볼 수 있고, 저장하는 PDF에도 그 이름의 별색 판이 들어갑니다. 인디자인으로 내보내면 같은 이름의 별색 견본이 생기고 글자색에 쓰입니다. 글자와 도형의 색만 바뀌고 사진은 그대로입니다.</p>
+  <p>종이, 별색, 리소에서 정한 것은 인쇄판에도 그대로 보입니다. 원래 색으로 보려면 인쇄판 위의 ‘종이와 잉크’를 끄세요. 리소는 리소 탭에서 잉크를 만졌거나 가공에 ‘리소’를 붙인 쪽에만 보입니다.</p>
   <p>팬톤 견본, 바인엑스트라컬러 형광 견본, 기본 글꼴이 아닌 글꼴은 앱에 들어 있지 않아 직접 불러와야 합니다. 견본은 별색 탭의 ‘견본 파일 불러오기’(팬톤 .acb, .ase, 바인 .ai)로, 글꼴은 글꼴 고르기 창에서 넣습니다. 받을 수 있는 곳은 메뉴 맨 아래 ‘공지사항’에 있습니다. 넣은 파일은 이 기기에만 저장됩니다.</p>
   <p>종이 탭에서는 본문과 표지의 종이를 골라 색과 결, 한 권의 무게와 두께를 어림합니다. ‘종이 고르기’에는 기본 용지와 내 종이, 불러온 두성종이 목록이 함께 나옵니다. 아래 ‘장마다 종이’에서 장을 고르면 그 장만 다른 종이로 바꿉니다. 종이 한 장은 앞뒤 두 쪽이라 5쪽의 종이를 바꾸면 6쪽도 함께 바뀝니다. 별색 탭에서 사진 속 색을 고르면 별색으로 찍은 모습을 미리 봅니다. 견본 목록의 ‘바인 형광 분홍 + C’ 같은 표에서는 형광 별색에 4도 잉크를 10%씩 겹친 색을 한눈에 봅니다. 화면 색은 어림이니 실제 견본으로 확인하세요.</p>
-  <p>3D로 보기 탭에서는 책을 끌어 돌려 봅니다. 끈 만큼만 돌고, 쪽의 바깥 끝을 잡으면 책장이 넘어갑니다. 조명, 종이, 코팅, 배경을 바꾸고 배경 없는 PNG로도 저장할 수 있습니다.</p>
+  <p>3D로 보기 탭에서는 책을 끌어 돌려 봅니다. 끈 만큼만 돌고, 쪽의 바깥 끝을 잡으면 책장이 넘어갑니다. 종이와 별색, 리소는 인쇄판에 보이는 그대로 들어갑니다. 조명, 코팅, 배경을 바꾸고 배경 없는 PNG로도 저장할 수 있습니다.</p>
   <p>리소 탭에서는 쪽이나 대마다 리소 잉크를 고르고, 잉크가 겹친 모습과 판마다의 모습을 봅니다. ‘잉크별 PDF 저장’은 하리꼬미한 판을 잉크마다, 앞뒷면마다 그레이스케일 PDF로 나눠 zip 하나에 담습니다.</p>
   </details>
   <details class="helpsec" data-part="내보내기와 인쇄소" name="helpsec"><summary>내보내기와 인쇄소</summary>

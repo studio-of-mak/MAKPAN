@@ -65,3 +65,6 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   as.equal(l.length, Object.keys(S.TYPES).length + 2); as.deepEqual([l[0].key, l.at(-1).key], ['mine:0', 'ds:1']); as.deepEqual(k(['크라프트']), ['mine:0', 'kind:kraft']); as.deepEqual(k(['', 'cat']), ['ds:1']); as.deepEqual(k(['색 지']), ['kind:color', 'ds:1']); as.deepEqual(k(['없는 이름']), []);
   const e = S.findPapers(l, '바다')[0]; as.deepEqual([e.ci, e.c, e.n], [1, '#0044aa', '시험 색지 바다']); as.equal(S.shelf(null).length, Object.keys(S.TYPES).length); console.log('종이 고르기 ok');
 }
+{ // 가공에 적은 글에서 종이를 짐작한다
+  const g = S.guess('크라프트지 120g'); as.deepEqual([g.type, g.gsm], ['kraft', 120]); as.equal(S.guess('트레싱지 90g').type, 'trace'); as.equal(S.guess('모르는 이름'), null); as.equal(S.guess(''), null); console.log('종이 짐작 ok');
+}

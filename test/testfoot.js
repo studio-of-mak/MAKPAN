@@ -32,6 +32,17 @@ A(cases > 100); A(split === 0, `주가 번호와 다른 쪽에서 시작: ${spli
 { const it = { text: '가나다 '.repeat(900) + '끝[^1] ' + '라마 '.repeat(300), fn: { 1: '긴 주 '.repeat(4000) }, ps: {} }, c = go(it); check(c); const w = c.pages.filter(p => p.lines.some(l => l.fn)); A(w.length > 2); A(c.pages.slice(0, -1).every((p, k) => p.lines.some(l => !l.fn) || k > 3)); A(/주$/.test(txt(w.at(-1).lines.filter(l => l.fn)))); }
 // 단이 둘이면 번호가 있는 단 아래에. 폭이 달라져도 이어진다
 { const R2 = [{ x: 15, y: 20, w: 50, h: 150 }, { x: 72, y: 20, w: 60, h: 100 }], m = { ...M, R: R2, L: [], mirror: true }, it = { text: '가나다라 '.repeat(200) + '여기[^1] ' + '마바 '.repeat(500), fn: { 1: '주의 글 '.repeat(300) }, ps: {} }, c = go(it, {}, m); check(c, m); A([0, 1].every(i => c.pages[2].lines.some(l => l.fn && l.f === i))); }
+// 곁 상자(m.sb): 본문은 곁 상자로 흐르지 않고, 그 쪽의 주는 곁 상자 위에서부터 앉는다. 넘치면 다음 쪽 곁 상자로
+{ const R2 = [{ x: 15, y: 20, w: 30, h: 150 }, { x: 50, y: 20, w: 80, h: 150 }], m = { ...M, R: R2, L: [], mirror: true, sb: 0 }, fn = {}; let text = '';
+  for (let n = 1; n <= 12; n++) { text += '가나다라 '.repeat(40) + `주${n}[^${n}] `; fn[n] = '곁에 앉는 주의 글 '.repeat(n % 4 ? 3 : 25); }
+  const it = { text, fn, ps: {} }, c = go(it, {}, m); A.equal(c.over, false);
+  for (const p of c.pages) { for (const l of p.lines) { if (l.fn) A.equal(l.f, 0, '주는 곁 상자에'); else A.equal(l.f, 1, '본문은 곁 상자 밖에'); } A(!p.lines.some(l => l.rule), '곁 상자에는 선 없음');
+    const fl = p.lines.filter(l => l.fn); fl.reduce((y, q) => { A(q.y > y); return q.y; }, 0); if (fl.length) A(fl.at(-1).y <= 150 + 1e-6); }
+  A.equal(txt(c.pages.flatMap(p => p.lines.filter(l => l.fn))).replace(/ /g, ''), Object.values(fn).map((v, i) => `${i + 1})${v}`).join('').replace(/ /g, ''));
+  const plain = l => l.filter(q => !q.fn).flatMap(q => q.segs.filter(s => !s.up).map(s => s.t)).join(''); A.equal(plain(c.pages.flatMap(p => p.lines)), text.replace(/\[\^\d+\]|\s/g, ''));
+  const m2 = { ...m, sb: 1 }, c2 = go(it, {}, m2); for (const p of c2.pages) for (const l of p.lines) A.equal(l.f, l.fn ? 1 : 0);
+  const one = { ...M, sb: 0 }; A.deepEqual(go(it, {}, one).pages.length, go(it).pages.length, '영역이 하나면 곁 상자를 쓰지 않음');
+  const z = K.clean(JSON.parse(JSON.stringify({ ...b, masters: [{ ...M, sb: 1 }] }))); A.equal(z.masters[0].sb, 1); }
 // 쪽 수가 정해져 있으면 넘침을 알린다
 A.equal(go({ text: '글[^1]', fn: { 1: '긴 주 '.repeat(5000) }, ps: {} }, { limit: 2 }).over, true);
 // 저장, 붙이기, 글 파일

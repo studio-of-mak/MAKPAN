@@ -1,4 +1,4 @@
-/* 각주: 본문의 '[^12]' 자리에 번호를 달고, 그 줄이 놓인 글 영역의 아래에 주를 앉힌다. 다 들어가지 않으면 다음 영역이나 쪽으로 잇는다.
+/* 각주: 본문의 '[^12]' 자리에 번호를 달고, 그 줄이 놓인 글 영역의 아래에 주를 앉힌다. 마스터에 곁 상자(m.sb)가 있으면 그 쪽의 주는 곁 상자 위에서부터 앉는다. 다 들어가지 않으면 다음 영역이나 쪽으로 잇는다.
    주의 글은 원고에 따로 둔다: item.fn = { 12: '주 글' }. 여기 없는 번호는 보통 글자로 보므로 예전 원고에 우연히 있던 '[^1]'은 바뀌지 않는다.
    대괄호 속 숫자는 이름표일 뿐이고, 찍히는 번호는 원고마다 나온 차례대로 1부터 매긴다. 번호 모양은 book.fnote = { tail } */
 (function (root) {
@@ -20,23 +20,24 @@
     const height = (n, gaps) => n ? lead + n * lead - (lead - size) + gaps * after : 0; // 첫 lead는 본문과 떼는 자리. 선도 여기에 긋는다
     const api = {
       used: 0, rest: () => queue.length,
-      open(master, area) {
-        rows = []; total = 0; api.used = 0; f = area && area.w > 1 ? area : null; m = master; if (!f) return;
+      open(master, area, side = false) {
+        rows = []; total = 0; api.used = 0; api.side = side; f = area && area.w > 1 ? area : null; m = master; if (!f) return;
         S = styleOf(m, 'foot'); lead = S.lead * PT; size = S.size * PT; after = S.after * PT;
-        for (const q of queue) q.lines = lay(q.id, q.no, q.from).slice(); if (queue.length) put(f.h - m.size * PT); // 넘어온 주가 길어도 본문 한 줄은 들어가게
+        for (const q of queue) q.lines = lay(q.id, q.no, q.from).slice(); if (queue.length) put(side ? f.h : f.h - m.size * PT); // 넘어온 주가 길어도 본문 한 줄은 들어가게
       },
       refs: (R, run) => run.flatMap(r => { const l = []; for (let i = r.at; i < r.at + r.t.length; i++) if (R.refs.has(i)) l.push(R.refs.get(i)); return l; }),
       /* 번호가 든 줄의 아래 끝이 bottom일 때 주를 놓는다. 주를 두 줄도 못 놓으면 false를 돌려 그 줄을 다음 영역으로 보낸다 */
       take(refs, bottom, busy) {
         const add = refs.map(r => ({ ...r, from: 0, lines: lay(r.id, r.no, 0).slice() }));
+        if (api.side) { if (!f) return true; queue.push(...add); put(f.h); return true; } // 곁 상자: 본문 줄과 상관없이 위에서부터 쌓고, 넘치면 다음 쪽 곁 상자로
         if (!queue.length) { const n = add.slice(0, -1).reduce((a, q) => a + q.lines.length, 0) + Math.min(2, add[add.length - 1].lines.length); if ((busy || api.used) && height(rows.length + n, total + add.length - 1) > f.h - bottom + 1e-6) return false; }
         else if (busy) return false;
         queue.push(...add); put(f.h - bottom); return true;
       },
       /* 영역을 떠날 때 아래 끝에 맞춰 줄을 내놓는다 */
       close(lines, fi) {
-        if (!rows.length) return; const top = f.h - api.used; let y = top + lead;
-        lines.push({ f: fi, y: top + lead * .4, size: S.size, tc: 0, hs: 100, segs: [], font: S.font, ink: S.ink, fn: true, rule: [Math.min(f.w * .3, 22), .1] });
+        if (!rows.length) return; const top = api.side ? -lead : f.h - api.used; let y = top + lead;
+        if (!api.side) lines.push({ f: fi, y: top + lead * .4, size: S.size, tc: 0, hs: 100, segs: [], font: S.font, ink: S.ink, fn: true, rule: [Math.min(f.w * .3, 22), .1] });
         for (const r of rows) { const { at, ...l } = r.line; lines.push({ ...l, f: fi, y: y + size * .86, fn: true }); y += lead + (r.last ? after : 0); }
         rows = []; api.used = 0;
       },

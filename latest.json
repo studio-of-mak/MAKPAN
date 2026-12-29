@@ -1,9 +1,9 @@
 {
- "version": "3.0.16",
+ "version": "3.0.17",
  "shell": "1.1.0",
- "notes": "펼쳐 보기에서 쪽을 고르고 '이 쪽만 고치기'를 누르면 마스터 항목 재정의처럼 그 쪽의 글 영역만 바꿈. 고친 쪽은 마스터 글자 옆에 *",
+ "notes": "글 영역을 곁 상자로 정하면 본문은 그리로 흐르지 않고 그 쪽의 각주가 위에서부터 앉음(그림 옆 캡션·주 단)",
  "files": {
-  "index.html": "d81eb2ac775bf862f972046880a9c5dbd69a76d0cede1bc89eb71f2b9fede570",
+  "index.html": "5834b1ad7133823a815c52aad0517ca2b8e120416cd3de88b51245b83a948be6",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

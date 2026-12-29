@@ -77,19 +77,22 @@
   function compose(text, { masterAt, sideAt, faceOf, w, limit = Infinity, ps = {}, holes = () => [], rich, trace }) {
     const pages = [{ lines: [] }], paras = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
     let k = 0, fi = 0, y = 0, m = masterAt(0), fr = areas(m, sideAt(0), w), dead = 0, over = false, hs = holes(0); const starts = [], Q = X.begin(rich), foot = Q?.fn && N.feet(Q, { styleOf, compose, faceOf }); let next = 0;
+    // 곁 상자: 마스터의 m.sb번 영역은 본문이 흐르지 않고 그 쪽의 각주가 앉는다
+    const sbOf = () => Number.isInteger(m.sb) && m.sb >= 0 && m.sb < fr.length && fr.length > 1 ? m.sb : -1; let sb = sbOf(); if (sb === 0) fi = 1;
+    const fopen = () => foot?.open(m, sb >= 0 ? fr[sb] : low(fr[fi]), sb >= 0), fclose = () => foot?.close(pages[k].lines, sb >= 0 ? sb : fi);
     const page = () => {
-      foot?.close(pages[k].lines, fi);
+      fclose();
       dead = pages[k].lines.length ? 0 : dead + 1;
       if (k + 1 >= limit || dead > 40 || k > 3000) { over = true; return false; }
-      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); hs = holes(k); pages.push({ lines: [] }); foot?.open(m, low(fr[0])); return true;
+      k++; fi = 0; y = 0; m = masterAt(k); fr = areas(m, sideAt(k), w); hs = holes(k); sb = sbOf(); if (sb === 0) fi = 1; pages.push({ lines: [] }); fopen(); return true;
     };
     // 각주는 영역 아래 끝에 걸친 이미지의 위에 놓는다
     const low = f => { let h = f?.h; for (const q of f ? hs : []) if (q.x < f.x + f.w && q.x + q.w > f.x && q.y + q.h > f.y + f.h - 2 * m.lead * PT && q.y - f.y > 4 * m.lead * PT) h = Math.min(h, q.y - f.y); return f && h < f.h ? { ...f, h } : f; };
-    const skip = () => { if (fi + 1 >= fr.length) return page(); foot?.close(pages[k].lines, fi); fi++; y = 0; foot?.open(m, low(fr[fi])); return true; }; // 다음 영역으로
-    foot?.open(m, low(fr[0]));
+    const skip = () => { const nx = fi + 1 === sb ? fi + 2 : fi + 1; if (nx >= fr.length) return page(); if (sb < 0) foot?.close(pages[k].lines, fi); fi = nx; y = 0; if (sb < 0) foot?.open(m, low(fr[fi])); return true; }; // 다음 영역으로
+    fopen();
     // 다음 줄이 들어갈 영역 찾기. need는 이어서 들어가야 할 높이(소제목 다음 줄까지)
     const slot = (f, tall, least) => { let l = [[0, f.w]]; for (const q of hs) if (q.y < f.y + y + tall - 1e-6 && q.y + q.h > f.y + y + 1e-6) l = l.flatMap(([a, b]) => [[a, Math.min(b, q.x - f.x)], [Math.max(a, q.x + q.w - f.x), b]].filter(r => r[1] - r[0] > .01)); const b = l.reduce((a, r) => r[1] - r[0] > a[1] - a[0] + 1e-6 ? r : a, [0, 0]); return b[1] - b[0] >= Math.min(f.w, least) - 1e-6 ? { x: b[0], w: b[1] - b[0] } : null; };
-    const room = (size, need, lead) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= (foot?.used ? low(f).h - foot.used : f.h) + 1e-6) { const s = hs.length ? slot(f, size * PT, size * PT * 5) : { x: 0, w: f.w }; if (s) return s; y += lead * PT; continue; } if (!skip()) return null; } };
+    const room = (size, need, lead) => { while (true) { const f = fr[fi]; if (f && f.w > 1 && y + size * PT + need <= (foot?.used && sb < 0 ? low(f).h - foot.used : f.h) + 1e-6) { const s = hs.length ? slot(f, size * PT, size * PT * 5) : { x: 0, w: f.w }; if (s) return s; y += lead * PT; continue; } if (!skip()) return null; } };
     for (let at = 0; at < paras.length; at++) {
       let raw = paras[at]; const own = ps[at], base = next; next += raw.length + 1;
       if (/^-{3,}\s*$/.test(raw)) { if (!page()) break; continue; }
@@ -133,7 +136,7 @@
       if (over) break;
       y += S.after * PT;
     }
-    if (foot) { while (!over && foot.rest() && skip()); foot.close(pages[k].lines, fi); }
+    if (foot) { while (!over && foot.rest() && skip()); fclose(); }
     return { pages, over, empty: over && dead > 40, starts };
   }
 

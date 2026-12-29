@@ -1,9 +1,9 @@
 {
- "version": "3.0.17",
+ "version": "3.0.18",
  "shell": "1.1.0",
- "notes": "글 영역을 곁 상자로 정하면 본문은 그리로 흐르지 않고 그 쪽의 각주가 위에서부터 앉음(그림 옆 캡션·주 단)",
+ "notes": "펼쳐 보기의 '이 쪽만 고치기'를 초록 외곽선 버튼으로 눈에 띄게",
  "files": {
-  "index.html": "5834b1ad7133823a815c52aad0517ca2b8e120416cd3de88b51245b83a948be6",
+  "index.html": "307555b172134fd63bab6d297e853d2853ee29b8b6e8f9e15ca1fa9f0dce4c9d",
   "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
  }
 }

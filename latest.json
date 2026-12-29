@@ -1,9 +1,9 @@
 {
- "version": "4.1.0",
+ "version": "4.1.2",
  "shell": "1.1.0",
- "notes": "조판을 다듬었습니다. 쪽에 바로 글상자를 놓고, 펼쳐 보기에서 글을 두 번 누르면 그 낱말을 고칩니다. 정렬 아홉 가지, 영어 하이픈, 외톨이 줄 막기, 속성 복사와 스포이트, 숫자 칸 셈, 마스터 확대가 들어갔습니다.",
+ "notes": "되돌리기(⌘Z)가 한 번 뒤에 막히고 다시 실행(⌘⇧Z)이 듣지 않던 오류를 고쳤습니다.",
  "files": {
-  "index.html": "b0d8f243b8c058c1eb89f827aebd864d5eb9cbadc673e27a3f7c5bde99c1a0fc",
+  "index.html": "85accd2eb6700740bade52daebacb63b79e3790ea5ec1953225f4e31a246df94",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

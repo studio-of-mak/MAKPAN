@@ -10,7 +10,8 @@
 - 조판: 마스터와 단락 스타일, 글자 스타일, 자동 차례, 각주, 이미지, 펼쳐 보기, 단색 표지 템플릿, 교정 메모
 - 인쇄: 하리꼬미(판면 배열), 가공과 삽지, 종이·별색, 인쇄 전 점검, 3D로 보기, 리소, 인쇄소 사양과 견적 메일 초안
 - 샘플 책: 이상의 「날개」로 만든 72쪽 아트북. 원고, 각주, 그림, 일정, 가공, 삽지까지 채웠습니다. 처음 열면 책장에 놓여 있습니다
-- 내보내기: 인쇄판 PDF, 낱쪽과 펼침면 PDF, 인디자인(IDML), 이미지, 워드, 전자책
+- 작업 색: 책마다 RGB나 CMYK(코팅지, 비코팅지, 불러온 색 프로파일). CMYK 책은 화면이 인쇄에 가까운 색으로 보이고, 저장할 때 RGB를 바꿉니다
+- 내보내기: 인쇄소에 보낼 낱쪽 PDF, 직접 찍을 인쇄판 PDF, PDF/X-4와 PDF/X-1a, 펼침면 PDF, 인디자인(IDML), 이미지, 워드, 전자책
 
 ## 직접 넣어야 하는 것
 
@@ -22,7 +23,7 @@
 
 ## 폴더
 
-- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `nalgae.js` 샘플 책(글과 그림의 출처는 파일 머리와 책 끝에. 그림과 글꼴은 `vendor/art.js`), `stock.js` 종이·별색, `spot.js` 별색 판(PDF의 색 명령을 Separation, DeviceN으로 바꿈), `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
+- `app/` 화면과 계산. `impose.js` 하리꼬미, `book.js` 원고·쪽 배열·일정, `type.js` 조판, `rich.js`·`toc.js`·`note.js` 글자 스타일·차례·각주, `photo.js` 이미지, `covers.js` 표지 템플릿, `nalgae.js` 샘플 책(글과 그림의 출처는 파일 머리와 책 끝에. 그림과 글꼴은 `vendor/art.js`), `stock.js` 종이·별색, `spot.js` 별색 판(PDF의 색 명령을 Separation, DeviceN으로 바꿈), `press.js` RGB를 CMYK로 바꾸기와 PDF/X(색 프로파일은 `vendor/icc.js`), `riso.js` 리소, `check.js`·`spec.js`·`proof.js` 점검·사양·교정, `view3d.js` 3D, `idml.js`·`output.js` 내보내기, `app.js` 화면
 - `test/` 시험. `node test/testbook.js`처럼 하나씩 돌립니다
 - `mac/` Mac 앱 껍데기(Electron)와 dmg 만들기. `app/update.js`가 새 버전을 받습니다
 - `dist/`, `latest.json` 설치된 Mac 앱이 내려받는 꾸러미와 그 버전
@@ -37,4 +38,4 @@
 
 ## 함께 쓴 것
 
-pdf-lib(MIT), @pdf-lib/fontkit(MIT), pdf.js(Apache 2.0), Liberation Sans에서 고른 라틴 글자(SIL OFL 1.1, `app/vendor/Liberation-OFL.txt`), three.js(MIT, `app/vendor/three-LICENSE.txt`), 나눔명조·나눔고딕(SIL OFL 1.1, `app/vendor/Nanum-OFL.txt`), IBM Plex Sans KR(SIL OFL 1.1, `app/vendor/IBMPlex-OFL.txt`), 샘플 책의 본명조 Noto Serif KR(SIL OFL 1.1, `app/vendor/NotoSerifKR-OFL.txt`)
+pdf-lib(MIT), @pdf-lib/fontkit(MIT), pdf.js(Apache 2.0), Liberation Sans에서 고른 라틴 글자(SIL OFL 1.1, `app/vendor/Liberation-OFL.txt`), three.js(MIT, `app/vendor/three-LICENSE.txt`), 색 프로파일 FOGRA39L·FOGRA47L(CC0)과 sRGB(zlib)(`app/vendor/ICC-LICENSE.txt`), 나눔명조·나눔고딕(SIL OFL 1.1, `app/vendor/Nanum-OFL.txt`), IBM Plex Sans KR(SIL OFL 1.1, `app/vendor/IBMPlex-OFL.txt`), 샘플 책의 본명조 Noto Serif KR(SIL OFL 1.1, `app/vendor/NotoSerifKR-OFL.txt`)

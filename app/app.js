@@ -304,7 +304,7 @@ function update() {
   const p = paperOf(), s0 = J.pl.sheets[0], from = { trim: 'PDF의 재단 정보', page: '쪽 크기', manual: '입력한 도련' }[a.from];
   $('fname').textContent = J.isSample ? 'PDF를 끌어다 놓거나 눌러서 고르기' : J.name;
   $('finfo').textContent = J.isSample ? (isCover() ? cvOn() ? '지금은 표지 템플릿을 씁니다. 완성한 표지 PDF가 있으면 넣으세요.' : '지금은 빈 견본 표지로 보여 줍니다.' : '지금은 원고의 글과 구성안의 쪽수로 책을 만들어 보여 줍니다. 완성한 PDF가 있으면 넣으세요.') : `${J.src.length}쪽, 재단 크기 ${r1(tw)}×${r1(th)}mm (${from} 기준)`;
-  $('dropout').hidden = J.isSample; $('trim').hidden = !J.isSample || isCover(); drawTrim();
+  $('dropout').hidden = J.isSample; $('trim').hidden = !J.isSample || isCover(); drawTrim(); drawSpace();
 
   if (!J.pl.ok) $('sum').textContent = '이 설정으로는 앉힐 수 없습니다. 직접 고친 설정을 자동으로 되돌려 주세요.';
   else {
@@ -328,7 +328,8 @@ function update() {
   if (odd.length) say(`${odd.slice(0, 5).join(', ')}쪽${odd.length > 5 ? ` 등 ${odd.length}개 쪽` : ''}의 크기가 첫 쪽과 다릅니다. ${st.fitPages ? '판형에 맞춰 줄이거나 늘렸습니다.' : '가운데를 맞춰 앉히고, 넘치는 부분은 잘립니다.'}`);
   $('msgs').innerHTML = (msgs.length ? msgs : [['없습니다']]).map(([t, b], i) => `<li>${esc(t)}${b ? `<button type="button" data-i="${i}">${esc(b[0])}</button>` : ''}</li>`).join('');
   $('msgs').querySelectorAll('button').forEach(b => { b.onclick = msgs[b.dataset.i][1][1]; });
-  $('save').disabled = !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
+  { const plate = ['body', 'cover'].includes(st.tab); $('save').textContent = plate ? '인쇄판 저장' : 'PDF 저장'; $('save').title = plate ? '용지에 앉힌 인쇄판을 PDF로 저장합니다. 직접 찍을 때 씁니다' : '인쇄소에 보낼 낱쪽 PDF를 저장합니다'; }
+  $('save').disabled = ['body', 'cover'].includes(st.tab) && !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   if (st.tab === 'stock') queueMicrotask(() => (spotUI.on() ? spotUI : stock).draw());
@@ -357,9 +358,9 @@ const planThumbs = new Map();
 const thumbKey = no => `${no}/${isCover() ? st.cBleedIn : [st.srcBleed, st.shape, st.direction, st.binding === 'nup']}`;
 /* px는 화면에 놓일 긴 변의 실제 화소 수. 크게 보이는 쪽은 그만큼 촘촘하게 다시 그리고, 큰 그림은 최근 것만 남긴다 */
 const FINE = [420, 700, 1100, 1700, 2600, 3600];
-async function thumb(no, px = 0) {
+async function thumb(no, px = 0, raw = false) { // raw: 종이·별색과 리소처럼 색을 스스로 셈하는 화면은 원본 색을 받는다
   const size = FINE.find(f => f >= px * .95) || FINE.at(-1), fine = size > FINE[0];
-  const mine = J.sigs, k = (mine ? mine[no - 1] : thumbKey(no)) + (fine ? `@${size}` : ''), box0 = mine ? planThumbs : J.thumbs;
+  const mine = J.sigs, k = (mine ? mine[no - 1] : thumbKey(no)) + (raw || !proofKey() ? '' : `~${proofKey()}`) + (fine ? `@${size}` : ''), box0 = mine ? planThumbs : J.thumbs;
   if (fine) { const had = box0.get(k); if (had) { box0.delete(k); box0.set(k, had); } else { const big = [...box0.keys()].filter(q => /@\d+$/.test(q)); big.slice(0, Math.max(0, big.length - 31)).forEach(q => box0.delete(q)); } }
   if (!box0.has(k)) box0.set(k, (async (file, at) => {
     const { box, w, h, no: phys } = at, page = await file.getPage(phys), B = 5;
@@ -368,7 +369,7 @@ async function thumb(no, px = 0) {
     const m = B * H.MM * scale, c = document.createElement('canvas');
     c.width = Math.round(Math.abs(bx - ax) + 2 * m); c.height = Math.round(Math.abs(by - ay) + 2 * m);
     const vp = page.getViewport({ scale, offsetX: m - Math.min(ax, bx), offsetY: m - Math.min(ay, by) });
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; if (!raw) proofed(c);
     return { url: c.toDataURL('image/jpeg', fine ? .92 : .85), w: w + 2 * B, h: h + 2 * B };
   })(J.js, J.src[no - 1]).catch(() => { box0.delete(k); return null; }));
   return box0.get(k);
@@ -516,7 +517,7 @@ async function loadFace(id) {
   try { faces.set(id, T.face(fontkit, bytes)); return true; } catch (e) { console.error(e); return false; }
 }
 const faceOf = m => faces.get(m.font) || faces.get('nm');
-const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.masters, B.styles, B.cstyles, B.fnote, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, HKToc.auto(i) ? '' : i.text, i.master, i.pm, HKToc.auto(i) ? '' : i.ps, i.cs, i.toc, i.fn, i.pics])])]);
+const planKey = () => JSON.stringify([B.w, B.h, B.title, B.perPage, B.folio, B.flow.plan, B.flow.hold, B.masters, B.styles, B.cstyles, B.fnote, st.direction, st.binding === 'nup' ? 0 : st.binding === 'saddle' ? 1 : 2, st.blankAt, st.blankPage, B.parts.map(p => [p.name, p.items.map(i => [i.id, i.type, i.pages, i.chars, HKToc.auto(i) ? '' : i.text, i.master, i.pm, HKToc.auto(i) ? '' : i.ps, i.cs, i.toc, i.fn, i.pics])])]);
 
 /* 지금 배열과, 4의 배수로 맞추려고 끼운 빈 쪽. idx는 자리마다 seq의 몇 번째(1부터)인지이고 0은 맞춤 빈 쪽 */
 function arrange(mine = jobs.body.isSample) {
@@ -584,6 +585,7 @@ async function typeset(still, full) {
   const show = it => ['원고 열기', () => { go2('text'); openWriter(it.id); }];
   for (const it of items) { const c = comps.get(it.id); if (c?.over) notes.push([c.empty ? `‘${it.name}’의 마스터에 글이 들어갈 영역이 없습니다.` : `‘${it.name}’의 글이 정해 둔 ${it.pages}쪽을 넘칩니다. 쪽수를 비우면 끝까지 앉힙니다.`, show(it)]); }
   for (const [f, m] of lost) notes.push([`${m ? `마스터 ${K.letter(B, m)}의 ` : ''}글꼴 ‘${fontName(f)}’을 찾지 못해 나눔명조로 앉혔습니다.`, ...(m ? [['마스터 열기', () => { mid = m.id; go2('master'); }]] : [])]);
+  const held = K.held(B); if (held.moved || held.added > 0) notes.push([`펼침 그림이 앞뒤 장으로 갈라지지 않도록 ${[held.moved && `이어지는 글 ${held.moved}쪽을 그림 앞으로 당`, held.added > 0 && `빈 쪽 ${held.added}쪽을 넣`].filter(Boolean).join('기고 ')}${held.added > 0 ? '었' : '겼'}습니다. 쪽 배열에서 끌 수 있습니다.`]);
   notes.push(...photo.notes());
   for (const [id, f] of faces) if (f.missing.size) notes.push([`글꼴 ‘${fontName(id)}’에 없는 글자는 비어 나옵니다: ${[...f.missing].slice(0, 12).join(' ')}${f.missing.size > 12 ? ' …' : ''}`]);
   return { bytes: d.bytes, sigs: d.sigs, full: pages.map(p => !!(p.lines?.length || p.pics?.length)), draft: pages.some(p => p.num), notes };
@@ -677,13 +679,14 @@ function fitText() {
 }
 function drawFlow() {
   const out = B.flow.out, mixed = J.isSample ? B.flow.plan : B.flow.pdf || out.length;
-  $('flowbox').innerHTML = `<div class="card"><label class="row"><span>쪽번호를 시작할 쪽<small>책의 몇 번째 쪽부터 셀지</small></span><span class="ctl"><input type="number" min="1" id="fo-from" value="${B.folio.from}"><em>번째</em></span></label><label class="row"><span>시작 번호</span><span class="ctl"><input type="number" min="0" id="fo-start" value="${B.folio.start}"></span></label>${B.folio.from > 1 ? `<label class="row"><span>그 앞의 쪽</span><span class="ctl"><select id="fo-before">${opt([['none', '번호 없음'], ['roman', '로마자 i, ii']], B.folio.before)}</select></span></label>` : ''}${J.isSample ? '' : `<label class="check"><input type="checkbox" id="fo-stamp"${st.stamp ? ' checked' : ''}>넣은 PDF에 쪽번호 찍기</label>`}${fitText() ? row('대수 맞추기', `<small>${fitText()}</small>`) : ''}</div>
+  $('flowbox').innerHTML = `<div class="card"><label class="row"><span>쪽번호를 시작할 쪽<small>책의 몇 번째 쪽부터 셀지</small></span><span class="ctl"><input type="number" min="1" id="fo-from" value="${B.folio.from}"><em>번째</em></span></label><label class="row"><span>시작 번호</span><span class="ctl"><input type="number" min="0" id="fo-start" value="${B.folio.start}"></span></label>${B.folio.from > 1 ? `<label class="row"><span>그 앞의 쪽</span><span class="ctl"><select id="fo-before">${opt([['none', '번호 없음'], ['roman', '로마자 i, ii']], B.folio.before)}</select></span></label>` : ''}${J.isSample && st.binding !== 'nup' ? `<label class="check"><input type="checkbox" id="fo-hold"${B.flow.hold === false ? '' : ' checked'}>펼침 그림을 늘 마주 보게 두기</label>` : ''}${J.isSample ? '' : `<label class="check"><input type="checkbox" id="fo-stamp"${st.stamp ? ' checked' : ''}>넣은 PDF에 쪽번호 찍기</label>`}${fitText() ? row('대수 맞추기', `<small>${fitText()}</small>`) : ''}</div>
     ${out.length && !J.isSample ? `<h3>뺀 쪽<small>누르면 되살아납니다</small></h3><div class="outs">${[...out].sort((a, b) => a - b).map(n => `<button type="button" data-out="${n}">${n}</button>`).join('')}</div>` : ''}
     <div class="links"><button type="button" class="link" data-w="odd">장을 홀수 쪽에서 시작하기</button><button type="button" class="link" data-w="pages">읽는 순서대로 내보내기</button>${mixed ? '<button type="button" class="link" data-w="back">쪽 배열을 처음 순서로</button>' : ''}</div>`;
 }
 $('flowbox').addEventListener('change', e => {
   const t = e.target, k = t.id.slice(3); e.stopPropagation();
   if (k === 'stamp') { st.stamp = t.checked; return update(); }
+  if (k === 'hold') { if (t.checked) delete B.flow.hold; else B.flow.hold = false; return refresh(); }
   B.folio[k] = k === 'before' ? t.value : Math.max(k === 'from' ? 1 : 0, Math.min(9999, Math.round(+t.value) || 0)); refresh();
 });
 $('flowbox').addEventListener('click', async e => {
@@ -2005,7 +2008,7 @@ async function toInDesign() {
     }
     const pages = A.idx.map((q, i) => {
       const w = q ? K.owner(B, A.seq[q - 1]) : null, side = sideOf(i); if (!w) return { side };
-      const m = K.masterOf(B, w.item, w.k); return { side, master: m, item: w.item.id, k: w.k, label: K.folio(B, i + 1), head: headOf(m, w), part: w.part.name, pics: (w.item.pics || []).filter(q => q.k === w.k) };
+      const m = K.masterOf(B, w.item, w.k); return { side, master: m, item: w.item.id, k: w.k, label: K.folio(B, i + 1), head: headOf(m, w), part: w.part.name, pics: (w.item.pics || []).filter(q => q.k === w.k).map(q => HKPhoto.turn(q, side, B.w)) };
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
     const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!l.fn && !tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
@@ -2037,13 +2040,40 @@ const dropBook = async id => { for (const k of await keysOf(id)) await files('re
 async function copyFiles(from, to) { for (const k of await keysOf(from)) { const f = await files('readonly', s => s.get(k)); if (f) await files('readwrite', s => s.put(f, to + k.slice(from.length))); } }
 
 /* ---------- 내보내기 창 ---------- */
-const OUTS = [['인쇄', [['plate', '인쇄판 PDF'], ['map', '한 장에 모아 보기']]], ['쪽', [['pages', '낱쪽 PDF'], ['spreads', '펼침면 PDF'], ['png', 'PNG 이미지'], ['jpg', 'JPG 이미지'], ['webp', 'WebP 이미지']]], ['고칠 수 있는 파일', [['idml', '인디자인 IDML'], ['docx', '워드 DOCX'], ['epub', '전자책 EPUB'], ['md', '마크다운 MD'], ['txt', '글만 TXT'], ['json', '막판 책 파일']]]];
+const OUTS = [['인쇄', [['pages', '낱쪽 PDF', '인쇄소에 보낼 때'], ['plate', '인쇄판 PDF', '직접 찍을 때']]], ['보기', [['spreads', '펼침면 PDF'], ['map', '한 장에 모아 보기'], ['png', 'PNG 이미지'], ['jpg', 'JPG 이미지'], ['webp', 'WebP 이미지']]], ['고칠 수 있는 파일', [['idml', '인디자인 IDML'], ['docx', '워드 DOCX'], ['epub', '전자책 EPUB'], ['md', '마크다운 MD'], ['txt', '글만 TXT'], ['json', '막판 책 파일']]]];
 const MAPS = [['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['A1', 594, 841], ['A0', 841, 1189], ['B4', 257, 364], ['B3', 364, 515], ['Letter', 215.9, 279.4], ['Tabloid', 279.4, 431.8]];
 const out = { kind: 'pages', range: '', paper: 'A3', turn: 'auto', sheets: 1, mapAs: 'pdf', ink: true, unit: 'pages', dpi: 150, bleed: true, what: 'body' }; let outJob = 0;
-$('outkinds').innerHTML = OUTS.map(([h, l]) => `<h3>${h}</h3>` + l.map(([k, n]) => `<label><input class="vh" type="radio" name="outkind" value="${k}">${n}</label>`).join('')).join('');
+$('outkinds').innerHTML = OUTS.map(([h, l]) => `<h3>${h}</h3>` + l.map(([k, n, s]) => `<label><input class="vh" type="radio" name="outkind" value="${k}">${n}${s ? `<small>${s}</small>` : ''}</label>`).join('')).join('');
 const isImg = k => ['png', 'jpg', 'webp'].includes(k), paged = k => isImg(k) || ['map', 'pages', 'spreads'].includes(k), fileName = s => (s.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책');
 /* 내지, 표지, 둘 다. 표지 없는 책과 표지를 담지 않는 형식은 언제나 내지 */
 const parted = k => k === 'plate' || (k !== 'map' && paged(k)), outWhat = () => parted(out.kind) && !noCover() ? out.what : 'body', coverEmpty = () => jobs.cover.isSample && !cvOn();
+/* 작업 색과 PDF/X(press.js). 작업 색은 책마다 B.space로 남는다(없으면 RGB, 'coated'·'uncoated'는 CMYK, 'mine'은 불러온 프로파일).
+   내보내기에서는 이번에 저장할 색과 규격만 따로 고른다(inks.color, inks.x). 불러온 프로파일은 이 기기에만 둔다 */
+const inks = { color: '', x: '', icc: null, last: null }, prints = k => ['pages', 'spreads', 'plate'].includes(k);
+const spaceOf = () => B.space === 'mine' && !inks.icc ? 'coated' : B.space || 'keep', inkNow = () => inks.color || spaceOf();
+const spaceOpts = first => [['keep', first], ['coated', 'CMYK, 코팅지'], ['uncoated', 'CMYK, 비코팅지'], ...(inks.icc ? [['mine', `CMYK, ${inks.icc.name}`]] : []), ['load', '색 프로파일 불러오기…']];
+const spaceName = () => (spaceOpts('').find(q => q[0] === spaceOf()) || [])[1] || '';
+const pressReady = (async () => { try { const f = await files('readonly', s => s.get('press/icc')); if (f) { inks.icc = HKPress.icc(new Uint8Array(f.bytes)); if (B?.space === 'mine') respace(); } } catch (e) { console.error(e); } })();
+function setPress(k, v) { inks[k] = v; if (k === 'color' && v === 'keep') inks.x = ''; if (k === 'x' && v && inkNow() === 'keep') inks.color = 'coated'; }
+/* CMYK로 작업하는 책은 화면의 쪽도 인쇄에 가까운 색으로 보인다. 저장된 원본은 그대로라 언제든 되돌릴 수 있다 */
+const proofKey = () => { const s = spaceOf(); return s === 'keep' ? '' : s === 'mine' ? `mine:${inks.icc.name}` : s; };
+function proofed(c) { const s = spaceOf(); if (s === 'keep') return c; const g = c.getContext('2d'), m = g.getImageData(0, 0, c.width, c.height); HKPress.proof(s === 'mine' ? inks.icc : HKPress.profile(s), m.data); g.putImageData(m, 0, 0); return c; }
+function respace() { inks.color = ''; flatPic.key = ''; keep(); update(); photo.show(); if (st.tab === 'text') { drawText(); if (writing) drawPages(); } if (st.tab === 'master') drawMaster(); }
+function setSpace(v) { if (v === 'load') { drawSpace(); iccFor = 'book'; return iccFile.click(); } if (v === 'keep') delete B.space; else B.space = v; respace(); hint(v === 'keep' ? 'RGB로 작업합니다. 화면의 색 그대로 저장합니다.' : `이제 ${spaceName()} 기준으로 작업합니다. 화면은 인쇄에 가까운 색으로 보이고, 저장할 때 CMYK로 바꿉니다.`); }
+function drawSpace() { $('space').innerHTML = opt(spaceOpts('RGB'), spaceOf()); }
+$('space').onchange = e => { e.stopPropagation(); setSpace(e.target.value); };
+/* 별색까지 넣은 PDF의 남은 RGB를 CMYK로 바꾸고 PDF/X의 형식을 갖춘다 */
+async function pressed(data, say = () => {}) {
+  await pressReady; const color = inkNow(); if (color === 'keep') return data; say('색을 CMYK로 바꾸는 중'); const r = await HKPress.apply(PDFLib, data, { color, x: inks.x, mine: inks.icc, title: B.title, onProgress: p => say(`색을 CMYK로 바꾸는 중 ${Math.round(p * 100)}%`) }), l = inks.last;
+  inks.last = l ? { images: l.images + r.images, colors: l.colors + r.colors, left: l.left + r.left, why: [...new Set([...l.why, ...r.why])] } : { images: r.images, colors: r.colors, left: r.left, why: r.why }; return r.data;
+}
+let iccFor = 'out'; const iccFile = Object.assign(document.createElement('input'), { type: 'file', accept: '.icc,.icm', hidden: true, id: 'iccfile' }); document.body.append(iccFile);
+iccFile.onchange = async () => {
+  const f = iccFile.files[0]; iccFile.value = ''; if (!f) return; let bad = '';
+  try { const b = new Uint8Array(await f.arrayBuffer()), p = HKPress.icc(b); await pressReady; inks.icc = p; if (iccFor === 'book') B.space = 'mine'; else setPress('color', 'mine'); if (await files('readwrite', s => s.put({ name: f.name, bytes: b.slice().buffer }, 'press/icc')) === null) bad = '색 프로파일을 저장해 두지 못했습니다. 다음에 열 때 다시 골라 주세요.'; }
+  catch (e) { console.error(e); bad = e.message === 'kind' ? '인쇄용 CMYK 프로파일이 아닙니다. 인쇄소가 준 파일인지 확인해 주세요.' : '이 색 프로파일은 읽지 못했습니다. 다른 .icc 파일을 골라 주세요.'; }
+  if (iccFor === 'book') { if (B.space === 'mine') respace(); hint(bad || `이제 ${spaceName()} 기준으로 작업합니다.`); } else { await drawOut(); if (bad) $('outnote').textContent = bad; }
+};
 /* 고른 쪽의 자리(0부터). 읽을 수 없으면 null */
 const outAt = () => { const l = H.parseRange(out.range, grid.length); return l && [...new Set(l)].map(n => n - 1).sort((a, b) => a - b); };
 const partStart = at => { const m = new Map(); let was = null; for (const i of at) { const p = grid[i].own?.part; if (p && p !== was) { m.set(i, p.name); was = p; } } return i => m.get(i); };
@@ -2063,18 +2093,19 @@ async function drawOut() {
   $('outset').innerHTML = (parted(k) && !noCover() ? sel('what', '내보낼 것', [['body', '내지만'], ['cover', '표지만'], ['both', '내지와 표지 따로']], out.what) : '') + (paged(k) && withBody ? `<label>쪽 범위<input data-o="range" value="${esc(out.range)}" placeholder="전체 (1-${grid.length})"></label>` : '')
     + (k === 'map' ? sel('paper', '종이', MAPS.map(p => [p[0], `${p[0]} ${p[1]}×${p[2]}`]), out.paper) + sel('turn', '방향', [['auto', '크게 앉는 쪽으로'], ['tall', '세로'], ['wide', '가로']], out.turn) + sel('sheets', '나눌 장수', [[1, '한 장에 모두'], [2, '2장'], [3, '3장'], [4, '4장'], [6, '6장'], [8, '8장']], out.sheets) + sel('mapAs', '저장 형식', [['pdf', 'PDF'], ['png', 'PNG'], ['jpg', 'JPG']], out.mapAs) + sel('ink', '낙서', [[1, '쪽 위의 낙서도 담기'], ['', '낙서 없이']], out.ink ? 1 : '') : '')
     + (isImg(k) && withBody ? sel('unit', '단위', [['pages', '한 쪽씩'], ['spreads', '펼침면씩']], out.unit) : '') + (isImg(k) || (k === 'map' && out.mapAs !== 'pdf') ? sel('dpi', '해상도', [[72, '72dpi (화면)'], [150, '150dpi (시안)'], [300, '300dpi (인쇄)']], out.dpi) : '')
-    + (k === 'pages' || k === 'spreads' ? sel('bleed', '도련', [[1, '도련 포함'], ['', '재단 크기로']], out.bleed ? 1 : '') : '');
+    + (k === 'pages' || k === 'spreads' ? sel('bleed', '도련', [[1, '도련 포함'], ['', '재단 크기로']], out.bleed ? 1 : '') : '')
+    + (prints(k) ? sel('color', '색', spaceOpts('원본 그대로'), inkNow()) + sel('x', 'PDF 규격', [['', '일반 PDF'], ['x4', 'PDF/X-4'], ['x1a', 'PDF/X-1a']], inks.x) : '');
   if (focus) $('outset').querySelector(`[data-o=${focus}]`)?.focus();
   $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = k === 'map' ? `${out.mapAs.toUpperCase()} 저장` : '저장';
   if (withCover && coverEmpty()) { $('outview').innerHTML = '<p>표지가 비어 있습니다. ‘표지’ 화면에서 템플릿을 고르거나 표지 PDF를 넣어 주세요.</p>'; note.textContent = ''; $('outgo').disabled = true; return; }
   const empty = !B.parts.some(p => p.items.some(i => i.text.trim()));
-  const say = { plate: [{ body: '지금 고른 제본과 용지대로 앉힌 내지 인쇄판입니다. ‘인쇄판’ 화면의 ‘PDF 저장’과 같습니다.', cover: '표지를 찍을 용지에 앉힌 표지 인쇄판입니다. ‘표지’ 화면의 ‘PDF 저장’과 같습니다.', both: '내지 인쇄판과 표지 인쇄판을 PDF 두 개로 만듭니다.' }[what], noCover() ? '표지 없는 책이라 내지만 나갑니다.' : what === 'both' ? 'PDF 두 개를 zip 하나로 묶습니다.' : ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
+  const say = { plate: [{ body: '지금 고른 제본과 용지대로 앉힌 내지 인쇄판입니다. 프린터나 리소로 직접 찍을 때 씁니다. 인쇄소는 보통 낱쪽 PDF를 받아 직접 앉히므로, 인쇄판으로 달라고 할 때만 보내세요.', cover: '표지를 찍을 용지에 앉힌 표지 인쇄판입니다. 직접 찍을 때 씁니다.', both: '내지 인쇄판과 표지 인쇄판을 PDF 두 개로 만듭니다.' }[what], noCover() ? '표지 없는 책이라 내지만 나갑니다.' : what === 'both' ? 'PDF 두 개를 zip 하나로 묶습니다.' : ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
   if (say) { $('outview').innerHTML = `<p>${say[0]}</p>`; note.textContent = empty && !['plate', 'json'].includes(k) ? '원고 탭에 글이 아직 없습니다.' : say[1]; if (empty && !['plate', 'json'].includes(k)) $('outgo').disabled = true; if (k === 'plate') $('outgo').disabled = !J.pl?.ok; return; }
   if (!at) { note.textContent = `쪽 범위를 1-16, 20처럼 적어 주세요. 이 책은 ${grid.length}쪽입니다.`; return; }
   const flat = withCover ? await coverPic() : null; if (my !== outJob) return;
   const S = withBody ? outSheets(at) : []; if (!S) { note.textContent = '이 종이에는 모두 앉힐 수 없습니다. 더 큰 종이를 고르거나 장수를 나눠 주세요.'; $('outgo').disabled = true; return; }
   const box = $('outview').getBoundingClientRect(), pics = k === 'map' ? S.slice(0, 1) : S.slice(0, 5), px = !S.length ? 0 : (k === 'map' ? Math.min((box.width - 40) / S[0].w, (box.height - 40) / S[0].h) : 170 / S[0].h) * devicePixelRatio;
-  note.textContent = flat ? `펼친 표지 ${r1(flat.w)}×${r1(flat.h)}mm, 책등 ${r1(flat.spine)}mm.${!withBody ? '' : isImg(k) ? ` 내지 이미지 ${S.length}개와 zip 하나로 묶습니다.` : ` 내지 ${S.length}쪽 PDF와 따로 만들어 zip 하나로 묶습니다.`}` : k === 'map' ? `${S.length > 1 ? `${S.length}장으로 나뉩니다. ` : ''}쪽 하나가 ${r1(S[0].cells[0].w)}×${r1(S[0].cells[0].h)}mm로 앉습니다.` : isImg(k) ? `이미지 ${S.length}개${S.length > 1 ? '를 zip 하나로 묶습니다.' : ''}` : `${S.length}쪽짜리 PDF${noCover() ? '. 표지 없는 책이라 내지만 나갑니다.' : ''}`;
+  note.textContent = flat ? `펼친 표지 ${r1(flat.w)}×${r1(flat.h)}mm, 책등 ${r1(flat.spine)}mm.${!withBody ? '' : isImg(k) ? ` 내지 이미지 ${S.length}개와 zip 하나로 묶습니다.` : ` 내지 ${S.length}쪽 PDF와 따로 만들어 zip 하나로 묶습니다.`}` : k === 'map' ? `${S.length > 1 ? `${S.length}장으로 나뉩니다. ` : ''}쪽 하나가 ${r1(S[0].cells[0].w)}×${r1(S[0].cells[0].h)}mm로 앉습니다.` : isImg(k) ? `이미지 ${S.length}개${S.length > 1 ? '를 zip 하나로 묶습니다.' : ''}` : `${S.length}쪽짜리 PDF${noCover() ? '. 표지 없는 책이라 내지만 나갑니다.' : k === 'pages' ? '. 판에 앉히는 일은 인쇄소가 합니다.' : ''}`;
   if (k === 'map' && out.ink) for (const s of pics) { const f = await inkOver(s); s.ink = f && URL.createObjectURL(new Blob([f], { type: 'image/png' })); }
   const svg = (await Promise.all(pics.map(s => sheetSvg(s, px)))).join(''); pics.forEach(s => s.ink && setTimeout(() => URL.revokeObjectURL(s.ink), 5000)); if (my !== outJob) return;
   $('outview').innerHTML = k === 'map' ? svg : `<div class="many">${flat ? `<img class="flat" src="${flat.url}" alt="펼친 표지 미리보기">` : ''}${svg}</div>${S.length > 5 ? `<p>외 ${S.length - 5}개</p>` : ''}`;
@@ -2082,13 +2113,13 @@ async function drawOut() {
 /* 펼친 표지 미리보기. 저장할 때와 같은 PDF를 작게 그린다 */
 let flatPic = { key: '' };
 async function coverPic() {
-  const key = JSON.stringify([B.id, jobs.cover.name, jobs.cover.isSample && cvKey(), touched, st.cSlots, st.cKind, st.spine, st.pages, st.thick, st.flap, st.direction, st.cBleedIn, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, jobs.body.list.length]); if (flatPic.key === key) return flatPic;
-  const f = await coverFlat(false, true); let url = ''; await shoot(f.bytes, 60, 'image/png', (b, i) => { if (!i) url = URL.createObjectURL(new Blob([b], { type: 'image/png' })); });
+  const key = JSON.stringify([B.id, proofKey(), jobs.cover.name, jobs.cover.isSample && cvKey(), touched, st.cSlots, st.cKind, st.spine, st.pages, st.thick, st.flap, st.direction, st.cBleedIn, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, jobs.body.list.length]); if (flatPic.key === key) return flatPic;
+  const f = await coverFlat(false, true); let url = ''; await shoot(f.bytes, 60, 'image/png', (b, i) => { if (!i) url = URL.createObjectURL(new Blob([b], { type: 'image/png' })); }, proofed);
   if (flatPic.url) URL.revokeObjectURL(flatPic.url); return flatPic = { key, url, w: f.w, h: f.h, spine: f.spine };
 }
 async function openOut(kind) {
   flushText(); if (kind) out.kind = kind; if (st.tab === 'cover') { out.what = 'cover'; if (!parted(out.kind)) out.kind = 'pages'; } else if (out.what === 'cover') out.what = 'body'; if (isCover()) { go2('body'); await new Promise(r => setTimeout(r, 60)); } if (!grid.length || !J.pl) return;
-  $('outbox').showModal(); drawOut();
+  inks.color = inks.x = ''; $('outbox').showModal(); drawOut();
 }
 /* 화면에서 쓰는 책에는 줄인 그림이 들어 있다. 저장할 때는 원본 그림으로 다시 만든다 */
 const fulls = new WeakMap(), fullDoc = W => { if (!W.isSample || !HKPhoto.list(B).length) return W.doc; if (!fulls.has(W.doc)) fulls.set(W.doc, typeset(() => true, true).then(d => PDFLib.PDFDocument.load(d.bytes, { updateMetadata: false }))); return fulls.get(W.doc); };
@@ -2098,28 +2129,28 @@ async function outPdf(S, onProgress, ink) {
   if (ink) for (const s of S) s.over = await inkOver(s);
   await loadFace('pl'); await loadFace('plb');
   const data = await HKOut.write(PDFLib, fontkit, out.kind === 'map' ? J.doc : await finalDoc(), S, { title: B.title, fonts: [faces.get('pl').bytes, faces.get('plb').bytes], onProgress, at: i => { const no = grid[i].no, src = no ? J.src[no - 1] : null; return { src, texts: src && !src.rot ? stampAt({ page: i + 1, w: src.w, h: src.h }).map(q => ({ ...q, cmyk: T.inkCmyk(q.ink) })) : [] }; } });
-  return out.kind === 'map' ? data : spotUI.apply(data);
+  const done = out.kind === 'map' ? data : await spotUI.apply(data); return prints(out.kind) ? pressed(done, t => { $('outnote').textContent = t; }) : done;
 }
 /* PDF를 쪽마다 그림으로. 도련 없이 만든 PDF라 쪽 전체를 그린다 */
-async function shoot(bytes, dpi, type, each) {
+async function shoot(bytes, dpi, type, each, tone) {
   const doc = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
   try { for (let i = 1; i <= doc.numPages; i++) {
     const p = await doc.getPage(i), v0 = p.getViewport({ scale: 1 }), scale = Math.min(dpi / 72, 16000 / Math.max(v0.width, v0.height)), v = p.getViewport({ scale }), c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: g, viewport: v }).promise;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: g, viewport: v }).promise; tone?.(c);
     const blob = await new Promise(r => c.toBlob(r, type, .92)); if (!blob) throw new Error('big'); await each(new Uint8Array(await blob.arrayBuffer()), i - 1, doc.numPages); c.width = c.height = 0; p.cleanup();
   } } finally { doc.destroy(); }
 }
 const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: HKNote.plain(B, i, i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) })) })) }));
 /* 펼친 표지 파일: PDF 하나, 또는 면마다 그림 하나 */
 async function coverFiles(k, name, mime, say) {
-  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); f.bytes = await spotUI.apply(f.bytes); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, f.bytes]];
+  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); f.bytes = await spotUI.apply(f.bytes); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, await pressed(f.bytes, say)]];
   const l = []; await shoot(f.bytes, +out.dpi, mime[k], (b, i, n) => { l.push([`${name}_표지_펼침${n > 1 ? i ? '_안쪽' : '_바깥쪽' : ''}.${b[0] === 0x89 ? 'png' : k}`, b]); }); return l;
 }
 async function runOut() {
   const k = out.kind, name = fileName(B.title), say = t => { $('outnote').textContent = t; }, enc = t => new TextEncoder().encode(t), mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
   const what = outWhat();
-  if (k === 'plate' && what !== 'both') { $('outbox').close(); if (what === 'cover') { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); go2('cover'); } else if (st.tab !== 'body') go2('body'); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
-  $('outgo').disabled = $('outprint').disabled = true; let ok = false; spotUI.begin();
+  if (k === 'plate' && what !== 'both') { $('outbox').close(); if (what === 'cover') { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); go2('cover'); } else if (st.tab !== 'body') go2('body'); return savePlate(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
+  $('outgo').disabled = $('outprint').disabled = true; let ok = false; spotUI.begin(); inks.last = null;
   try {
     if (k === 'json') ok = await saveFile(`${name}.makpan`, await bookBytes(B), 'application/zip');
     else if (k === 'txt') ok = await saveFile(`${name}.txt`, enc(HKOut.txt(B.title, manuscript())), 'text/plain');
@@ -2142,7 +2173,7 @@ async function runOut() {
         ok = both ? await pack(list) : list.length === 1 ? await saveFile(`${name}${inner}_${tail}${span}${k === 'map' ? '' : '_' + (S[0].cells[0].i + 1)}.${type}`, list[0][1], mime[type]) : await saveFile(`${name}${inner}_${tail}${span}_${img}.zip`, HKIdml.zip(list), 'application/zip');
       }
     }
-    say(ok ? '저장했습니다.' + blanks() + spotUI.said() : '저장하지 않았습니다.');
+    say(ok ? '저장했습니다.' + blanks() + spotUI.said() + HKPress.said(inks.last) : '저장하지 않았습니다.');
   } catch (e) { console.error(e); say(e.message === 'big' ? '이미지가 너무 커서 만들지 못했습니다. 해상도를 낮춰 주세요.' : '저장하지 못했습니다. 다시 눌러 주세요.'); }
   $('outgo').disabled = $('outprint').disabled = false;
 }
@@ -2159,23 +2190,26 @@ async function printSheets(S, say, dpi, done, ink) {
 const printMap = async () => { const b = $('outprint'); b.disabled = true; await printSheets(outSheets(outAt()), t => { $('outnote').textContent = t; }, 200, () => $('outbox').close(), out.kind === 'map' && out.ink); b.disabled = false; };
 $('export').onclick = () => openOut(); $('outx').onclick = () => $('outbox').close(); $('outgo').onclick = runOut; $('outprint').onclick = printMap;
 $('outkinds').addEventListener('change', e => { e.stopPropagation(); out.kind = e.target.value; drawOut(); });
-$('outset').addEventListener('change', e => { e.stopPropagation(); const k = e.target.dataset.o; out[k] = k === 'bleed' || k === 'ink' ? !!e.target.value : k === 'sheets' ? +e.target.value : e.target.value; drawOut(); });
+$('outset').addEventListener('change', e => { e.stopPropagation(); const k = e.target.dataset.o; if (k === 'color' && e.target.value === 'load') { e.target.value = inkNow(); iccFor = 'out'; return iccFile.click(); } if (k === 'color' || k === 'x') setPress(k, e.target.value); else out[k] = k === 'bleed' || k === 'ink' ? !!e.target.value : k === 'sheets' ? +e.target.value : e.target.value; drawOut(); });
 document.addEventListener('click', e => { if (e.target.closest?.('.idml')) toInDesign(); });
 /* 지금 보는 판(내지 또는 표지)을 PDF로 */
-async function plateFile(onProgress) {
+async function plateFile(onProgress, say) {
   const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
-  return { name, plates, data: await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)) };
+  return { name, plates, data: await pressed(await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)), say) };
 }
-$('save').onclick = async () => {
+/* 인쇄판과 표지 화면에서는 앉힌 판을 바로 저장하고, 다른 화면에서는 인쇄소에 보낼 낱쪽을 고른 채 내보내기 창을 연다 */
+$('save').onclick = () => ['body', 'cover', 'riso'].includes(st.tab) ? plateNow() : openOut('pages');
+const plateNow = () => { inks.color = inks.x = ''; return savePlate(); }; // 단추로 바로 저장할 때는 책의 작업 색으로
+async function savePlate() {
   if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
-  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin();
+  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin(); inks.last = null;
   try {
-    const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }), ok = await saveFile(name, data, 'application/pdf');
-    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}${spotUI.said()}`);
+    const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }, t => { s.textContent = t; }), ok = await saveFile(name, data, 'application/pdf');
+    s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}${spotUI.said()}${HKPress.said(inks.last)}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
   b.disabled = !J.pl?.ok || (st.tab === 'cover' && noCover());
-};
+}
 
 /* ---------- 자동 백업 ----------
    앱에서는 바뀐 책을 2분마다, 그리고 다른 창으로 옮겨 갈 때 Mac 폴더에 파일로 남긴다 */
@@ -2344,7 +2378,7 @@ async function bring(f) {
   catch (e) { console.error(e); $('shelf').hidden = true; hint('막판에서 저장한 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
-$('nsize').innerHTML = `<option value="">직접 입력</option>${sizeOpts('148x210')}`; $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
+$('nsize').innerHTML = `<option value="">직접 입력</option>${sizeOpts('148x210')}`; $('nspace').innerHTML = opt([['', 'RGB'], ['coated', 'CMYK, 코팅지'], ['uncoated', 'CMYK, 비코팅지']], ''); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
 /* 판형: 목록에서 고르거나 가로·세로를 mm로 직접 */
 const nSize = (w, h) => { $('nw').value = r2(w); $('nh').value = r2(h); const k = `${r2(w)}x${r2(h)}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; drawNPlan(); };
 const nWH = () => [Math.min(2000, Math.max(20, +$('nw').value || 148)), Math.min(2000, Math.max(20, +$('nh').value || 210))];
@@ -2414,7 +2448,7 @@ npop.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (!npop.open || NP.sel < 0 || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return; const f = NP.R[NP.sel], d = e.shiftKey ? 5 : .5; if (e.key === 'Backspace' || e.key === 'Delete') { NP.R.splice(NP.sel, 1); NP.sel = -1; } else if (e.key.startsWith('Arrow')) { f.x += e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0; f.y += e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; } else return; e.preventDefault(); drawNPop(); });
 nSize(148, 210);
-$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawNPlan(); b.set.tab = 'text'; openBook(b); };
+$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); if ($('nspace').value) b.space = $('nspace').value; $('nspace').value = ''; store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawNPlan(); b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
 document.addEventListener('change', e => {
@@ -2479,7 +2513,7 @@ $('view').onclick = e => { const p = e.target.dataset?.p; if (p !== undefined) o
 addEventListener('keydown', e => {
   const typing = e.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/radio|checkbox|range/.test(e.target.type), cmd = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape' && !$('shelf').hidden) return $('closeshelf').click();
-  if (cmd && e.key === 's') { e.preventDefault(); return $('save').click(); }
+  if (cmd && e.key === 's') { e.preventDefault(); return plateNow(); }
   if (cmd && e.key === 'o') { e.preventDefault(); return $('file').click(); }
   if (cmd && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); return !inkFirst() ? goBack() : e.shiftKey ? stepInk(inkFwd, inkBack) : stepInk(inkBack, inkFwd); }
   if (st.tab === 'pages' && !typing && cmd && $('shelf').hidden && !document.querySelector('dialog[open]') && objCmd(e, keyOf(e))) return e.preventDefault();
@@ -2498,7 +2532,7 @@ function offerUpdate(u) {
    계산과 화면은 stock.js에 있고, 여기서는 지금 책의 쪽을 넘겨준다. 표지 쪽은 본문을 보던 중에도 꺼낼 수 있게 J를 잠깐만 바꾼다 */
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
 const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
-  book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px)),
+  book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px, true)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px, true)),
   cover: () => jobs.cover.isSample ? [] : coverSeats() });
 /* 표지에서 볼 쪽들. 템플릿으로 만든 표지는 별색 판에서만 본다 */
 function coverSeats() { const c = jobs.cover; if (!c.doc || noCover() || (c.isSample && !cvOn())) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); }
@@ -2507,17 +2541,17 @@ const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, ge
 
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
-  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') $('save').click(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
+  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') plateNow(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
 }
 
 /* ---------- 리소 ----------
    계산과 화면은 riso.js에 있고, 여기서는 지금 책과 판을 넘겨준다 */
-const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get o() { return o; }, get grid() { return grid; }, get spots() { return spots; }, H, K, PDFLib, pdfjs: pdfjsLib, thumb, esc, opt, hint, update, saveFile, isCover, rgb, zip: HKIdml.zip, spine: drawSpine, stamp: stampAt, runs: rangeText,
+const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get o() { return o; }, get grid() { return grid; }, get spots() { return spots; }, H, K, PDFLib, pdfjs: pdfjsLib, thumb: (no, px) => thumb(no, px, true), esc, opt, hint, update, saveFile, isCover, rgb, zip: HKIdml.zip, spine: drawSpine, stamp: stampAt, runs: rangeText,
   name: k => isCover() ? SLOTS.find(s => s[0] === k)?.[1] || k : pageName(k), file: fileName, paper: () => paperOf().name, setPaper: id => { st[paperKey()] = id; J.cur = 0; update(); }, go: go2, finalDoc });
-const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
+const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, proofKey, proofed, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
-HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk,
+HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk, press: () => spaceName(),
   visit, fxRows, rowName, insertWhere, saveFile, hint, today, keep, thumb, trimmed,
   showPage: i => { go2('body'); openPage(i); }, openAt: (tab, id) => { if (tab === 'master' && id) mid = id; go2(tab); if (tab === 'text' && id) openWriter(id); } });
 HKMenu.start($('mode'), { say: hint }); // 탭이 모두 생긴 뒤에

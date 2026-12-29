@@ -85,7 +85,14 @@
 
   /* ---------- PDF ---------- */
   /* 원본 JPEG은 다시 누르지 않고 색 프로파일까지 그대로 넣는다 */
+  /* 색 팔레트가 있는 PNG(망점이나 선 그림)는 압축된 줄을 풀지 않고 그대로 넣는다. 몇 색뿐인 그림을 RGB로 풀면 느리고 커진다 */
+  function flat(b) {
+    if (b[25] !== 3 || b[28]) return null; const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = []; let p = 8, pal = null;
+    while (p + 12 <= b.length) { const n = v.getUint32(p), t = str(b, p + 4, 4), a = p + 8; if (t === 'tRNS') return null; if (t === 'PLTE') pal = b.subarray(a, a + n); if (t === 'IDAT') rows.push(b.subarray(a, a + n)); p = a + n + 4; }
+    return pal && rows.length ? { w: v.getUint32(16), h: v.getUint32(20), bits: b[24], pal, bytes: join(rows) } : null;
+  }
   async function embed(PDFLib, d, bytes) {
+    const f = isPng(bytes) && flat(bytes); if (f) return d.context.register(PDFLib.PDFRawStream.of(d.context.obj({ Type: 'XObject', Subtype: 'Image', Width: f.w, Height: f.h, BitsPerComponent: f.bits, ColorSpace: ['Indexed', 'DeviceRGB', f.pal.length / 3 - 1, PDFLib.PDFHexString.of([...f.pal].map(x => x.toString(16).padStart(2, '0')).join(''))], Filter: 'FlateDecode', DecodeParms: { Predictor: 15, Colors: 1, BitsPerComponent: f.bits, Columns: f.w }, Length: f.bytes.length }), f.bytes));
     const ctx = d.context; if (!isJpeg(bytes)) { const i = await d.embedPng(bytes); await i.embed(); return i.ref; }
     const j = jpeg(bytes), dev = { 1: 'DeviceGray', 3: 'DeviceRGB', 4: 'DeviceCMYK' }[j.n]; if (!dev) throw new Error('jpeg'); let cs = dev;
     if (j.icc && str(j.icc, 16, 4) === { 1: 'GRAY', 3: 'RGB ', 4: 'CMYK' }[j.n]) cs = ['ICCBased', ctx.register(ctx.flateStream(j.icc, { N: j.n, Alternate: dev }))];

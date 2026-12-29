@@ -49,12 +49,12 @@
       if (!q) { const cv = canvas(im, im.width, im.height), a = !P.isJpeg(bytes) && clear(cv), b = await blobOf(cv, a || P.isPng(bytes) ? 'image/png' : 'image/jpeg'); if (!b) throw new Error('size'); const n = new Uint8Array(await b.arrayBuffer()); q = P.isPng(n) ? P.png(n) : P.jpeg(n); }
       im.close?.(); return { bytes: q.bytes, pw: q.w, ph: q.h, cs: q.cs };
     }
-    /* 화면과 화면용 PDF에는 줄인 그림을 쓴다. 기억에만 두고 저장하지 않는다 */
+    /* 화면과 화면용 PDF에는 줄인 그림을 쓴다. 기억에만 두고 저장하지 않는다. 비치는 데가 없으면 JPEG로 줄여야 PDF에 빨리 들어간다 */
     async function shot(f, bytes) {
       const k = key(f); if (shots.has(k)) return shots.get(k);
       const run = (async () => {
-        const r = bytes ? { bytes } : await get(f); if (!r) return null; const b = new Uint8Array(r.bytes), png = P.isPng(b), im = await createImageBitmap(new Blob([b], { type: png ? 'image/png' : 'image/jpeg' })), s = Math.min(1, SMALL / Math.max(im.width, im.height));
-        let small = b; if (s < 1 || !png && P.jpeg(b).n === 4) { const cv = canvas(im, Math.max(1, Math.round(im.width * s)), Math.max(1, Math.round(im.height * s))), o = await blobOf(cv, png ? 'image/png' : 'image/jpeg'); if (o) small = new Uint8Array(await o.arrayBuffer()); }
+        const r = bytes ? { bytes } : await get(f); if (!r) return null; const b = new Uint8Array(r.bytes), png = P.isPng(b), clear = png && P.png(b).alpha, im = await createImageBitmap(new Blob([b], { type: png ? 'image/png' : 'image/jpeg' })), s = Math.min(1, SMALL / Math.max(im.width, im.height));
+        let small = b; if (s < 1 || !png && P.jpeg(b).n === 4) { const cv = canvas(im, Math.max(1, Math.round(im.width * s)), Math.max(1, Math.round(im.height * s))), o = await blobOf(cv, clear ? 'image/png' : 'image/jpeg'); if (o) small = new Uint8Array(await o.arrayBuffer()); }
         im.close(); return { bytes: small, url: URL.createObjectURL(new Blob([small], { type: P.isPng(small) ? 'image/png' : 'image/jpeg' })) };
       })().catch(e => { console.error(e); return null; }).then(v => { shots.set(k, v); return v; });
       shots.set(k, run); return run;

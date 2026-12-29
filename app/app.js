@@ -1925,7 +1925,7 @@ async function openBook(b) {
   $('shelf').hidden = true; $('state').textContent = '';
   for (const k of ['body', 'cover']) {
     const f = await files('readonly', s => s.get(`${b.id}/${k}`)); if (jobs !== mine) return;
-    if (f && k === 'cover' && b.sample && !f.look?.byteLength && f.name === '날개 표지.pdf') { f.look = await HKNalgae.cover(PDFLib, true).catch(() => null); await files('readwrite', s => s.put(f, `${b.id}/cover`)); if (jobs !== mine) return; } // 책 파일로 옮기면 화면용은 빠지므로 다시 만든다
+    if (f && k === 'cover' && b.sample === HKNalgae.SIGN && !f.look?.byteLength && f.name === '날개 표지.pdf') { f.look = await HKNalgae.cover(PDFLib, true).catch(() => null); await files('readwrite', s => s.put(f, `${b.id}/cover`)); if (jobs !== mine) return; } // 책 파일로 옮기면 화면용은 빠지므로 다시 만든다
     if (f) try { await load(new Uint8Array(f.bytes), f.name, mine[k], undefined, () => jobs === mine, f.look?.byteLength ? new Uint8Array(f.look) : undefined); } catch (e) { console.error(e); }
     if (jobs !== mine) return;
   }
@@ -2213,12 +2213,19 @@ $('gkeyform').onsubmit = async e => {
 
 /* ---------- 책장 ---------- */
 let armed = '';
-const putSample = async b => { for (const p of HKNalgae.pics) await files('readwrite', s => s.put({ name: p.name, bytes: p.bytes() }, `${b.id}/pic/${p.f}`)); return putCover(b); };
-/* 샘플의 표지 PDF. look은 화면에만 쓰는 RGB판으로, 인쇄 파일에는 bytes(CMYK)가 들어간다 */
-async function putCover(b) { try { const f = { name: '날개 표지.pdf', bytes: await HKNalgae.cover(PDFLib, false), look: await HKNalgae.cover(PDFLib, true) }; await files('readwrite', s => s.put(f, `${b.id}/cover`)); } catch (e) { console.error(e); } return b; }
-/* 예전 판이 넣어 준 샘플에 새 표지를 입힌다. 표지를 손댄 책과 표지 PDF를 넣은 책은 그대로 둔다 */
-async function dressSamples() { for (const b of store.books) if (b.sample) { const had = await files('readonly', s => s.getKey(`${b.id}/cover`)); if (had === undefined && HKNalgae.redress(b)) await putCover(b); } }
-const hasSample = () => store.books.some(b => b.sample);
+/* 샘플의 그림과 글꼴을 저장소에 넣는다. 같은 이름의 글꼴을 이미 쓰고 있으면 그대로 둔다 */
+async function putSample(b) {
+  for (const p of HKNalgae.pics()) await files('readwrite', s => s.put({ name: p.name, bytes: p.bytes() }, `${b.id}/pic/${p.f}`));
+  for (const f of HKNalgae.fonts()) { if (await files('readonly', s => s.getKey('font/' + f.name)) === undefined) await files('readwrite', s => s.put(f.bytes(), 'font/' + f.name)); if (!myFonts.includes(f.name)) myFonts.push(f.name); }
+  /* 표지 PDF. look은 화면에만 쓰는 RGB판으로, 인쇄 파일에는 bytes(CMYK)가 들어간다 */
+  try { const f = { name: '날개 표지.pdf', bytes: await HKNalgae.cover(PDFLib, false), look: await HKNalgae.cover(PDFLib, true) }; await files('readwrite', s => s.put(f, `${b.id}/cover`)); } catch (e) { console.error(e); } return b;
+}
+/* 3.0.16까지의 48쪽 샘플을 가진 사람에게는 새 샘플을 그 앞에 한 번만 놓는다. 예전 샘플은 고친 데가 있을 수 있으니 건드리지 않는다 */
+async function newSample() {
+  const at = store.books.findIndex(b => b.sample === 'nalgae'); if (at < 0 || hasSample() || localStorage[SAMPLE + '-72']) return null;
+  const b = await putSample(HKNalgae.make(K, today())); store.books.splice(at, 0, b); localStorage[SAMPLE + '-72'] = 'put'; return b;
+}
+const hasSample = () => store.books.some(b => b.sample === HKNalgae.SIGN);
 /* 표지 템플릿을 쓰는 책은 그 앞표지를, 비운 책은 흰 종이에 제목을. 글꼴이 아직이면 불러온 뒤 다시 그린다 */
 function shelfArt(b, x) {
   if (fronts.get(b.id)) return ` class="art"><img src="${fronts.get(b.id)}" alt="">`;
@@ -2243,7 +2250,7 @@ async function frontPic(f, b, x) {
 }
 async function shelfFronts() {
   fronts.delete(B.id);
-  if (!hasSample() && !fronts.has('sample')) { fronts.set('sample', ''); try { fronts.set('sample', await frontPic({ bytes: await HKNalgae.cover(PDFLib, true) }, { w: 128, h: 188 }, DEF)); if (!$('shelf').hidden) drawShelf(); } catch (e) { console.warn(e); } }
+  if (!hasSample() && !fronts.has('sample')) { fronts.set('sample', ''); try { fronts.set('sample', await frontPic({ bytes: await HKNalgae.cover(PDFLib, true) }, { w: HKNalgae.size[0], h: HKNalgae.size[1] }, DEF)); if (!$('shelf').hidden) drawShelf(); } catch (e) { console.warn(e); } }
   for (const b of [B, ...store.books.filter(b => b !== B)]) {
     if (fronts.has(b.id)) continue;
     const f = await files('readonly', s => s.get(`${b.id}/cover`)); let url = '';
@@ -2254,7 +2261,7 @@ async function shelfFronts() {
   }
 }
 function drawShelf() {
-  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"${shelfArt(b, x)}</span></button><h3>${esc(b.title)}${b.sample ? '<small class="smp">샘플 책</small>' : ''}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('') + (hasSample() || localStorage[SAMPLE] === 'off' ? '' : `<article class="bk smpc"><button type="button" class="cv" data-do="sample"><span style="aspect-ratio:128/188"${fronts.get('sample') ? ` class="art"><img src="${fronts.get('sample')}" alt="">` : '><b>날개</b><small>이상</small>'}</span></button><h3>샘플 책</h3><p>글, 그림, 일정, 가공까지 채운 책을 꺼내 볼 수 있습니다. 지금 있는 책은 그대로입니다.</p><div><button type="button" data-do="sample">꺼내 보기</button><button type="button" data-do="nosample">치우기</button></div></article>`);
+  $('books').innerHTML = store.books.map(b => { const n = K.total(b), x = settings(b.set); return `<article class="bk${b === B ? ' on' : ''}" data-b="${b.id}"><button type="button" class="cv" data-do="open" aria-label="${esc(b.title)} 열기"><span style="aspect-ratio:${b.w}/${b.h}"${shelfArt(b, x)}</span></button><h3>${esc(b.title)}${b.sample ? `<small class="smp">${b.sample === HKNalgae.SIGN ? '샘플 책' : '예전 샘플'}</small>` : ''}</h3><p>${r1(b.w)}×${r1(b.h)}mm · ${BIND.find(z => z[0] === x.binding)[1]} · ${n}쪽${K.valid(b.due) ? ` · ${K.dday(today(), b.due)}` : ''}</p><div><button type="button" data-do="copy">복제</button><button type="button" data-do="out">파일로 저장</button><button type="button" data-do="del"${armed === b.id ? ' class="arm"' : ''}>${armed === b.id ? '정말 지우기' : '지우기'}</button></div></article>`; }).join('') + (hasSample() || localStorage[SAMPLE] === 'off' ? '' : `<article class="bk smpc"><button type="button" class="cv" data-do="sample"><span style="aspect-ratio:${HKNalgae.size.join('/')}"${fronts.get('sample') ? ` class="art"><img src="${fronts.get('sample')}" alt="">` : '><b>날개</b><small>이상</small>'}</span></button><h3>샘플 책</h3><p>글, 그림, 일정, 가공까지 채운 책을 꺼내 볼 수 있습니다. 지금 있는 책은 그대로입니다.</p><div><button type="button" data-do="sample">꺼내 보기</button><button type="button" data-do="nosample">치우기</button></div></article>`);
   $('getsample').hidden = hasSample() || localStorage[SAMPLE] !== 'off';
 }
 async function takeSample() { if (hasSample()) return; localStorage.removeItem(SAMPLE); const b = await putSample(HKNalgae.make(K, today())); store.books.push(b); await openBook(b); }
@@ -2301,12 +2308,57 @@ function planThumb(row) {
   return `<svg viewBox="${-u * 2} ${-u * 2} ${2 * w + u * 4} ${h + u * 4}" aria-hidden="true"><rect width="${2 * w}" height="${h}" fill="#fff"/>${L.map(f => box(f, 0)).join('')}${m.R.map(f => box(f, w)).join('')}<path d="M${w} 0v${h}" stroke="#bbb" stroke-width="${u * .4}"/></svg>`;
 }
 function drawNPlan() {
-  const L = i => i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
-  $('nrows').innerHTML = nplan.map((r, i) => `<li data-i="${i}"><b>${L(i)}</b>${planThumb(r)}<input data-np="name" value="${esc(r.name)}" maxlength="60" aria-label="마스터 ${L(i)} 이름"><select data-np="lay" aria-label="마스터 ${L(i)} 레이아웃">${opt(Object.entries(K.LAYS), r.lay)}</select><div class="uses" role="radiogroup" aria-label="마스터 ${L(i)} 쓰임">${Object.entries(K.USES).filter(([k]) => k).map(([k, [n]]) => `<label><input class="vh" type="radio" name="use${i}" value="${k}" data-np="use"${r.use === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>${nplan.length > 1 ? `<button type="button" class="x" data-np="del" aria-label="마스터 ${L(i)} 빼기">×</button>` : '<span></span>'}</li>`).join('');
+  const L = i => i < 26 ? String.fromCharCode(65 + i) : String(i + 1), [w, h] = nWH();
+  $('nrows').innerHTML = nplan.map((r, i) => { const n = K.fromPlan(w, h, nTpl(), [r])[0].R.length; return `<li data-i="${i}"><b>${L(i)}</b><button type="button" class="nth" data-np="edit" aria-label="마스터 ${L(i)} 직접 짜기">${planThumb(r)}</button><input data-np="name" value="${esc(r.name)}" maxlength="60" aria-label="마스터 ${L(i)} 이름"><button type="button" class="chip nedit" data-np="edit">직접 짜기<small>글 상자 ${n}개</small></button><div class="uses" role="radiogroup" aria-label="마스터 ${L(i)} 쓰임">${Object.entries(K.USES).filter(([k]) => k).map(([k, [nm]]) => `<label><input class="vh" type="radio" name="use${i}" value="${k}" data-np="use"${r.use === k ? ' checked' : ''}><span>${nm}</span></label>`).join('')}</div>${nplan.length > 1 ? `<button type="button" class="x" data-np="del" aria-label="마스터 ${L(i)} 빼기">×</button>` : '<span></span>'}</li>`; }).join('');
 }
-$('nplan').addEventListener('change', e => { e.stopPropagation(); const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (!r) return; if (t.dataset.np === 'name') r.name = t.value; if (t.dataset.np === 'lay') { r.lay = t.value; drawNPlan(); } if (t.dataset.np === 'use') r.use = t.value; });
+$('nplan').addEventListener('change', e => { e.stopPropagation(); const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (!r) return; if (t.dataset.np === 'name') r.name = t.value; if (t.dataset.np === 'use') r.use = t.value; });
 $('nplan').addEventListener('input', e => { const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (r && t.dataset.np === 'name') r.name = t.value; });
-$('nplan').addEventListener('click', e => { const a = e.target.closest('[data-np]')?.dataset.np; if (a === 'add') { if (nplan.length >= 26) return; nplan.push({ name: '새 레이아웃', lay: 'one', use: '' }); drawNPlan(); $('nrows').lastElementChild.querySelector('input').select(); } if (a === 'base') { nplan = K.plan(nTpl()); drawNPlan(); } if (a === 'del') { nplan.splice(+e.target.closest('li').dataset.i, 1); drawNPlan(); } });
+$('nplan').addEventListener('click', e => { const a = e.target.closest('[data-np]')?.dataset.np; if (a === 'add') { if (nplan.length >= 26) return; nplan.push({ name: '새 레이아웃', lay: 'one', use: '' }); drawNPlan(); $('nrows').lastElementChild.querySelector('input').select(); } if (a === 'base') { nplan = K.plan(nTpl()); drawNPlan(); } if (a === 'del') { nplan.splice(+e.target.closest('li').dataset.i, 1); drawNPlan(); } if (a === 'edit') openNPop(+e.target.closest('li').dataset.i); });
+/* 마스터 직접 짜기: 팝업에서 글 상자를 끌어 그리고, 옮기고, 모서리로 크기를 바꾼다. 오른쪽 면에서 짜고 왼쪽 면은 뒤집어 보여 준다 */
+const NP = { i: 0, R: [], sel: -1, drag: null };
+const npop = document.createElement('dialog'); npop.id = 'npop'; npop.setAttribute('aria-labelledby', 'npt'); document.body.append(npop);
+npop.innerHTML = `<header><h2 id="npt">마스터 짜기</h2><span id="npsize"></span></header><div class="npb"><div id="npsvg"></div><aside><p class="npn">빈 곳을 끌면 글 상자가 생기고, 상자를 끌면 옮겨지고, 모서리를 끌면 크기가 바뀝니다. 0.5mm와 여백 선에 붙습니다. 글은 상자 번호 순서대로 흘러갑니다.</p><div id="npside"></div><h3>처음 모양</h3><div class="npst">${[['one', '1단'], ['two', '2단'], ['three', '3단'], ['title', '제목 자리'], ['cap', '도판과 캡션'], ['blank', '비우기']].map(([k, n]) => `<button type="button" class="chip" data-nps="${k}">${n}</button>`).join('')}</div></aside></div><footer><button type="button" class="chip" data-npa="cancel">취소</button><button type="button" class="chip on" data-npa="ok">다 됐어요</button></footer>`;
+function openNPop(i) {
+  const r = nplan[i], [w, h] = nWH(); NP.i = i; NP.sel = -1; NP.R = K.fromPlan(w, h, nTpl(), [r])[0].R.map(f => ({ ...f }));
+  $('npt').textContent = `마스터 ${i < 26 ? String.fromCharCode(65 + i) : i + 1} · ${r.name || '이름 없음'} 짜기`; $('npsize').textContent = `${r2(w)} × ${r2(h)}mm`; drawNPop(); npop.showModal();
+}
+function npMargins() { const [w, h] = nWH(), m = K.fromPlan(w, h, nTpl(), [{ lay: 'one' }])[0].m; return m; }
+function drawNPop() {
+  const [w, h] = nWH(), q = npMargins(), u = Math.max(2 * w, h) / 400, Rr = NP.R, Lr = Rr.map(f => ({ ...f, x: w - f.x - f.w }));
+  const box = (f, i, ed) => `<rect class="${ed ? 'npf' : ''}" ${ed ? `data-b="${i}"` : ''} x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${ed && i === NP.sel ? '#ff2fa82a' : '#ff2fa812'}" stroke="#ff2fa8" stroke-width="${ed && i === NP.sel ? u * .9 : u * .45}"/><g pointer-events="none"><circle cx="${f.x + u * 6}" cy="${f.y + u * 6}" r="${u * 4.4}" fill="#ff2fa8"/><text x="${f.x + u * 6}" y="${f.y + u * 8.2}" font-size="${u * 6}" text-anchor="middle" fill="#000" font-weight="700">${i + 1}</text></g>` + (ed && i === NP.sel ? [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => `<rect class="nph" data-h="${a}${b}" data-b="${i}" x="${f.x + a * f.w - u * 3}" y="${f.y + b * f.h - u * 3}" width="${u * 6}" height="${u * 6}" fill="#fff" stroke="#111" stroke-width="${u * .4}"/>`).join('') : '');
+  const marg = (x0, side) => `<rect x="${x0 + (side === 'R' ? q.i : q.o)}" y="${q.t}" width="${w - q.i - q.o}" height="${h - q.t - q.b}" fill="none" stroke="#9a3dff" stroke-width="${u * .35}" stroke-dasharray="${u * 3} ${u * 2}" pointer-events="none"/>`;
+  $('npsvg').innerHTML = `<svg viewBox="${-u * 4} ${-u * 4} ${2 * w + u * 8} ${h + u * 12}"><rect width="${w}" height="${h}" fill="#fff"/><rect class="npbg" x="${w}" width="${w}" height="${h}" fill="#fff"/>${marg(0, 'L')}${marg(w, 'R')}<g opacity=".45" pointer-events="none">${Lr.map((f, i) => box(f, i, false)).join('')}</g><g transform="translate(${w} 0)">${Rr.map((f, i) => box(f, i, true)).join('')}</g><path d="M${w} 0v${h}" stroke="#aaa" stroke-width="${u * .4}" pointer-events="none"/><text x="${w / 2}" y="${h + u * 6.5}" font-size="${u * 4.2}" text-anchor="middle" fill="#888">왼쪽 면 (거울처럼 따라옴)</text><text x="${w * 1.5}" y="${h + u * 6.5}" font-size="${u * 4.2}" text-anchor="middle" fill="#888">오른쪽 면에서 짜기</text></svg>`;
+  const f = Rr[NP.sel], num = (k, n, v) => `<label class="row"><span>${n}</span><span class="ctl"><input data-npk="${k}" type="number" step="any" inputmode="decimal" value="${r2(v)}"><em>mm</em></span></label>`;
+  $('npside').innerHTML = f ? `<h3>${NP.sel + 1}번 글 상자</h3><div class="card">${num('x', '왼쪽에서', f.x)}${num('y', '위에서', f.y)}${num('w', '폭', f.w)}${num('h', '높이', f.h)}</div><div class="npst"><button type="button" class="chip" data-npa="up"${NP.sel ? '' : ' disabled'}>앞 순서로</button><button type="button" class="chip" data-npa="dn"${NP.sel < Rr.length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" class="chip" data-npa="del">지우기</button></div>` : `<p class="npn">글 상자 ${Rr.length}개. 상자를 누르면 숫자로도 고칠 수 있습니다.</p>`;
+}
+const npAt = e => { const s = $('npsvg').firstChild, p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x - nWH()[0], p.y]; };
+const npSnap = (v, lines) => { for (const l of lines) if (Math.abs(v - l) < 1.2) return l; return Math.round(v * 2) / 2; };
+function npLines() { const [w, h] = nWH(), q = npMargins(), X = [0, w, q.i, w - q.o, w / 2], Y = [0, h, q.t, h - q.b, h / 2]; NP.R.forEach((f, i) => { if (i !== NP.sel) { X.push(f.x, f.x + f.w); Y.push(f.y, f.y + f.h); } }); return [X, Y]; }
+$('npsvg').addEventListener('pointerdown', e => {
+  const t = e.target, [x, y] = npAt(e), [w] = nWH(); if (x < 0 || x > w) return; e.preventDefault(); $('npsvg').setPointerCapture(e.pointerId);
+  if (t.dataset.h) { NP.sel = +t.dataset.b; NP.drag = { k: 'size', h: t.dataset.h, f0: { ...NP.R[NP.sel] } }; }
+  else if (t.dataset.b) { NP.sel = +t.dataset.b; NP.drag = { k: 'move', x, y, f0: { ...NP.R[NP.sel] } }; }
+  else { if (NP.R.length >= 60) return; NP.R.push({ x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2, w: 1, h: 1 }); NP.sel = NP.R.length - 1; NP.drag = { k: 'new', x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2 }; }
+  drawNPop();
+});
+$('npsvg').addEventListener('pointermove', e => {
+  const d = NP.drag; if (!d) return; const [x, y] = npAt(e), [w, h] = nWH(), f = NP.R[NP.sel], [X, Y] = npLines();
+  if (d.k === 'move') { let nx = d.f0.x + x - d.x, ny = d.f0.y + y - d.y; const sx = npSnap(nx, X), ex = npSnap(nx + f.w, X); nx = Math.abs(sx - nx) <= Math.abs(ex - f.w - nx) ? sx : ex - f.w; const sy = npSnap(ny, Y), ey = npSnap(ny + f.h, Y); ny = Math.abs(sy - ny) <= Math.abs(ey - f.h - ny) ? sy : ey - f.h; f.x = Math.min(w - 1, Math.max(-f.w + 1, nx)); f.y = Math.min(h - 1, Math.max(-f.h + 1, ny)); }
+  else { const ax = d.k === 'new' ? d.x : d.h[0] === '1' ? d.f0.x : d.f0.x + d.f0.w, ay = d.k === 'new' ? d.y : d.h[1] === '1' ? d.f0.y : d.f0.y + d.f0.h, bx = npSnap(Math.min(w, Math.max(0, x)), X), by = npSnap(Math.min(h, Math.max(0, y)), Y); f.x = Math.min(ax, bx); f.y = Math.min(ay, by); f.w = Math.max(1, Math.abs(bx - ax)); f.h = Math.max(1, Math.abs(by - ay)); }
+  drawNPop();
+});
+const npUp = () => { const d = NP.drag; NP.drag = null; if (d?.k === 'new') { const f = NP.R[NP.sel]; if (f.w < 4 || f.h < 4) { NP.R.splice(NP.sel, 1); NP.sel = -1; } } drawNPop(); };
+$('npsvg').addEventListener('pointerup', npUp); $('npsvg').addEventListener('pointercancel', npUp);
+npop.addEventListener('change', e => { e.stopPropagation(); const k = e.target.dataset.npk, f = NP.R[NP.sel]; if (!k || !f || e.target.value === '') return; const v = +e.target.value; f[k] = k === 'w' || k === 'h' ? Math.max(1, r2(v)) : r2(v); drawNPop(); });
+npop.addEventListener('click', e => {
+  const a = e.target.closest('[data-npa]')?.dataset.npa, st0 = e.target.closest('[data-nps]')?.dataset.nps;
+  if (st0) { const [w, h] = nWH(); NP.R = K.fromPlan(w, h, nTpl(), [{ lay: st0 }])[0].R.map(f => ({ ...f })); NP.sel = -1; return drawNPop(); }
+  if (e.target === npop) return npop.close(); if (!a) return;
+  if (a === 'cancel') return npop.close();
+  if (a === 'ok') { const [w, h] = nWH(), r = nplan[NP.i]; r.R = NP.R.map(f => ({ x: r2(f.x), y: r2(f.y), w: r2(f.w), h: r2(f.h) })); r.Rw = w; r.Rh = h; r.lay = 'free'; npop.close(); return drawNPlan(); }
+  const l = NP.R, i = NP.sel; if (a === 'del') { l.splice(i, 1); NP.sel = -1; } if (a === 'up' || a === 'dn') { const j = i + (a === 'up' ? -1 : 1); [l[i], l[j]] = [l[j], l[i]]; NP.sel = j; } drawNPop();
+});
+document.addEventListener('keydown', e => { if (!npop.open || NP.sel < 0 || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return; const f = NP.R[NP.sel], d = e.shiftKey ? 5 : .5; if (e.key === 'Backspace' || e.key === 'Delete') { NP.R.splice(NP.sel, 1); NP.sel = -1; } else if (e.key.startsWith('Arrow')) { f.x += e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0; f.y += e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; } else return; e.preventDefault(); drawNPop(); });
 nSize(148, 210);
 $('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawNPlan(); b.set.tab = 'text'; openBook(b); };
 
@@ -2419,5 +2471,5 @@ window.harikomiApp?.alive?.();
 const INTRO = 'harikomi-intro'; $('introon').checked = localStorage[INTRO] !== 'off'; $('introon').onchange = e => { e.stopPropagation(); localStorage[INTRO] = e.target.checked ? 'on' : 'off'; };
 $('introgo').onclick = () => { $('guide').close(); HKIntro.play(); };
 if (localStorage[INTRO] !== 'off' && !navigator.webdriver) HKIntro.play(); // 동작 줄이기에서는 멈춘 글자만 잠깐 보인다
-(fresh ? putSample(fresh) : dressSamples()).then(() => openBook(B)).then(() => { if (fresh) hint('이상의 「날개」로 채운 샘플 책입니다. 탭을 차례로 눌러 둘러보고, 새 책은 책장에서 만드세요.'); window.harikomiApp?.ready(); }).catch(e => { $('sum').textContent = '프로그램을 시작하지 못했습니다. 페이지를 새로 고쳐 주세요.'; console.error(e); });
+(fresh ? putSample(fresh) : newSample()).then(b => { const add = !fresh && b; return openBook(add && B.sample ? add : B).then(() => add); }).then(add => { if (fresh) hint('이상의 「날개」로 채운 샘플 책입니다. 탭을 차례로 눌러 둘러보고, 새 책은 책장에서 만드세요.'); if (add) hint('샘플 책이 72쪽 아트북으로 새로 나왔습니다. 전에 있던 샘플은 책장에 그대로 있습니다.'); window.harikomiApp?.ready(); }).catch(e => { $('sum').textContent = '프로그램을 시작하지 못했습니다. 페이지를 새로 고쳐 주세요.'; console.error(e); });
 }

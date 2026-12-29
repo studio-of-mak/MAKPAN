@@ -56,7 +56,7 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   S.setLeaves(s, ['e:0', 'f:0'], kraft); as.deepEqual([...S.leafMap(s, at, false)], [[2, 0]]); as.deepEqual([...S.leafMap(s, at, true).keys()], [4, 5]); // 낱장은 쪽마다
   S.setLeaves(s, ['a:0'], kraft); as.equal(s.leaves.length, 1, '같은 종이는 한 묶음'); S.setLeaves(s, ['e:0', 'f:0'], snow); as.deepEqual([...S.leafMap(s, at, false)], [[0, 0], [2, 1]]);
   as.deepEqual([...S.leafMap(s, new Map([['e:0', 0]]), false)], [[0, 1]], '없어진 쪽은 건너뛰고 옮긴 쪽은 따라간다');
-  const c = S.clean(JSON.parse(JSON.stringify(s))); as.deepEqual(c.leaves, s.leaves); as.deepEqual(S.clean({ leaves: 'x' }).leaves, []); as.equal(S.clean({ leaves: [{ at: ['a:0'], paper: null }, { at: [3] }, null] }).leaves.length <= 1, true);
+  const c = S.clean(JSON.parse(JSON.stringify(s))); as.deepEqual(c.leaves, s.leaves); as.deepEqual(S.clean({ leaves: 'x' }).leaves, []); as.equal(S.clean({ leaves: [{ at: ['a:0'], paper: null }, { at: ['x<'] }, null] }).leaves.length, 1);
   const b = { pages: 6, w: 100, h: 100, binding: 'saddle' }, one = S.weigh(b, s), two = S.weigh({ ...b, more: [{ paper: snow, n: 3 }] }, s); as.equal(one.main, 3); as.equal(two.main, 0); as.equal(Math.round(two.body * 100), Math.round(3 * 150 * 1)); as.ok(Math.abs(two.inner - 3 * S.mmOf(snow)) < 1e-9);
   S.setLeaves(s, ['a:0', 'e:0', 'f:0'], null); as.deepEqual(s.leaves, []); console.log('장마다 종이 ok');
 }

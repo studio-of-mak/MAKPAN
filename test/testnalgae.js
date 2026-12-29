@@ -11,4 +11,11 @@ A.equal(N.PAGES.length, 6); items.filter(i => i.type === 'text').forEach((it, i)
 const used = items.flatMap(i => (i.pics || []).map(p => p.f)).sort(); A.deepEqual(N.pics.map(p => p.f).sort(), used); for (const p of N.pics) { const u = new Uint8Array(p.bytes()); A(u[0] === 0x89 && u[1] === 0x50 && u.length > 1000 && u.length < 3e5, p.f); }
 A(!/[\u4e00-\u9fff]/.test(items.map(i => i.text || '').join('')));
 A(b.due > '2026-12-29' && N.make(K, '2027-06-01').due > '2027-06-01'); A.deepEqual(K.warnings({ ...J(b), parts: J(b.parts).map(p => ({ ...p, items: p.items.map(i => i.toc ? { ...i, n: 1, text: '차례' } : i) })) }, '2026-12-29', 0).filter(w => !w.includes('차례')), []);
-console.log('nalgae ok');
+// 표지 PDF: 앞뒤 두 쪽, 재단선 128×188에 도련 3mm. 인쇄용은 CMYK, 화면용은 RGB
+(async () => {
+  const L = require('../app/vendor/pdf-lib.min.js');
+  for (const vivid of [false, true]) { const buf = await N.cover(L, vivid), d = await L.PDFDocument.load(buf), mm = v => Math.round(v / 72 * 254) / 10, t = d.getPage(0).getTrimBox(); A.equal(d.getPageCount(), 2); A.deepEqual([t.x, t.y, t.width, t.height].map(mm), [3, 3, 128, 188]); const raw = Buffer.from(buf).toString('latin1'); A.equal(raw.includes('/DeviceCMYK'), !vivid); A.equal(raw.includes('/DeviceRGB'), vivid); }
+  // 예전 샘플은 손대지 않은 것만, 한 번만 갈아입는다
+  const old = J(b); old.set.cvInk = '#1700f2,#ffffff'; const own = J(old); own.set.cvInk = '#000000,#ffffff'; A(N.redress(old)); A.equal(old.set.cvInk, b.set.cvInk); A(!N.redress(old)); A(!N.redress(own)); A(!N.redress({ ...J(old), sample: '', set: { ...old.set, cvInk: '#1700f2,#ffffff' } }));
+  console.log('nalgae ok');
+})();

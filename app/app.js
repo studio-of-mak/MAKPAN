@@ -2088,8 +2088,8 @@ if (vault) {
 
 /* ---------- 넓은 화면 ----------
    책의 옆 칸 없이 화면 전체를 쓰는 탭. 여는 함수와 닫는 함수를 적어 둔다 */
-const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: { open: () => { maker ||= HKMaker.start($('balls')); }, shut: () => { maker?.stop(); maker = null; } } };
-let maker = null, wideNow = '', v3 = null;
+const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: {} };
+let wideNow = '', v3 = null;
 /* 3D로 보기. 책이 바뀔 때마다 update()가 부른다. 책을 읽는 일은 view3d.js가 한다 */
 function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name } })); }
 function widen() {

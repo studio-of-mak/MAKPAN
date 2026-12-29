@@ -2,7 +2,7 @@
    앞쪽은 책의 모양(길이는 mm), 가운데는 화면과 조작, 맨 뒤 fromApp은 막판의 책을 이 화면이 읽는 꼴로 바꾸는 다리이다.
    three.js(MIT, vendor/three.min.js)를 쓴다. 인터넷은 쓰지 않는다 */
 (function (root) {
-  const U = .01, S = 40, ROWS = 8, TALL = 8, PI = Math.PI, mix = (a, b, t) => a + (b - a) * t, cap = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
+  const U = .01, S = 40, ROWS = 8, TALL = 8, SX = 24, SY = 6, SB = .05, SG = .05, SK = .012, PI = Math.PI, mix = (a, b, t) => a + (b - a) * t, cap = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
   const $e = (tag, more = {}) => Object.assign(document.createElement(tag), more), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   /* ---------- 책의 단면 ----------
@@ -58,6 +58,8 @@
     for (let i = 1; i <= S; i++) { const x = c.x[i], y = x > R.x[0] ? level(R, x) : x < L.x[0] ? level(L, x) : null; if (y !== null && c.h[i] < y) c.h[i] = y; }
     return c;
   }
+  /* 곡선에서 책등으로부터 s만큼 간 자리: [x, h, 방향]. 삽지처럼 쪽보다 작은 종이를 곡선 위에 얹을 때 쓴다 */
+  function along(c, s) { let k = 1; while (k < S && c.s[k] < s) k++; const a = c.s[k - 1], b = c.s[k], t = b > a ? cap((s - a) / (b - a), 0, 1) : 0; return [mix(c.x[k - 1], c.x[k], t), mix(c.h[k - 1], c.h[k], t), mix(c.a[k - 1], c.a[k], t)]; }
   const slab = (P, c0, c1, w, lag, u) => run(P[0], P[1], steps(w), s => mix(c0, c1, ease(cap(u * (1 + lag) - lag * (1 - s / w), 0, 1))));
 
   /* ---------- 격자 면 ---------- */
@@ -140,7 +142,7 @@
 
   const CSS = `#w-view3d{overflow:hidden}.v3{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 300px}.v3s{position:relative;overflow:hidden;outline-offset:-3px}.v3s canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}.v3bg{position:absolute;inset:0}
 .v3top{position:absolute;left:16px;top:12px;display:flex;align-items:center;gap:7px;padding:5px 6px 5px 14px;border-radius:16px;background:#141416d9;box-shadow:var(--rim2)}.v3top i{width:1px;height:18px;margin:0 5px;background:var(--line)}.v3top .chip{height:28px;line-height:28px;padding:0 10px}.v3say{position:absolute;left:0;right:0;top:64px;text-align:center;font-size:13px;color:#fff;pointer-events:none}
-.v3nav{position:absolute;left:50%;bottom:78px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:min(560px,calc(100% - 32px));padding:7px 16px 7px 8px;border-radius:16px;background:#141416d9;box-shadow:var(--rim2)}.v3nav input{flex:1;accent-color:#f5f5f7}.v3nav b{flex:none;min-width:104px;text-align:right;font-size:13px;font-weight:600}
+.v3nav{position:absolute;left:50%;bottom:78px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:min(560px,calc(100% - 32px));padding:7px 16px 7px 8px;border-radius:16px;background:#141416d9;box-shadow:var(--rim2)}.v3nav input{flex:1;accent-color:#f5f5f7}.v3nav b{flex:none;min-width:104px;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:13px;font-weight:600}
 .v3p{padding:4px 18px 100px!important}.v3p h3{margin:26px 0 10px}.v3p h3:first-child{margin-top:12px}.v3p p{font-size:13px;line-height:1.55;color:var(--mute)}.v3p input[type=range]{accent-color:#f5f5f7}.v3p input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#f5f5f7}
 .v3l{display:grid;grid-template-columns:92px 1fr;gap:14px;align-items:center;margin-bottom:12px}.v3d{position:relative;width:92px;height:92px;border-radius:50%;background:radial-gradient(#ffffff2e,#ffffff0a);box-shadow:inset 0 0 0 1px #ffffff38;cursor:crosshair;touch-action:none}.v3d::before{content:"";position:absolute;inset:32px 36px;border-radius:2px;box-shadow:inset 0 0 0 1.500px #ffffff80}.v3d i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff}
 .v3r{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:5px 0;font-size:13px}.v3r output{color:var(--mute);font-variant-numeric:tabular-nums}.v3r input{grid-column:1/3;width:100%;margin:0}.v3p>.chip{margin-top:8px}.v3f{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;padding:4px 0;font-size:13px}.v3f select{height:34px;border:0;border-radius:10px;padding:0 9px;background-color:var(--card);color:var(--ink)}
@@ -165,6 +167,11 @@
     const tex = (c, color, wrap) => { const t = new THREE.CanvasTexture(c); t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
     const mmTex = (c, n) => { const t = tex(c, false, true); t.channel = 1; t.repeat.set(n, n); return t; }, F0 = fibre(), W0 = weave(), grain = mmTex(slopes(F0.H, F0.N, F0.N, 2.2, true), 1), cloth = mmTex(slopes(W0.H, W0.N, W0.N, 2.6, true), 1.4), shade0 = threads(W0), looks = new Map(); let M = null, sp = 0, meshes = {}, edge = null, dead = false, due = 0, moving = 0, size = [1, 1], zoom = 1, pan = [0, 0], over = null, bgImg = null, busy = false, state = { lo: 0, hi: 0, u: 0 }, offX = 0, band = null;
     const Y = new THREE.Vector3(0, 1, 0), seen = new THREE.Vector3(), ray = new THREE.Raycaster(), last = () => M.leaves + (M.wrap ? 2 : 0);
+    /* 넘길 자리. 펼친 곳(k)마다 그 책등 사이에 낀 삽지 수만큼 자리가 더 있고, j는 그 가운데 넘긴 삽지 수이다. 삽지가 없으면 자리가 곧 펼친 곳이다.
+       sp, state의 lo와 hi는 자리이고, 쪽과 책장은 kOf로 바꿔 펼친 곳으로 센다 */
+    let seq = [[0, 0]], slipN = new Map(), slipLooks = [];
+    const at3 = p => seq[cap(p, 0, seq.length - 1)], kOf = p => at3(p)[0], jOf = p => at3(p)[1], end = () => seq.length - 1, posOf = (k, j) => { const i = seq.findIndex(q => q[0] === k && q[1] >= Math.min(j, slipN.get(k) || 0)); return i < 0 ? 0 : i; };
+    function seats() { slipN = new Map(); for (const q of M.slips) { q.i = slipN.get(q.g) || 0; slipN.set(q.g, q.i + 1); } seq = []; for (let k = 0; k <= last(); k++) for (let j = 0; j <= (slipN.get(k) || 0); j++) seq.push([k, j]); }
     const paint = () => { if (!due && !dead) due = requestAnimationFrame(() => { due = 0; draw(); }); };
 
     /* 지금 표지를 만드는 방식과 치수. 하드커버는 합지가 책보다 사방으로 조금 크다 */
@@ -223,7 +230,7 @@
       if (busy || dead || !M) return; busy = true;
       try {
         for (; ;) {
-          if (dead || !M) break; const px = cap(Math.ceil(Math.max(...size) * devicePixelRatio * Math.max(1, zoom) / 700) * 700, 1400, 2800), near = [state.lo, state.hi, sp, sp + 1, sp - 1], want = [...new Set([...near.flatMap(k => k < 0 || k > last() ? [] : [leftOf(k), rightOf(k)]), ...(M.wrap ? ['c:front', 'c:back', 'c:spine', ...(Mk.hard ? ['c:frontIn', 'c:backIn'] : [])] : [pageKey(0), pageKey(M.pages - 1)])])].filter(Boolean);
+          if (dead || !M) break; const px = cap(Math.ceil(Math.max(...size) * devicePixelRatio * Math.max(1, zoom) / 700) * 700, 1400, 2800), K0 = kOf(sp), near = [kOf(state.lo), kOf(state.hi), K0, K0 + 1, K0 - 1], want = [...new Set([...near.flatMap(k => k < 0 || k > last() ? [] : [leftOf(k), rightOf(k)]), ...(M.wrap ? ['c:front', 'c:back', 'c:spine', ...(Mk.hard ? ['c:frontIn', 'c:backIn'] : [])] : [pageKey(0), pageKey(M.pages - 1)])])].filter(Boolean);
           const next = want.map(k => { look(k); return looks.get(k); }).find(q => q.px < (q.key === 'c:spine' ? 1400 : px)); if (!next) { for (const [k, q] of looks) if (looks.size > 22 && !want.includes(k)) { looks.delete(k); drop(q); } break; }
           const p = q => q.key === 'c:spine' ? 1400 : px; if (!say.textContent && !next.px) say.textContent = '쪽을 그리는 중'; await fill(next, p(next)); next.px = Math.max(next.px, p(next));
         }
@@ -238,6 +245,10 @@
       add('liftF', S, TALL, plain); add('liftB', S, TALL, plain);
       if (M.wrap) for (const k of ['front', 'back']) { add(k, S + 4, 9, plain); add(k + 'In', S, 1, plain); add(k + 'E', S, 1, core); add(k + 'T', S, 1, core); add(k + 'O', 1, 1, core); } if (M.wrap) { add('spine', 18, 9, plain); add('spineIn', 1, 1, plain); add('spineE', 18, 1, core); add('spineT', 18, 1, core); }
       for (const [k, m] of Object.entries(meshes)) if (m.fill) m.mm = /^spine/.test(k) ? [M.T + 2 * Mk.c, Mk.h] : /^(front|back)/.test(k) ? [Mk.w, Mk.h] : [M.w, M.h];
+      // 삽지: 앞면과 뒷면을 따로 그린다. 트레싱지처럼 비치는 종이는 반투명으로
+      for (const l of slipLooks) { l.map?.dispose(); l.mat.dispose(); } slipLooks = [];
+      for (const q of M.slips) for (const f of ['front', 'back']) { const mat = new THREE.MeshPhysicalMaterial({ color: '#fff', vertexColors: true, roughness: .92, specularIntensity: .3, normalMap: grain }); if (q.clear) Object.assign(mat, { transparent: true, opacity: .62 }); const m = add(`slip-${f}-${q.id}`, SX, SY, mat); m.mm = [q.w, q.h]; m.castShadow = !q.clear; q[f] = m; slipLooks.push({ mat, q, f }); }
+      seats(); slipArt();
       if (Mk.hard) { // 책등 위아래의 꽃천
         const c = canvas(8, 64), g = c.getContext('2d'); g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, 8, 64); g.fillStyle = set.end; g.fillRect(0, 0, 8, 32); const t = tex(c, true, true); t.repeat.set(1, Math.max(2, Math.round(M.T / 1.4))); band = t; meshes.bands = [1, -1].map(y => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.95 * U, .95 * U, M.T * .98 * U, 12), new THREE.MeshPhysicalMaterial({ map: t, roughness: .8 })); m.position.y = y * (M.h / 2 + .35) * U; m.castShadow = m.receiveShadow = true; body.add(m); return m; });
       }
@@ -245,10 +256,31 @@
       meshes.wires = M.binding === 'saddle' ? [-.27, .27].flatMap(y => [0, 1].map(k => ({ y: y * M.h, inner: !!k, m: wire(.32, 12) }))) : M.binding === 'sewn' ? [-.4, -.24, -.08, .08, .24, .4].map(y => ({ y: y * M.h, inner: true, m: wire(.28, M.h * .11) })) : [];
       paper();
     }
-    function paper() { const c = PAPERS[set.paper][1]; meshes.plain.color.set(c); meshes.side.color.set(c); for (const q of looks.values()) dress(q); }
+    function paper() { const c = PAPERS[set.paper][1]; meshes.plain.color.set(c); meshes.side.color.set(c); for (const q of looks.values()) dress(q); for (const l of slipLooks) l.mat.normalScale.setScalar(.3 * set.grain / 40); }
+    /* 삽지 앞뒤 그림. 그림을 넣지 않았으면 이름과 크기만 적힌 종이 */
+    async function slipArt() {
+      const mine = M, list = slipLooks; for (const l of list) l.mat.normalScale.setScalar(.3 * set.grain / 40);
+      for (const l of list) { let c = null; try { c = await M.slipArt?.(l.q, l.f); } catch (e) { console.error(e); } if (dead || M !== mine || slipLooks !== list) return; if (!c) continue; l.map = tex(c, true); l.mat.map = l.map; l.mat.needsUpdate = true; paint(); }
+    }
+    /* 삽지가 놓인 자리. 책등 사이 g에 낀 i번째 삽지는 넘기기 전이면 오른쪽 더미 위, 넘겼으면 왼쪽 더미 위에 얹히고,
+       책장이 넘어가는 동안 그 책장에 얹힌 것은 함께 넘어간다. 더미 속에 묻힌 것은 보이지 않는다.
+       높이는 모두 곡선의 바깥쪽(넘기기 전 면의 법선 nF) 방향으로 잰다: 오른쪽에서는 위, 왼쪽에서는 아래 */
+    function slips(G, tl, tr, lo, hi, jl, jh, u, go, sheet, T) {
+      if (!M.slips.length) return; const { w, h, dir } = M, A = G.right(tr), B = G.left(tl), bump = M.binding === 'nup' ? 0 : .09, row = (uu, r) => cap(uu + bump * Math.sin(PI * uu) * (.5 - r), 0, 1);
+      const n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), offS = .1 + n * .02 + (crowd ? SG * crowd + .02 : 0), lagS = M.binding === 'nup' ? 0 : .55, sheetAt = r => lifting(A, B, row(u, r), lagS, w);
+      for (const q of M.slips) {
+        const g = q.g, i = q.i, cnt = slipN.get(g) || 0, rL = jl, rR = cnt - jh, m = jh - jl; let mode = '';
+        if (lo === hi) mode = g !== lo ? '' : i < jl ? 'L' : i >= jh ? 'R' : 'T'; else mode = g === lo ? (i < jl ? 'L' : sheet ? 'F' : '') : g === hi ? (i < jh ? (sheet ? 'K' : '') : 'R') : '';
+        q.front.visible = mode !== '' && mode !== 'L'; q.back.visible = mode !== '' && mode !== 'R'; if (!mode) continue;
+        const ys = Array.from({ length: SY + 1 }, (_, j) => (h / 2 - q.y - q.h + j / SY * q.h) / h + .5), lagT = q.how === 'loose' ? .25 : .55, offT = SB + SG * (Math.max(rL, rR) + (m - 1) / 2) + .05;
+        const rows = ys.map(r => mode === 'R' ? { c: A, off: 0, d: SB + (cnt - 1 - i) * SG } : mode === 'L' ? { c: B, off: 0, d: -(SB + i * SG) } : mode === 'F' ? { c: sheetAt(r), off: offS, d: .02 + SB + (cnt - 1 - i) * SG } : mode === 'K' ? { c: sheetAt(r), off: offS, d: -(.02 + SB + i * SG) } : { c: lifting(A, B, row(u, r), lagT, w), off: offT, d: (jh - 1 - i - (m - 1) / 2) * SG });
+        const sc = q.x + q.w / 2, yc = h / 2 - q.y - q.h / 2;
+        for (const [k, f] of [['front', 1], ['back', -1]]) { if (!q[k].visible) continue; q[k].fill(dir, (a, j) => { const t = a / SX, R = rows[j], s0 = q.x + t * q.w, Y0 = h / 2 - q.y - q.h + j / SY * q.h, s = cap(s0 + (Y0 - yc) * q.tilt + q.shift, 0, w), Y = Y0 - (s0 - sc) * q.tilt, [x, z, an] = along(R.c, s), nx = -Math.sin(an), nz = Math.cos(an), d = R.d + f * SK; return [x + nx * d, Y, z + R.off + nz * d, nx * f, 0, nz * f, (f > 0) === (dir > 0) ? t : 1 - t, j / SY]; }); }
+      }
+    }
     /* lo쪽 펼침에서 hi쪽 펼침으로 u만큼 넘어간 모습 */
     function pose() {
-      const { lo, hi, u } = state, { w, h, dir } = M, T = M.T, wrap = M.wrap, turned = k => wrap ? cap(k - 1, 0, M.leaves) : k, tl = T * mix(turned(lo), turned(hi), u) / M.leaves, tr = T - tl, pw = M.binding === 'sewn' ? 1.15 : 1.9;
+      const { u } = state, lo = kOf(state.lo), hi = kOf(state.hi), jl = jOf(state.lo), jh = jOf(state.hi), { w, h, dir } = M, T = M.T, wrap = M.wrap, turned = k => wrap ? cap(k - 1, 0, M.leaves) : k, tl = T * mix(turned(lo), turned(hi), u) / M.leaves, tr = T - tl, pw = M.binding === 'sewn' ? 1.15 : 1.9;
       const G = M.binding === 'saddle' ? folded(T, tl, w) : M.binding === 'nup' ? loose(T, tl, w) : glued(T, tl, w, pw, Math.min(7, 1.2 + T * .32) * (w / 148)), fu = !wrap ? 0 : lo === 0 ? hi === 0 ? 0 : u : 1, bu = !wrap ? 0 : hi === last() ? lo === hi ? 1 : u : 0, go = lo !== hi, sheet = go && !(wrap && (lo === 0 || hi === last())), eps = .02;
       const flat = (m, c, side, dh, mat, dark = 1) => { m.visible = !!mat; if (!mat) return; m.material = mat; const sg = side === 'R' ? 1 : -1; m.fill(dir, (i, j) => { const a = c.a[i], nx = -Math.sin(a) * sg, nz = Math.cos(a) * sg, s = c.s[i] / w, ao = dark ? 1 - .2 * Math.exp(-c.s[i] / (2 + T * .1)) : 1; return [c.x[i] + nx * dh, (j - .5) * h, c.h[i] + nz * dh, nx, 0, nz, (side === 'R') === (dir > 0) ? s : 1 - s, j, ao]; }); };
       for (const k of ['R', 'L']) {
@@ -262,7 +294,7 @@
       }
       const F = meshes.liftF, K = meshes.liftB; F.visible = K.visible = sheet;
       if (sheet) { // off는 늘 위로 띄우는 높이, skin은 앞뒤 면의 간격. 왼쪽에 누울 때 법선이 뒤집히므로 띄우는 높이를 법선에 곱하면 왼쪽 더미 밑으로 들어간다
-        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), off = .1 + n * .02, skin = .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
+        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), off = .1 + n * .02 + (crowd ? SG * crowd + .02 : 0), skin = .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
         F.material = look(rightOf(lo)); K.material = look(leftOf(hi)); const shade = c => 1 - .15 * Math.exp(-c / (2.2 + T * .16));
         F.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] - Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off + Math.cos(a) * skin, -Math.sin(a), 0, Math.cos(a), dir > 0 ? s : 1 - s, j / TALL, shade(c.s[i])]; });
         K.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] + Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off - Math.cos(a) * skin, Math.sin(a), 0, -Math.cos(a), dir > 0 ? 1 - s : s, j / TALL, shade(c.s[i])]; });
@@ -290,6 +322,7 @@
         m.visible = !!p; if (p) m.position.set(p[0] * dir * U, y * U, p[1] * U);
       }
       const openL = wrap ? fu : lo === 0 ? hi === 0 ? 0 : ease(u) : 1, openR = 1 - (wrap ? bu : hi === last() ? lo === hi ? 1 : ease(u) : 0); offX = (openR - openL) / 2 * w * dir; body.position.set(-offX * U, 0, (M.binding === 'saddle' || M.binding === 'nup' ? -T / 2 : 0) * U);
+      slips(G, tl, tr, lo, hi, jl, jh, u, go, sheet, T);
       M.half = [w * (openL + openR) / 2 + T / 2 + Mk.over, h / 2 + Mk.over, T / 2 + (wrap ? Mk.c : 0) + (go ? w * .5 * Math.sin(PI * u) : 0) + .4];
     }
 
@@ -333,7 +366,8 @@
 
     /* ---------- 넘기기 ---------- */
     function names() {
-      const n = last(); slide.max = n; slide.value = sp; slide.style.setProperty('--at', n ? sp / n : 0); const nm = k => !k ? '' : k[0] === 'p' ? M.label(+k.slice(1)) : ({ 'c:front': '앞표지', 'c:back': '뒤표지', 'c:frontIn': '앞표지 안쪽', 'c:backIn': '뒤표지 안쪽' })[k], l = [leftOf(sp), rightOf(sp)].filter(Boolean).map(nm); where.textContent = l.every(t => /^\d+$/.test(t)) ? l.join('–') + '쪽' : l.map(t => /^\d+$/.test(t) ? t + '쪽' : t).join(', ');
+      const n = end(); slide.max = n; slide.value = sp; slide.style.setProperty('--at', n ? sp / n : 0); const nm = k => !k ? '' : k[0] === 'p' ? M.label(+k.slice(1)) : ({ 'c:front': '앞표지', 'c:back': '뒤표지', 'c:frontIn': '앞표지 안쪽', 'c:backIn': '뒤표지 안쪽' })[k], K0 = kOf(sp), J0 = jOf(sp), l = [leftOf(K0), rightOf(K0)].filter(Boolean).map(nm), at = M.slips.filter(q => q.g === K0), short = t => t.length > 12 ? t.slice(0, 11) + '…' : t, ins = [J0 > 0 && `${short(at[J0 - 1].name)} 뒷면`, J0 < at.length && `${short(at[J0].name)} 앞면`].filter(Boolean).join(', ');
+      where.textContent = (l.every(t => /^\d+$/.test(t)) ? l.join('–') + '쪽' : l.map(t => /^\d+$/.test(t) ? t + '쪽' : t).join(', ')) + (ins ? ` · ${ins}` : ''); where.title = where.textContent;
       stage.querySelector('[data-go="-1"]').disabled = sp <= 0; stage.querySelector('[data-go="1"]').disabled = sp >= n;
     }
     const rest = k => { sp = k; seat = { id: M.id, sp }; state = { lo: k, hi: k, u: 0 }; pose(); names(); feed(); paint(); };
@@ -342,19 +376,19 @@
       cancelAnimationFrame(moving); const s = state, a = from ?? s.u, dur = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 620 * Math.max(.35, Math.abs(to - a)), t0 = performance.now(); sp = to ? s.hi : s.lo; names(); feed();
       return new Promise(done => { const tick = now => { if (dead || state !== s) return done(false); const k = dur ? cap((now - t0) / dur, 0, 1) : 1; s.u = mix(a, to, from === null && a > 0 && a < 1 ? 1 - (1 - k) ** 2 : ease(k)); pose(); draw(); if (k < 1) moving = requestAnimationFrame(tick); else { rest(to ? s.hi : s.lo); done(true); } }; tick(t0); });
     }
-    function turnTo(k) { k = cap(k, 0, last()); if (state.lo !== state.hi) rest(sp); if (k === sp) return; const fwd = k > sp; state = fwd ? { lo: sp, hi: k, u: 0 } : { lo: k, hi: sp, u: 1 }; return flow(fwd ? 1 : 0, fwd ? 0 : 1); }
+    function turnTo(k) { k = cap(k, 0, end()); if (state.lo !== state.hi) rest(sp); if (k === sp) return; const fwd = k > sp; state = fwd ? { lo: sp, hi: k, u: 0 } : { lo: k, hi: sp, u: 1 }; return flow(fwd ? 1 : 0, fwd ? 0 : 1); }
     /* 책장 바깥 끝을 잡았는지. 잡았으면 어느 쪽인지 돌려준다 */
     function aim(e) { const b = cv.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); }
     function edgeAt(e) {
       if (state.lo !== state.hi) return 0; aim(e); const hit = ray.intersectObjects(body.children.filter(m => m.visible), false)[0]; if (!hit) return 0; const local = body.worldToLocal(hit.point.clone()), n = hit.face.normal, x = local.x / U * M.dir; if (n.z < .3 || Math.abs(x) < M.w * .8) return 0;
-      return x > 0 ? (sp < last() ? 1 : 0) : sp > 0 ? -1 : 0;
+      return x > 0 ? (sp < end() ? 1 : 0) : sp > 0 ? -1 : 0;
     }
     function edgeX(e) { aim(e); const o = body.worldToLocal(ray.ray.origin.clone()), d = body.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)).sub(o); if (Math.abs(d.z) < 1e-5) return null; const t = (M.T / 2 * U - o.z) / d.z; return (o.x + d.x * t) / U * M.dir; }
 
     /* ---------- 커서 ---------- */
     let held = null, way = 'turn'; const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), Q = new THREE.Quaternion(), spin = (axis, a) => book.quaternion.premultiply(Q.setFromAxisAngle(axis, a)), pts = new Map();
     const LOOKS = { front: [0, 0, 0], tilt: [-.6, .42, .22], spine: [-.16, 1.12, 0], back: [0, PI, 0] };
-    function face(k) { const end = M && sp === last(), shut = M && (sp === 0 || end), [x, y, z] = end && k === 'back' ? LOOKS.front : LOOKS[k], way = end && k === 'spine' ? -1 : 1; // 끝까지 넘긴 책은 뒤표지가 이미 앞을 본다
+    function face(k) { const end = M && kOf(sp) === last(), shut = M && (kOf(sp) === 0 || end), [x, y, z] = end && k === 'back' ? LOOKS.front : LOOKS[k], way = end && k === 'spine' ? -1 : 1; // 끝까지 넘긴 책은 뒤표지가 이미 앞을 본다
       book.quaternion.setFromEuler(new THREE.Euler(x, y * way * (M?.dir ?? 1), z * (M?.dir ?? 1), 'XYZ')); pan = [0, 0]; zoom = shut ? 1.22 : 1; paint(); }
     cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('pointerdown', e => {
@@ -418,15 +452,15 @@
 
     /* 책을 새로 보여 준다. 같은 책이면 보던 자리와 각도를 그대로 둔다 */
     function show(m) {
-      const same = M && M.id === m.id, first = !M; if (same && M.sign === m.sign) return; cancelAnimationFrame(moving); held = null; M = m; for (const q of looks.values()) drop(q); looks.clear(); build(); if (!same) sp = seat.id === m.id ? seat.sp : 0; if (first || !same) face('tilt'); side(); backdrop(); rest(cap(sp, 0, last())); fitView();
+      const same = M && M.id === m.id, first = !M, was = M ? [kOf(sp), jOf(sp)] : null; if (same && M.sign === m.sign) return; m.slips ||= []; cancelAnimationFrame(moving); held = null; M = m; for (const q of looks.values()) drop(q); looks.clear(); build(); if (!same) sp = seat.id === m.id ? seat.sp : 0; else sp = posOf(...was); if (first || !same) face('tilt'); side(); backdrop(); rest(cap(sp, 0, end())); fitView();
     }
     return { show, turnTo, shot, get ready() { return !busy; }, get spread() { return sp; }, peek: { fine: () => F ? F.n / FINE : 0, limit: n => { FINE = n; }, set, face, rest: (lo, hi, u) => { state = { lo, hi, u }; pose(); feed(); paint(); }, draw, side, spin: (x, y) => { spin(Y, y); spin(X, x); paint(); }, zoom: v => { zoom = v; paint(); }, relook, backdrop, info: () => ({ zoom, pan: [...pan], q: book.quaternion.toArray(), state: { ...state }, looks: [...looks.keys()] }) },
-      stop() { dead = true; cancelAnimationFrame(due); cancelAnimationFrame(moving); watch.disconnect(); removeEventListener('keydown', keys); if (bgImg) URL.revokeObjectURL(bgImg.src); for (const q of looks.values()) drop(q); for (const m of Object.values(meshes)) m.geometry?.dispose(); edge?.dispose(); F?.drop(); cancelAnimationFrame(later); grain.dispose(); cloth.dispose(); band?.dispose(); scene.environment?.dispose(); R.dispose(); R.forceContextLoss(); host.innerHTML = ''; } };
+      stop() { dead = true; cancelAnimationFrame(due); cancelAnimationFrame(moving); watch.disconnect(); removeEventListener('keydown', keys); if (bgImg) URL.revokeObjectURL(bgImg.src); for (const q of looks.values()) drop(q); for (const m of Object.values(meshes)) m.geometry?.dispose(); for (const l of slipLooks) { l.map?.dispose(); l.mat.dispose(); } edge?.dispose(); F?.drop(); cancelAnimationFrame(later); grain.dispose(); cloth.dispose(); band?.dispose(); scene.environment?.dispose(); R.dispose(); R.forceContextLoss(); host.innerHTML = ''; } };
   }
 
   /* ---------- 막판의 책 읽기 ----------
      app.js의 상태와 함수를 받아 위 화면이 읽는 꼴로 바꾼다. 책의 자료는 고치지 않는다 */
-  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names }) {
+  function fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names, slips: S0 = [], pic = async () => '' }) {
     const b = jobs.body, c = jobs.cover, src = b.src[(b.list.find(Boolean) || 1) - 1], pages = grid.length, leaves = Math.max(1, Math.ceil(pages / 2)), binding = st.binding, thick = Math.max(.02, +st.thick || .1), real = !!c.doc && (!c.isSample || !!c.seat), wrap = binding === 'perfect' || binding === 'sewn' || (binding === 'saddle' && real);
     const csrc = c.doc ? H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0)) : [], cm = csrc.length ? coverModel(csrc) : null, T = Math.max(.12, binding === 'perfect' || binding === 'sewn' ? spineNow() || leaves * thick : leaves * thick), { w, h } = src;
     /* PDF의 한 부분(mm, 재단선 기준)을 긴 변 px로 그린다 */
@@ -461,13 +495,31 @@
     }
     const fx = new Map(), note = (key, m) => { const k = kindOf(m); if (!k) return; const l = fx.get(key) || []; if (!l.some(f => f.kind === k.id)) l.push({ kind: k.id, name: k.name, sort: k.sort }); fx.set(key, l); };
     for (const m of B.marks) { if (typeof m.t === 'string' && m.t.startsWith('cover:')) { if (wrap && ['front', 'back', 'spine', 'frontIn', 'backIn'].includes(m.t.slice(6))) note('c:' + m.t.slice(6), m); else if (binding === 'saddle' && !wrap && { front: 1, back: 1 }[m.t.slice(6)]) note(m.t === 'cover:front' ? 'p0' : `p${pages - 1}`, m); continue; } const i = spots.get(m.t); if (i === undefined) continue; note('p' + i, m); if (kindOf(m)?.sort === '종이' && binding !== 'nup') note('p' + (i ^ 1), m); }
+    /* 삽지. n쪽 뒤(짝수)는 n-1쪽과 n쪽이 마주 보는 펼친 곳의 책등 사이이다. 홀수 자리는 한 장의 앞뒤 사이라 앞 장 뒤로 놓는다.
+       책보다 크면 접어 넣는다고 보고 책 크기 안으로 줄인다. 끼우기만 한 종이는 살짝 돌아가고 밀려 놓인다 */
+    const hash = t => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7), r1 = v => Math.round(v * 10) / 10;
+    const slips = S0.filter(q => q.n >= 0).map(q => {
+      const n = q.n - q.n % 2, g = cap(n / 2 + (wrap ? 1 : 0), wrap ? 1 : 0, leaves + (wrap ? 1 : 0)), iw = Math.min(+q.w || w, w), ih = Math.min(+q.h || h, h), loose = q.how === 'loose', k = hash(q.id);
+      const x = cap(q.x !== '' && q.x !== undefined ? +q.x : loose && iw < w ? (w - iw) / 2 : 0, 0, w - iw), y = cap(q.y !== '' && q.y !== undefined ? +q.y : (h - ih) / 2, 0, h - ih);
+      return { id: q.id, name: q.name || '삽지', g, w: iw, h: ih, x, y, how: q.how, faces: q.faces, paper: q.paper || '', size: `${q.w ? r1(+q.w) : r1(w)}×${q.h ? r1(+q.h) : r1(h)}mm`, fa: q.fa || '', ba: q.ba || '', clear: /트레(싱|이싱)|tracing|반투명/i.test(q.paper || ''), tilt: loose ? (k % 2 ? 1 : -1) * (.012 + k % 7 * .002) : 0, shift: loose ? Math.min(1.2, Math.max(0, w - iw - x)) * (k % 3 ? 1 : .4) : 0 };
+    });
+    const tint = t => /크라프트|kraft/i.test(t) ? '#c9a27a' : /미색/.test(t) ? '#f7edd6' : /트레(싱|이싱)|tracing|반투명/i.test(t) ? '#f2f4f3' : '#fdfdfb';
+    async function slipArt(q, face) {
+      const back = face === 'back', f = back ? q.ba : q.fa, blank = back && q.faces === 1, k = 1400 / Math.max(q.w, q.h), c = canvas(q.w * k, q.h * k), g = c.getContext('2d'); g.fillStyle = tint(q.paper); g.fillRect(0, 0, c.width, c.height);
+      if (blank) return c; const u = f ? await pic(f) : '';
+      if (u) { const im = new Image(); im.src = u; await im.decode(); const z = Math.max(c.width / im.naturalWidth, c.height / im.naturalHeight); g.drawImage(im, (c.width - im.naturalWidth * z) / 2, (c.height - im.naturalHeight * z) / 2, im.naturalWidth * z, im.naturalHeight * z); return c; }
+      // 그림이 없으면 이름과 크기를 연필로 적은 듯 옅게
+      const lines = [q.name + (back ? ' 뒷면' : ''), q.size, q.paper].filter(Boolean), font = (z, b) => `${b ? 600 : 500} ${z}px "Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif`; let z = Math.min(c.width, c.height) * .11; g.font = font(z, true); const wide = Math.max(...lines.map((t, i) => g.measureText(t).width * (i ? .62 : 1))); if (wide > c.width * .8) z *= c.width * .8 / wide;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = /크라프트|kraft/i.test(q.paper) ? '#6b5338' : '#9a9da3'; const step = z * 1.3, top = c.height / 2 - (lines.length - 1) * step / 2; lines.forEach((t, i) => { g.font = font(i ? z * .62 : z, !i); g.fillText(t, c.width / 2, top + i * step); });
+      g.strokeStyle = '#00000014'; g.lineWidth = Math.max(1, c.width / 400); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, c.width - g.lineWidth, c.height - g.lineWidth); return c;
+    }
     const sig = new Map(); if (b.pl?.ok && binding === 'sewn') for (const s of b.pl.sheets) sig.set(s.sig, [s.first, s.last]); const sigs = [...sig.values()], bodyArt = names.key();
     return {
       id: B.id, title: B.title, w, h, T, pages, leaves, binding, dir: st.direction === 'rtl' ? -1 : 1, wrap, cover: { w: cw, h: ch, c: binding === 'sewn' ? .4 : .3 }, cuts: sigs.map(s => (s[0] - 1) / 2).filter(Boolean), mids: new Set(sigs.map(([a, z]) => (a - 1 + (z - a + 1) / 2) / 2 + 1)), fx,
-      label: i => names.page(i), art: (key, px, color) => key[0] === 'p' ? page(+key.slice(1), px) : cover(key.slice(2), px, color), plain: wrap && !real, lined: real && !!cm && !!(cm.slots.frontIn || cm.slots.backIn),
-      facts: [['판형', `${Math.round(w * 10) / 10}×${Math.round(h * 10) / 10}mm`], ['제본', names.bind], ['쪽수', `${pages}쪽`], [binding === 'perfect' || binding === 'sewn' ? '책등' : '두께', `${Math.round(T * 10) / 10}mm`]],
-      note: wrap && !real ? '표지가 비어 있어 책 제목만 얹은 표지로 보입니다. ‘표지’ 화면에서 템플릿을 고르거나 PDF를 넣으면 바뀝니다.' : wrap && cm && !cm.spread && !cm.slots.spine && !cmyk(st.spineBg)?.some(Boolean) ? '책등 그림이 없고 바탕색도 비어 있어 책등이 희게 보입니다. ‘표지’ 화면의 책등 바탕색에서 바꿀 수 있습니다.' : '',
-      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx]]),
+      slips, slipArt, label: i => names.page(i), art: (key, px, color) => key[0] === 'p' ? page(+key.slice(1), px) : cover(key.slice(2), px, color), plain: wrap && !real, lined: real && !!cm && !!(cm.slots.frontIn || cm.slots.backIn),
+      facts: [['판형', `${Math.round(w * 10) / 10}×${Math.round(h * 10) / 10}mm`], ['제본', names.bind], ['쪽수', `${pages}쪽`], [binding === 'perfect' || binding === 'sewn' ? '책등' : '두께', `${Math.round(T * 10) / 10}mm`], ...(slips.length ? [['삽지', `${slips.length}장`]] : [])],
+      note: [S0.length > slips.length ? `자리가 없어진 삽지 ${S0.length - slips.length}장은 3D에 넣지 않았습니다. ‘가공’ 화면에서 자리를 다시 정해 주세요.` : '', wrap && !real ? '표지가 비어 있어 책 제목만 얹은 표지로 보입니다. ‘표지’ 화면에서 템플릿을 고르거나 PDF를 넣으면 바뀝니다.' : wrap && cm && !cm.spread && !cm.slots.spine && !cmyk(st.spineBg)?.some(Boolean) ? '책등 그림이 없고 바탕색도 비어 있어 책등이 희게 보입니다. ‘표지’ 화면의 책등 바탕색에서 바꿀 수 있습니다.' : ''].filter(Boolean).join(' '),
+      sign: JSON.stringify([bodyArt, c.isSample ? B.title : c.name, c.key, wrap, st.cSlots, st.cBleedIn, st.cKind, st.flap, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, T, w, h, pages, binding, st.direction, st.fitPages, grid.map(g => [g.no, g.label]), [...fx], slips]),
     };
   }
   root.HKView3D = { start, fromApp, glued, folded, loose, lifting, run };

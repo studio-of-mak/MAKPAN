@@ -251,7 +251,7 @@
     const go = t => { if (typeof t !== 'string' || t.startsWith('cover:') || split(t)[0] !== it) return t; const k = to(split(t)[1]); return k === null ? null : `${it}:${k}`; };
     Proof.carry(b.proof, go);
     const own = itemById(b, it)?.item; if (own?.pics) own.pics = own.pics.flatMap(q => { const k = to(q.k); return k === null ? [] : [{ ...q, k }]; });
-    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; }); if (b.riso) b.riso.pages = b.riso.pages.flatMap(p => { const t = go(p.t); return t === null ? [] : [{ ...p, t }]; });
+    b.marks = b.marks.flatMap(m => { const t = go(m.t); return t === null ? [] : [{ ...m, t }]; }); if (b.stock?.leaves) b.stock.leaves = b.stock.leaves.map(g => ({ ...g, at: g.at.map(go).filter(t => t !== null) })).filter(g => g.at.length); if (b.riso) b.riso.pages = b.riso.pages.flatMap(p => { const t = go(p.t); return t === null ? [] : [{ ...p, t }]; });
     for (const s of b.inserts) if (s.t) { let t = go(s.t); if (t === null) { let k = split(s.t)[1]; while (k-- > 0 && (t = go(`${it}:${k}`)) === null); s.d = 0; } if (t !== null) s.t = t; }
   }
   /* 원고 쪽 빼기: 그 원고의 쪽수를 줄이고 남은 쪽의 번호를 다시 매긴다. 글이 앉은 쪽은 빼지 않는다 */

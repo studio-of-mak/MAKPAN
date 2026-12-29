@@ -173,7 +173,7 @@
     if (d.sample && !d.lost.length && !d.missing.length) say('ok', '글꼴', '빠진 글꼴이나 없는 글자가 없습니다.');
     const pad = d.pages.filter(p => p.kind === 'pad'), blank = d.pages.filter(p => p.kind === 'blank'), wait = d.pages.filter(p => p.kind === 'wait');
     if (wait.length) say('bad', `아직 빈 원고 ${wait.length}쪽`, '쪽수만 정해져 있고 글이나 이미지가 없습니다. 지금 저장하면 쪽번호만 크게 찍힙니다.', at(wait));
-    if (blank.length) say('warn', `빈 쪽 ${blank.length}쪽`, '일부러 비운 쪽인지 확인하세요.', at(blank)); if (pad.length) say('warn', `맞춤 빈 쪽 ${pad.length}쪽`, '쪽수를 4의 배수로 맞추려고 넣은 쪽입니다. 자리는 인쇄판 탭의 ‘원본과 표시’에서 바꿉니다.', at(pad));
+    if (blank.length) say('warn', `빈 쪽 ${blank.length}쪽`, '일부러 비운 쪽인지, 펼침 그림을 마주 보게 하려고 저절로 들어간 쪽인지 확인하세요.', at(blank)); if (pad.length) say('warn', `맞춤 빈 쪽 ${pad.length}쪽`, '쪽수를 4의 배수로 맞추려고 넣은 쪽입니다. 자리는 인쇄판 탭의 ‘원본과 표시’에서 바꿉니다.', at(pad));
     if (d.cut?.length) say('bad', `갈라진 펼침 그림 ${d.cut.length}곳`, '두 쪽에 걸친 그림이 한 장의 앞면과 뒷면으로 나뉘어 마주 보지 않습니다. 인쇄판의 쪽 배열에서 ‘펼침 그림을 늘 마주 보게 두기’를 켜거나, 앞에 한 쪽을 더하거나 빼세요.', d.cut.flatMap(i => [i, i + 1]), ['인쇄판 열기', 'body']);
     if (!wait.length && !blank.length && !pad.length) say('ok', '빈 쪽', '빈 쪽이 없습니다.');
     const odd = real.filter(p => Math.abs(p.src.w - real[0].src.w) > .5 || Math.abs(p.src.h - real[0].src.h) > .5); if (odd.length) say('bad', '크기가 다른 쪽', `첫 쪽은 ${r1(real[0].src.w)}×${r1(real[0].src.h)}mm인데 이 쪽은 크기가 다릅니다.`, at(odd));

@@ -9,7 +9,7 @@
   const MODES = [['match', '색 맞춤'], ['tone', '명암만']], CAPS = [[100, '100% (그대로)'], [85, '85%'], [70, '70%']], DPIS = [[300, '300dpi'], [600, '600dpi']], MAX = 4;
   // 인쇄 가능 영역의 처음 값은 A3 기계를 쓰는 한 스튜디오(Good Press)의 안내값이다. 기계마다 다르므로 화면에서 고친다
   const AREA = [404, 281], A3 = [420, 297];
-  const fresh = () => ({ inks: ['black', 'blue', 'fluorescentpink', 'yellow'].map(id => { const { name, hex } = COMMON.find(i => i.id === id); return { id, name, hex }; }), base: ['black', 'fluorescentpink'], pages: [], mode: 'match', key: true, cap: 100, only: false, dpi: 300, aw: AREA[0], ah: AREA[1] });
+  const fresh = () => ({ inks: ['black', 'blue', 'fluorescentpink', 'yellow'].map(id => { const { name, hex } = COMMON.find(i => i.id === id); return { id, name, hex }; }), base: ['black', 'fluorescentpink'], pages: [], mode: 'match', key: true, cap: 100, only: false, show: '', dpi: 300, aw: AREA[0], ah: AREA[1] });
 
   /* 저장된 내용을 믿고 쓸 수 있는 꼴로. 한 번도 고치지 않은 책은 null */
   function clean(x) {
@@ -19,7 +19,7 @@
     if (!inks.length) return f;
     const pick = l => [...new Set(Array.isArray(l) ? l : [])].filter(id => seen.has(id)).slice(0, MAX), base = pick(x.base);
     const okT = t => (Number.isInteger(t) && t > 0) || (typeof t === 'string' && /^([a-z0-9]{1,12}:\d{1,4}|cover:[a-zA-Z]{1,12})$/.test(t)), had = new Set();
-    return { inks, base: base.length ? base : [inks[0].id], pages: (Array.isArray(x.pages) ? x.pages : []).slice(0, 2e4).filter(p => okT(p?.t) && !had.has(p.t) && had.add(p.t)).map(p => ({ t: p.t, inks: pick(p.inks) })).filter(p => p.inks.length), mode: one(x.mode, MODES, 'match'), key: x.key !== false, cap: one(x.cap, CAPS, 100), only: !!x.only, dpi: one(x.dpi, DPIS, 300), aw: num(x.aw, f.aw), ah: num(x.ah, f.ah) };
+    return { inks, base: base.length ? base : [inks[0].id], pages: (Array.isArray(x.pages) ? x.pages : []).slice(0, 2e4).filter(p => okT(p?.t) && !had.has(p.t) && had.add(p.t)).map(p => ({ t: p.t, inks: pick(p.inks) })).filter(p => p.inks.length), mode: one(x.mode, MODES, 'match'), key: x.key !== false, cap: one(x.cap, CAPS, 100), only: !!x.only, show: typeof x.show === 'boolean' ? x.show : '', dpi: one(x.dpi, DPIS, 300), aw: num(x.aw, f.aw), ah: num(x.ah, f.ah) };
   }
 
   /* ---------- 색 나누기 ---------- */
@@ -128,7 +128,7 @@
     const GKEY = 'makpan-riso-guide', guide = on => { $('rguide').hidden = !on; $('rabout').setAttribute('aria-expanded', on); try { localStorage[GKEY] = on ? 'on' : 'off'; } catch {} };
     let shut = false; try { shut = localStorage[GKEY] === 'off'; } catch {} guide(!shut);
     $('rabout').onclick = () => { guide($('rguide').hidden); if (!$('rguide').hidden) $('rpane').scrollTop = 0; }; $('rgx').onclick = () => { guide(false); $('rabout').focus(); };
-    const cfg = () => A.B.riso || fresh(), edit = f => { const r = A.B.riso ||= fresh(); f(r); A.update(); };
+    const cfg = () => A.B.riso || fresh(), edit = f => { const r = A.B.riso ||= fresh(); f(r); if (r.show === '') r.show = true; A.update(); };
     const ink = (r, id) => r.inks.find(i => i.id === id), title = i => KO.has(i.id) ? `${i.name} <small>${KO.get(i.id)}</small>` : esc(i.name);
     const isRiso = m => /^리소/.test(A.B.kinds.find(k => k.id === m.kind)?.name || '');
 
@@ -140,6 +140,13 @@
       for (const p of r.pages) { const k = idx(p.t); if (k !== undefined) own.set(k, p.inks); } if (r.only) for (const m of A.B.marks) if (isRiso(m)) on.add(idx(m.t));
       return { own, of: k => { if (k === null || (r.only && !on.has(k))) return []; const l = own.get(k) || r.base; return r.inks.filter(i => l.includes(i.id)).map(i => i.id); } };
     }
+    /* 인쇄판과 3D에 리소로 보일 쪽인지. key는 자리 번호나 표지 자리. 리소 화면을 아직 안 만졌으면 가공에 리소를 붙인 쪽만 */
+    function inksAt(key, cov = false) {
+      const r = cfg(); if (r.show === false) return []; const is = t => cov ? t === `cover:${key}` : A.spots.get(t) === key, own = r.pages.find(p => is(p.t))?.inks, mark = A.B.marks.some(m => isRiso(m) && is(m.t)); if (r.show === true && !r.only ? false : !mark && !(own && !r.only)) return [];
+      const l = own || r.base; return r.inks.filter(i => l.includes(i.id)).map(i => i.id);
+    }
+    /* 화소를 이 잉크들로 나눴다가 다시 겹친다. 흰 종이에 잉크만 찍은 모습 */
+    function press(px, W, h, ids) { const r = cfg(), out = ids.map(() => new Uint8Array(W * h)); separate(px, W, [0, 0, W, h], table(ids.map(d => ink(r, d).hex), r), out); return overprint(ids.map((d, i) => ({ p: out[i], hex: ink(r, d).hex })), W, h); }
     /* 판 한 면에 쓰는 잉크. 서랍에 놓인 차례대로 */
     const inksOn = (r, P, side, si) => { const u = new Set(); for (const c of side.cells) if ((c.page && A.J.list[c.page - 1]) || c.paint) for (const i of P.of(keyOf(c, si === 1))) u.add(i); return r.inks.filter(i => u.has(i.id)); };
 
@@ -224,7 +231,7 @@
         <ul class="rbox">${r.inks.map(i => `<li data-ink="${i.id}"><button type="button" class="sw" data-s="color:${i.id}" style="--c:${i.hex}" aria-label="${esc(i.name)}의 색 고치기"></button>${KO.has(i.id) ? `<span>${title(i)}</span>` : `<input data-s="name:${i.id}" value="${esc(i.name)}" maxlength="40" aria-label="잉크 이름">`}<button type="button" class="round" data-s="drop:${i.id}" aria-label="${esc(i.name)} 빼기" title="빼기"${r.inks.length > 1 ? '' : ' disabled'}>×</button></li>`).join('')}</ul>
         <details id="rmore"${look.more ? ' open' : ''}><summary>잉크 더 고르기</summary><div class="rall">${COMMON.map(i => `<button type="button" data-s="have:${i.id}" aria-pressed="${!!ink(r, i.id)}" title="${i.name}"><i style="--c:${i.hex}"></i><span>${i.name}<small>${i.ko}</small></span></button>`).join('')}</div></details><button type="button" class="link" data-s="new">직접 더하기</button>
         <h3>색 나누기</h3><div class="stl two" role="group" aria-label="색 나누는 방법">${MODES.map(([k, t]) => `<button type="button" data-s="mode:${k}" aria-pressed="${r.mode === k}">${t}</button>`).join('')}</div><p class="note">${r.mode === 'match' ? '고른 잉크를 겹쳐 원래 색에 가장 가깝게 만듭니다. 한 가지 잉크면 명암으로 찍습니다.' : '밝고 어두운 정도만 보고 모든 잉크에 나눕니다. 진한 잉크는 그늘에 더 몰립니다.'}</p>
-        <div class="card">${r.mode === 'match' ? `<label class="check"><input type="checkbox" data-s="key"${r.key ? ' checked' : ''}>검정과 회색은 가장 진한 잉크 하나로</label>` : ''}<label class="row"><span>가장 진한 농도<small>낮추면 글자도 함께 옅어짐</small></span><span class="ctl"><select data-s="cap">${opt(CAPS, r.cap)}</select></span></label><label class="row"><span>리소로 찍을 쪽</span><span class="ctl"><select data-s="only">${opt([['', '전체'], [1, '가공에 ‘리소’ 붙인 쪽']], r.only ? 1 : '')}</select></span></label><label class="row"><span>해상도</span><span class="ctl"><select data-s="dpi">${opt(DPIS, r.dpi)}</select></span></label><div class="row"><span>인쇄 가능 영역<small>인쇄소 값으로 고치기</small></span><span class="ctl rarea"><input type="number" min="20" max="3000" data-s="aw" value="${r.aw}" aria-label="인쇄 가능 영역 긴 변"><em>×</em><input type="number" min="20" max="3000" data-s="ah" value="${r.ah}" aria-label="인쇄 가능 영역 짧은 변"><em>mm</em></span></div></div>
+        <div class="card">${r.mode === 'match' ? `<label class="check"><input type="checkbox" data-s="key"${r.key ? ' checked' : ''}>검정과 회색은 가장 진한 잉크 하나로</label>` : ''}<label class="row"><span>가장 진한 농도<small>낮추면 글자도 함께 옅어짐</small></span><span class="ctl"><select data-s="cap">${opt(CAPS, r.cap)}</select></span></label><label class="row"><span>리소로 찍을 쪽</span><span class="ctl"><select data-s="only">${opt([['', '전체'], [1, '가공에 ‘리소’ 붙인 쪽']], r.only ? 1 : '')}</select></span></label><label class="check"><input type="checkbox" data-s="show"${r.show === false || (r.show === '' && !A.B.marks.some(isRiso)) ? '' : ' checked'}>인쇄판과 3D에도 리소로 보이기</label><label class="row"><span>해상도</span><span class="ctl"><select data-s="dpi">${opt(DPIS, r.dpi)}</select></span></label><div class="row"><span>인쇄 가능 영역<small>인쇄소 값으로 고치기</small></span><span class="ctl rarea"><input type="number" min="20" max="3000" data-s="aw" value="${r.aw}" aria-label="인쇄 가능 영역 긴 변"><em>×</em><input type="number" min="20" max="3000" data-s="ah" value="${r.ah}" aria-label="인쇄 가능 영역 짧은 변"><em>mm</em></span></div></div>
         <h3>확인할 것</h3><ul class="card msgs">${W.map(([t, k, b]) => `<li>${esc(t)}${k ? `<button type="button" data-s="${k}">${b}</button>` : ''}</li>`).join('')}${RULES.map(t => `<li>${t}</li>`).join('')}<li>기계와 종이에 따라 다르니 파일을 보내기 전에 인쇄소에 최대 용지, 인쇄 가능 영역, 종이 두께, 가진 잉크를 확인하세요.</li></ul>`;
       if (act) box.querySelector(`[data-s="${act}"]`)?.focus({ preventScroll: true });
     }
@@ -283,7 +290,7 @@
     };
     $('rside').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; const [k, v] = b.dataset.s.split(':'); DO[k]?.(v, e); });
     $('rside').addEventListener('toggle', e => { if (e.target.id === 'rmore') look.more = e.target.open; }, true);
-    $('rside').addEventListener('change', e => { e.stopPropagation(); const [k, v] = (e.target.dataset.s || '').split(':'), t = e.target; if (!k) return; edit(r => { if (k === 'name') { const i = ink(r, v); i.name = t.value.trim() || i.name; } else if (k === 'key') r.key = t.checked; else if (k === 'only') r.only = !!t.value; else if (k === 'aw' || k === 'ah') r[k] = Math.min(3000, Math.max(20, +t.value || AREA[+(k === 'ah')])); else r[k] = +t.value; }); });
+    $('rside').addEventListener('change', e => { e.stopPropagation(); const [k, v] = (e.target.dataset.s || '').split(':'), t = e.target; if (!k) return; edit(r => { if (k === 'name') { const i = ink(r, v); i.name = t.value.trim() || i.name; } else if (k === 'key') r.key = t.checked; else if (k === 'only') r.only = !!t.value; else if (k === 'show') r.show = t.checked; else if (k === 'aw' || k === 'ah') r[k] = Math.min(3000, Math.max(20, +t.value || AREA[+(k === 'ah')])); else r[k] = +t.value; }); });
     const turn = d => { const n = A.J.cur + d; if (n >= 0 && n < A.J.pl.sheets.length) { A.J.cur = n; draw(); } };
     $('rtools').addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (!b) return; const [k, v] = b.dataset.r.split(':'); if (k === 'prev') turn(-1); if (k === 'next') turn(1); if (k === 'of') { look.of = v; tools(cfg()); paint(); } if (k === 'body' || k === 'cover') { look.cover = k === 'cover'; A.go('riso'); } });
     $('rtools').addEventListener('change', e => { e.stopPropagation(); const [k, v] = e.target.dataset.r.split(':'); if (k === 'sheet') { A.J.cur = +e.target.value; draw(); } if (k === 'see') { look[v] = e.target.checked; paint(); } });
@@ -295,7 +302,7 @@
       strip(r, P); side(r, P);
     });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'riso' && A.J.pl) view(cfg(), plan(cfg())); }, 250); });
-    return { draw, save, get cover() { return look.cover; } };
+    return { draw, save, inksAt, press, get cover() { return look.cover; } };
   }
 
   const GUIDE = `<div class="rgh"><h3>리소로 찍는다는 것</h3><button type="button" class="round" id="rgx" aria-label="설명 닫기" title="닫기">×</button></div>

@@ -34,6 +34,13 @@ const near = (a, b, e, m = '') => a.forEach((v, i) => A(Math.abs(v - b[i]) <= e,
   r = await X.apply(L, await sample({ alpha: true }), { color: 'coated', x: 'x4', decode }); A.deepEqual(r.why, []); r = await X.apply(L, await sample({ alpha: true }), { color: 'coated', x: 'x1a', decode }); A.deepEqual(r.why, ['투명한 이미지나 효과']); q = await look(r.data); A(!q.d.catalog.get(N.of('OutputIntents'))); A(X.said(r).includes('PDF/X'));
   r = await X.apply(L, await sample(), { color: 'coated', x: 'x1a', decode: async () => { throw 0; } }); A.equal(r.left, 1); A.equal(r.why.length, 1);
 
+  // 별색 판(spot.js)을 나눈 뒤에 바꾼다. 별색 판은 이름 그대로 남고 나머지만 CMYK가 된다. 겹쳐 찍는 별색은 X-4만 된다
+  const Sp = require('../app/spot.js'), neon = { p: [1, .4, .8], y: [1, 1, 0], c: [0, .8, 1] }, rule = (v, to, name) => ({ from: { k: 'rgb', v }, to, tint: true, on: true, name });
+  const one = await PDFDocument.create(), pg = one.addPage([100, 100]); pg.drawRectangle({ x: 0, y: 0, width: 50, height: 50, color: L.rgb(1, 0, 0) }); pg.drawRectangle({ x: 50, y: 0, width: 50, height: 50, color: L.rgb(0, 0, 1) }); pg.drawRectangle({ x: 0, y: 50, width: 50, height: 50, color: L.rgb(0, .5, 0) }); const raw = await one.save();
+  const inks = async (to, x) => { const s = await Sp.apply(L, raw, Sp.live([rule([1, 0, 0], to, 'PANTONE Test 1 C')], 'fs2', neon)), v = await X.apply(L, s.data, { color: 'uncoated', x, decode }), q = await look(v.data); return { v, q, all: q.d.context.enumerateIndirectObjects().map(o => String(o[1])).join('\n') }; };
+  for (const x of ['', 'x4', 'x1a']) { const { v, q, all } = await inks({ n: 'Test 1 C', lab: [50, 60, -20] }, x); A.deepEqual(v.why, [], x); A(/Separation/.test(all), x); A(/ scn/.test(q.text)); A(!/\brg\b/.test(q.text)); A.equal((q.text.match(/ k /g) || []).length, 2); if (x) A(/\[ \/Separation \S+ \/DeviceCMYK/.test(all), x); }
+  { const mix = { n: 'FM80 C10', neon: { p: .8 }, cmyk: [.1, 0, 0, 0] }, a = await inks(mix, 'x4'), b = await inks(mix, 'x1a'); A.deepEqual(a.v.why, []); A(/DeviceN/.test(a.all)); A.deepEqual(b.v.why, ['겹쳐 찍는 별색']); }
+
   // 작업 색은 책에 남고, 모르는 값과 옛 책은 RGB다
   const e = K.exampleBook('2026-12-28'); A(!('space' in K.clean(JSON.parse(JSON.stringify(e))))); A.equal(K.clean({ ...e, space: 'uncoated' }).space, 'uncoated'); A(!('space' in K.clean({ ...e, space: 'x' })));
 

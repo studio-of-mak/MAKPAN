@@ -11,7 +11,7 @@ const BIND = [
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
   tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '', cvUse: 'auto', cvId: 'note', cvAuthor: '', cvPub: '', cvInk: '', cvLook: '',
-  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5, spcols: 0, spguide: false };
+  cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showPress: true, showGuides: true, mgrid: 'none', mstep: 5, spcols: 0, spguide: false };
 
 
 /* ---------- 책 ---------- */
@@ -33,7 +33,7 @@ const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in
 function bind(b) { B = b; st = B.set = settings(B.set); store.cur = B.id; }
 bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 // 보기 상태(탭, 크기)는 되돌리기에 넣지 않는다
-const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showGuides', 'mgrid', 'mstep', 'spcols', 'spguide'];
+const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showPress', 'showGuides', 'mgrid', 'mstep', 'spcols', 'spguide'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
@@ -255,7 +255,7 @@ function syncRadios() {
   for (const k in now) for (const i of document.getElementsByName(k)) i.checked = i.value === now[k];
   $('bodybox').hidden = isCover(); $('coverwrap').hidden = !isCover();
   $('others').value = H.PAPERS.some(p => !p.group && p.id === now.paper) ? now.paper : '';
-  $('custom').hidden = st[paperKey()] !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags']) $(k).checked = st[k]; $('zoom').value = st.zoom;
+  $('custom').hidden = st[paperKey()] !== 'custom'; $('cw').value = st.cw; $('ch').value = st.ch; shapeSheet(); for (const k of ['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags', 'showPress']) $(k).checked = st[k]; $('zoom').value = st.zoom;
 }
 
 const firstPage = () => J.src[(J.list.find(Boolean) || 1) - 1];
@@ -332,7 +332,7 @@ function update() {
   $('save').disabled = ['body', 'cover'].includes(st.tab) && !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
-  if (st.tab === 'stock') queueMicrotask(() => (spotUI.on() ? spotUI : stock).draw());
+  if (st.tab === 'stock') queueMicrotask(() => stock.draw()); if (st.tab === 'spot') queueMicrotask(() => spotUI.draw());
   J.cur = Math.min(J.cur, J.pl.sheets.length - 1);
   drawFields(); drawChips(); drawOver(); if (!isCover()) drawFlow(); if (hasBook()) drawGrid(); else drawActs(); draw(); if (st.tab === 'fx') drawFx(); if (st.tab === 'pages') drawParts(); if (st.tab === 'view3d') show3d(); if (st.tab === 'spread') drawSpreads();
   if (st.tab === 'riso') riso.draw();
@@ -374,6 +374,21 @@ async function thumb(no, px = 0, raw = false) { // raw: 종이·별색과 리소
   })(J.js, J.src[no - 1]).catch(() => { box0.delete(k); return null; }));
   return box0.get(k);
 }
+/* 종이에 찍은 쪽. 종이, 별색, 리소에서 정한 것이 그대로 들어간다. thumb과 같은 꼴을 돌려준다. at은 자리 번호나 표지 자리 */
+const pressed = new WeakMap(), pressing = () => st.showPress && (st.tab === 'body' || st.tab === 'cover');
+/* 그 자리의 종이: 종이 화면에서 장마다 정한 것, 가공에 적은 이름, 본문 종이 차례 */
+function sheetPaper(at, cov = isCover()) {
+  const S = B.stock || HKStock.fresh(), b = st.binding; if (cov) return (b === 'nup' ? false : S.own === '' ? b === 'perfect' || b === 'sewn' : S.own) ? S.cover : S.body;
+  const nup = b === 'nup', n = HKStock.leafMap(S, spots, nup).get(HKStock.leafOf(at, nup)); if (n !== undefined) return S.leaves[n].paper;
+  const p = paperAt(at); return p && HKStock.guess(`${p.note} ${p.k.name}`) || S.body;
+}
+async function pressThumb(no, px, at) {
+  const W = J, cov = isCover(), size = FINE.find(f => f >= px * .95) || FINE.at(-1), paper = sheetPaper(at, cov), inks = riso.inksAt(at, cov), k = [W.sigs ? W.sigs[no - 1] : thumbKey(no), size, JSON.stringify(paper), inks.join(), inks.length ? JSON.stringify(B.riso) : '', spotUI.sign()].join('|');
+  const own = W.sigs ? planThumbs : W.thumbs; let box = pressed.get(own); if (!box) pressed.set(own, box = new Map()); if (box.has(k)) { const v = box.get(k); box.delete(k); box.set(k, v); return v; }
+  for (const q of [...box.keys()].slice(0, Math.max(0, box.size - 160))) box.delete(q);
+  const run = pressed.line = (pressed.line || Promise.resolve()).then(async () => { const s = W.src[no - 1], m = 5, c = await spotUI.art(W, s, { k: Math.min(12 * H.MM, size / Math.max(s.w, s.h)), m, paper, inks }); return { url: c.toDataURL('image/jpeg', size > FINE[0] ? .92 : .85), w: s.w + 2 * m, h: s.h + 2 * m }; }).catch(e => { console.warn(e); box.delete(k); return null; });
+  box.set(k, run); return run;
+}
 const hasBook = () => !isCover() && st.binding !== 'nup';
 /* 읽는 순서의 펼침면: 첫 쪽과 마지막 쪽은 혼자, 나머지는 둘씩 */
 function spreads() {
@@ -404,7 +419,7 @@ function drawGrid() {
   const page = i => {
     const g = grid[i], it = g.own?.item, t = it && K.TYPES[it.type], head = it && (!g.own.k || (i && grid[i - 1].own?.item !== it)), has = g.no && st.showImage && (!J.isSample || J.full[g.no - 1]);
     const text = g.f === null ? '채움 빈 쪽' : !g.no ? '빈 쪽' : it ? `${t[1]} ${it.name}` : '여분';
-    return `<button type="button" draggable="${g.f !== null}" class="pg ${sideOf(i)}${g.no ? '' : ' none'}${has ? ' has' : ''}${picks.has(i) ? ' pick' : ''}" data-p="${i}" aria-pressed="${picks.has(i)}" aria-label="${i + 1}쪽, ${esc(text)}"${it ? ` data-item="${it.id}"` : ''}><span class="im" data-no="${has ? g.no : 0}"></span>${boxes(i)}${it ? `<i class="ix" style="--k:${t[0]}"></i>` : ''}${head ? `<span class="tt"><span>${esc(it.name)}</span></span>` : ''}${it ? `<span class="step s${it.status}"></span>` : ''}${pageFx(i)}<b>${g.label || `<s>${i + 1}</s>`}${st.showMaster && it ? `<u>${K.letter(B, K.masterOf(B, it, g.own.k))}</u>` : ''}</b></button>`;
+    return `<button type="button" draggable="${g.f !== null}" class="pg ${sideOf(i)}${g.no ? '' : ' none'}${has ? ' has' : ''}${picks.has(i) ? ' pick' : ''}" data-p="${i}" aria-pressed="${picks.has(i)}" aria-label="${i + 1}쪽, ${esc(text)}"${it ? ` data-item="${it.id}"` : ''}><span class="im" data-no="${has ? g.no : 0}" data-at="${i}"${pressing() ? ` style="background:${sheetPaper(i).color}"` : ''}></span>${boxes(i)}${it ? `<i class="ix" style="--k:${t[0]}"></i>` : ''}${head ? `<span class="tt"><span>${esc(it.name)}</span></span>` : ''}${it ? `<span class="step s${it.status}"></span>` : ''}${pageFx(i)}<b>${g.label || `<s>${i + 1}</s>`}${st.showMaster && it ? `<u>${K.letter(B, K.masterOf(B, it, g.own.k))}</u>` : ''}</b></button>`;
   };
   const line = (i, over) => `<span class="ln${mark[i].turn ? ' dot' : ''}${mark[i].first ? ' first' : ''}">${mark[i].first ? `<em>${name(i)}</em>` : over ? `<em class="mid">${over}</em>` : ''}</span>`;
   const rtl = st.direction === 'rtl';
@@ -419,10 +434,11 @@ function drawGrid() {
   watch = new IntersectionObserver(es => es.forEach(async e => {
     if (!e.isIntersecting) return;
     const el = e.target, no = +el.dataset.no; watch.unobserve(el);
-    const im = await thumb(no, Math.max(el.clientWidth, el.clientHeight) * devicePixelRatio); if (!im || !el.isConnected) return;
+    const px = Math.max(el.clientWidth, el.clientHeight) * devicePixelRatio, show = im => { if (!im || !el.isConnected) return;
     // 미리보기 그림에는 사방 5mm가 더 들어 있다. 재단 크기만 보이게 그만큼 밀어낸다
     const p = J.src[no - 1]; if (!p) return;
-    el.innerHTML = `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">`;
+    el.innerHTML = `<img alt="" src="${im.url}" style="width:${im.w / p.w * 100}%;height:${im.h / p.h * 100}%;left:${-(im.w - p.w) / 2 / p.w * 100}%;top:${-(im.h - p.h) / 2 / p.h * 100}%">`; };
+    show(await thumb(no, px)); if (pressing()) show(await pressThumb(no, px, +el.dataset.at));
   }), { root: matchMedia('(max-width:1000px)').matches ? null : G, rootMargin: '300px' }); const top = G.scrollTop, left = G.scrollLeft;
   G.querySelectorAll('.im').forEach(el => { if (+el.dataset.no) watch.observe(el); });
   G.scrollTop = top; G.scrollLeft = left; G.className = `${st.showText ? 'txt ' : ''}${st.showStep ? 'stp' : ''}`; drawActs();
@@ -454,16 +470,19 @@ const sheetOf = i => J.pl.sheets.findIndex(s => s.sides.some(d => d.cells.some(c
 let placed = null; // 지금 판에 앉힌 쪽들. 창 크기가 바뀌면 다시 선명하게 그린다
 async function put(T, my) {
   placed = [T, my];
-  const lay = (im, [id, no, c, cx, cy]) => { const g = $(id), z = H.fitScale(o, J.src[no - 1], c); if (im && g) g.innerHTML = `<image href="${im.url}" x="${cx - im.w * z / 2}" y="${cy - im.h * z / 2}" width="${im.w * z}" height="${im.h * z}" transform="rotate(${c.rot || 0} ${cx} ${cy})"/>`; };
+  const at = c => isCover() ? c.slot || (c.page === J.cover?.slots.frontIn ? 'frontIn' : 'front') : c.page - 1, lay = (im, [id, no, c, cx, cy]) => { const g = $(id), z = H.fitScale(o, J.src[no - 1], c); if (im && g) g.innerHTML = `<image href="${im.url}" x="${cx - im.w * z / 2}" y="${cy - im.h * z / 2}" width="${im.w * z}" height="${im.h * z}" transform="rotate(${c.rot || 0} ${cx} ${cy})"/>`; };
   for (const t of T) { if ($(t[0])?.childElementCount) continue; const im = await thumb(t[1]); if (my !== job) return; lay(im, t); }
   for (const t of T) {
     const [id, no, c] = t, m = $(id)?.getScreenCTM(), p = J.src[no - 1]; if (!m || !p) continue;
     const px = Math.hypot(m.a, m.b) * Math.max(p.w, p.h) * H.fitScale(o, p, c) * devicePixelRatio; if (px <= FINE[0]) continue;
     const im = await thumb(no, px); if (my !== job) return; lay(im, t);
   }
+  if (pressing()) for (const t of T) { const [id, no, c] = t, m = $(id)?.getScreenCTM(), p = J.src[no - 1]; if (!m || !p) continue; const im = await pressThumb(no, Math.hypot(m.a, m.b) * Math.max(p.w, p.h) * H.fitScale(o, p, c) * devicePixelRatio, at(c)); if (my !== job) return; lay(im, t); }
 }
 let resized = 0; addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (placed && placed[1] === job) put(...placed); }, 250); });
 const caption = (mark, text, nums) => `<figcaption><i class="dot">${mark}</i><small>${text}</small><b>${nums.map(n => String(n).padStart(2, '0')).join('.')}</b></figcaption>`;
+/* 판 바탕의 종이 색. 한 판에 종이가 섞이면 가장 많은 것 */
+function ground(sh) { const n = new Map(); for (const s of sh.sides) for (const c of s.cells) if (isCover() || c.page) { const v = sheetPaper(isCover() ? 'front' : c.page - 1).color; n.set(v, (n.get(v) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '#fff'; }
 async function draw() {
   const my = ++job, sh = J.pl.sheets[J.cur], T = [], before = J.pl.sheets.slice(0, J.cur).reduce((a, x) => a + x.sides.length, 0);
   $('stage').dataset.view = hasBook() ? st.view : 'plates'; $('viewbox').hidden = $('gridtools').hidden = !hasBook();
@@ -477,10 +496,10 @@ async function draw() {
       const id = `c${si}-${i}`, no = c.page && J.list[c.page - 1], lab = isCover() ? no : grid[c.page - 1]?.label, cx = c.x + c.w / 2, cy = Y(c.y + c.h / 2), z = Math.min(c.w, c.h);
       if (no) T.push([id, no, c, cx + c.shift, cy]);
       const [x, y, w, h] = c.clip;
-      let art = '';
+      let art = pressing() ? `<rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}" fill="${sheetPaper(isCover() ? 'front' : c.page - 1).color}"/>` : ''; const mult = pressing() ? ' style="mix-blend-mode:multiply"' : '';
       if (c.paint) {
-        if (c.paint.bg) art += `<rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}" fill="${rgb(c.paint.bg)}"/>`;
-        if (c.paint.text) art += `<image href="${drawSpine(c.w, c.h, Math.min(8, 1600 / c.h), rgb(c.paint.fg)).toDataURL()}" x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" preserveAspectRatio="none"/>`;
+        if (c.paint.bg) art += `<rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}" fill="${pressing() && spotUI.dye(c.paint.bg) || rgb(c.paint.bg)}"${mult}/>`;
+        if (c.paint.text) art += `<image href="${drawSpine(c.w, c.h, Math.min(8, 1600 / c.h), pressing() && spotUI.dye(c.paint.fg) || rgb(c.paint.fg)).toDataURL()}" x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" preserveAspectRatio="none"${mult}/>`;
       }
       return `${art}<clipPath id="${id}k"><rect x="${x}" y="${Y(y + h)}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#${id}k)"><g id="${id}"></g></g>
         <rect x="${c.x}" y="${Y(c.y + c.h)}" width="${c.w}" height="${c.h}" fill="none" stroke="#222" ${open.includes(c.page - 1) ? `stroke-width="${t * 5}"` : `stroke-opacity=".45" stroke-width="${t * .7}"`}/>
@@ -488,8 +507,8 @@ async function draw() {
     }).join('') + side.cells.map(c => cellTags(c, si % 2 === 1)).join('');
     const reg = m.reg.map(([x, y]) => `<circle cx="${x}" cy="${Y(y)}" r="1.5"/>${line([x - 2.3, y, x + 2.3, y])}${line([x, y - 2.3, x, y + 2.3])}`).join('');
     const up = sh.tumble && side.key === 'BACK' ? ` transform="rotate(180 ${sh.W / 2} ${sh.H / 2})"` : '';
-    const grip = o.gripper ? `<rect x="0" y="${sh.H - o.gripper}" width="${sh.W}" height="${o.gripper}" fill="#ececec"/>` : '';
-    return `<figure>${caption(side.name[0], `${sh.label} ${side.name}`, [before + si + 1, J.pl.plates])}<div class="mat"><svg viewBox="0 0 ${sh.W} ${sh.H}" role="img" aria-label="${sh.label} ${side.name}, ${side.cells.map(c => !c.page || !J.list[c.page - 1] ? '빈 쪽' : isCover() ? J.list[c.page - 1] : grid[c.page - 1].label || c.page).join(', ')}"><rect width="${sh.W}" height="${sh.H}" fill="#fff"/><g${up}>${grip}${cells}
+    const grip = o.gripper ? `<rect x="0" y="${sh.H - o.gripper}" width="${sh.W}" height="${o.gripper}" fill="#000" opacity=".08"/>` : '';
+    return `<figure>${caption(side.name[0], `${sh.label} ${side.name}`, [before + si + 1, J.pl.plates])}<div class="mat"><svg viewBox="0 0 ${sh.W} ${sh.H}" role="img" aria-label="${sh.label} ${side.name}, ${side.cells.map(c => !c.page || !J.list[c.page - 1] ? '빈 쪽' : isCover() ? J.list[c.page - 1] : grid[c.page - 1].label || c.page).join(', ')}"><rect width="${sh.W}" height="${sh.H}" fill="${pressing() ? ground(sh) : '#fff'}"/><g${up}>${grip}${cells}
       <g stroke="#111" stroke-width="${t}" fill="none">${m.crop.map(line).join('')}${reg}<g stroke="#222" stroke-dasharray="1.6 1">${m.fold.map(line).join('')}</g></g>${m.bars.map(b => `<rect x="${b[0]}" y="${Y(b[1] + b[3])}" width="${b[2]}" height="${b[3]}" fill="#111"/>`).join('')}</g></svg></div></figure>`;
   }).join('');
   put(T, my);
@@ -1172,7 +1191,8 @@ const tagOf = m => { const k = kindOf(m); return { name: k.name, color: k.color 
 const isPaper = k => k.sort === '종이';
 function paperAt(i) {
   const at = j => { const m = B.marks.find(m => spots.get(m.t) === j && isPaper(kindOf(m))); return m && { k: kindOf(m), note: m.note }; }, k = at(i); if (k) return { ...k, back: false };
-  const b = st.binding === 'nup' ? null : at(i ^ 1); return b ? { ...b, back: true } : null;
+  const nup = st.binding === 'nup', b = nup ? null : at(i ^ 1); if (b) return { ...b, back: true };
+  const n = HKStock.leafMap(B.stock, spots, nup).get(HKStock.leafOf(i, nup)); if (n === undefined) return null; const p = B.stock.leaves[n].paper; return { k: { name: `${HKStock.nameOf(p)} ${p.gsm}g`, color: '', sort: '종이' }, note: '', back: false, leaf: true }; // 종이 화면에서 장마다 정한 것
 }
 function paperSvg(p, x, y, w, h) {
   const f = Math.min(Math.max(Math.min(w, h) * .115, 5), h * .11), g = Math.min(w, h) * .055, id = `pp${++paperSvg.n}`, name = (p.note || p.k.name) + (p.back ? ' 뒷면' : ''), n = [...name].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? .95 : .4), 0), z = Math.min(f, w * .88 / n);
@@ -1184,7 +1204,7 @@ function cellTags(c, inside) {
   const cy = J.pl.sheets[J.cur].H - (c.y + c.h / 2);
   if (!isCover()) {
     if (!c.page) return ''; const i = c.page - 1, p = paperAt(i);
-    return (p ? paperSvg(p, c.x, cy - c.h / 2, c.w, c.h) : '') + tagSvg([...B.marks.filter(m => spots.get(m.t) === i && !isPaper(kindOf(m))).map(tagOf)], c.x + c.w / 2, cy, c.w, c.h) + SL.plate(i, { x: c.x, y: cy - c.h / 2, w: c.w, h: c.h, rot: c.rot }, firstPage());
+    return (p && !p.leaf ? paperSvg(p, c.x, cy - c.h / 2, c.w, c.h) : '') + tagSvg([...(p?.leaf ? [{ name: p.k.name, color: 'white', slip: true }] : []), ...B.marks.filter(m => spots.get(m.t) === i && !isPaper(kindOf(m))).map(tagOf)], c.x + c.w / 2, cy, c.w, c.h) + SL.plate(i, { x: c.x, y: cy - c.h / 2, w: c.w, h: c.h, rot: c.rot }, firstPage());
   }
   const on = slot => B.marks.filter(m => coverSlot(m.t) === slot).map(tagOf);
   if (c.slot) return c.w < 30 ? tagSvg(on(c.slot), c.x + c.w / 2, cy, c.h * .8, 0, 90, 9) : tagSvg(on(c.slot), c.x + c.w / 2, cy, c.w, c.h);
@@ -1196,7 +1216,7 @@ function cellTags(c, inside) {
 function pageFx(i) {
   const l = B.marks.filter(m => spots.get(m.t) === i && !isPaper(kindOf(m))), p = paperAt(i), { w, h } = firstPage(), slips = st.showTags ? SL.page(i, w, h, true) : '';
   if (!st.showTags || !(l.length || slips || p)) return '';
-  return (p ? `<span class="pap ${cv(p.k.color)}" title="${esc([p.k.name + (p.back ? ' 뒷면' : ''), p.note].filter(Boolean).join(', '))}"><b>${esc(p.note || p.k.name)}</b></span>` : '') + (l.length ? `<span class="fx" title="${esc(l.map(m => kindOf(m).name).join(', '))}">${l.slice(0, 6).map(m => `<i class="${cv(kindOf(m).color)}"></i>`).join('')}</span>` : '')
+  return (p?.leaf ? `<span class="plf">${esc(p.k.name)}</span>` : p ? `<span class="pap ${cv(p.k.color)}" title="${esc([p.k.name + (p.back ? ' 뒷면' : ''), p.note].filter(Boolean).join(', '))}"><b>${esc(p.note || p.k.name)}</b></span>` : '') + (l.length ? `<span class="fx" title="${esc(l.map(m => kindOf(m).name).join(', '))}">${l.slice(0, 6).map(m => `<i class="${cv(kindOf(m).color)}"></i>`).join('')}</span>` : '')
     + slips;
 }
 function markPicks(kind) {
@@ -1963,7 +1983,7 @@ async function take(f) {
   if (photo.isImage(f)) return photo.take([f]);
   if (/\.json$/i.test(f.name)) return bring(f);
   if (/\.(ttf|otf|ttc|otc|woff2?)$/i.test(f.name)) return addFont(f);
-  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
+  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'spot') go2('spot'); return stock.bring([f]); }
   if (/\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name)) return bringText(f);
   if (!$('shelf').hidden) $('shelf').hidden = true;
   const W = st.tab === 'cover' ? jobs.cover : jobs.body, mine = jobs, id = B.id;
@@ -2012,7 +2032,7 @@ async function toInDesign() {
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
     const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!l.fn && !tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
-    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf), spots: await spotUI.ready() };
+    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf), spots: await spotUI.plates() };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
     if (B.marks.length || B.inserts.length) pack.push([`${name}/가공 목록.txt`, '\ufeff' + fxText()]);
@@ -2063,7 +2083,7 @@ function setSpace(v) { if (v === 'load') { drawSpace(); iccFor = 'book'; return 
 function drawSpace() { $('space').innerHTML = opt(spaceOpts('RGB'), spaceOf()); }
 $('space').onchange = e => { e.stopPropagation(); setSpace(e.target.value); };
 /* 별색까지 넣은 PDF의 남은 RGB를 CMYK로 바꾸고 PDF/X의 형식을 갖춘다 */
-async function pressed(data, say = () => {}) {
+async function toPress(data, say = () => {}) {
   await pressReady; const color = inkNow(); if (color === 'keep') return data; say('색을 CMYK로 바꾸는 중'); const r = await HKPress.apply(PDFLib, data, { color, x: inks.x, mine: inks.icc, title: B.title, onProgress: p => say(`색을 CMYK로 바꾸는 중 ${Math.round(p * 100)}%`) }), l = inks.last;
   inks.last = l ? { images: l.images + r.images, colors: l.colors + r.colors, left: l.left + r.left, why: [...new Set([...l.why, ...r.why])] } : { images: r.images, colors: r.colors, left: r.left, why: r.why }; return r.data;
 }
@@ -2129,7 +2149,7 @@ async function outPdf(S, onProgress, ink) {
   if (ink) for (const s of S) s.over = await inkOver(s);
   await loadFace('pl'); await loadFace('plb');
   const data = await HKOut.write(PDFLib, fontkit, out.kind === 'map' ? J.doc : await finalDoc(), S, { title: B.title, fonts: [faces.get('pl').bytes, faces.get('plb').bytes], onProgress, at: i => { const no = grid[i].no, src = no ? J.src[no - 1] : null; return { src, texts: src && !src.rot ? stampAt({ page: i + 1, w: src.w, h: src.h }).map(q => ({ ...q, cmyk: T.inkCmyk(q.ink) })) : [] }; } });
-  const done = out.kind === 'map' ? data : await spotUI.apply(data); return prints(out.kind) ? pressed(done, t => { $('outnote').textContent = t; }) : done;
+  const done = out.kind === 'map' ? data : await spotUI.apply(data); return prints(out.kind) ? toPress(done, t => { $('outnote').textContent = t; }) : done;
 }
 /* PDF를 쪽마다 그림으로. 도련 없이 만든 PDF라 쪽 전체를 그린다 */
 async function shoot(bytes, dpi, type, each, tone) {
@@ -2143,7 +2163,7 @@ async function shoot(bytes, dpi, type, each, tone) {
 const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: HKNote.plain(B, i, i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) })) })) }));
 /* 펼친 표지 파일: PDF 하나, 또는 면마다 그림 하나 */
 async function coverFiles(k, name, mime, say) {
-  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); f.bytes = await spotUI.apply(f.bytes); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, await pressed(f.bytes, say)]];
+  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); f.bytes = await spotUI.apply(f.bytes); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, await toPress(f.bytes, say)]];
   const l = []; await shoot(f.bytes, +out.dpi, mime[k], (b, i, n) => { l.push([`${name}_표지_펼침${n > 1 ? i ? '_안쪽' : '_바깥쪽' : ''}.${b[0] === 0x89 ? 'png' : k}`, b]); }); return l;
 }
 async function runOut() {
@@ -2195,7 +2215,7 @@ document.addEventListener('click', e => { if (e.target.closest?.('.idml')) toInD
 /* 지금 보는 판(내지 또는 표지)을 PDF로 */
 async function plateFile(onProgress, say) {
   const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
-  return { name, plates, data: await pressed(await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)), say) };
+  return { name, plates, data: await toPress(await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)), say) };
 }
 /* 인쇄판과 표지 화면에서는 앉힌 판을 바로 저장하고, 다른 화면에서는 인쇄소에 보낼 낱쪽을 고른 채 내보내기 창을 연다 */
 $('save').onclick = () => ['body', 'cover', 'riso'].includes(st.tab) ? plateNow() : openOut('pages');
@@ -2235,7 +2255,11 @@ if (vault) {
 const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: {} };
 let wideNow = '', v3 = null;
 /* 3D로 보기. 책이 바뀔 때마다 update()가 부른다. 책을 읽는 일은 view3d.js가 한다 */
-function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
+const inPrint = {
+  paper: (at, cov) => sheetPaper(at, cov), art: (W, at, k, where, cov) => spotUI.art(W, at, { k, paper: sheetPaper(where, cov), inks: riso.inksAt(where, cov), bare: !B.stock?.under }), dye: v => spotUI.dye(v), get under() { return !!B.stock?.under; }, inks: (at, cov) => riso.inksAt(at, cov),
+  sign: () => JSON.stringify([spotUI.sign(), B.stock?.body, B.stock?.cover, B.stock?.own, B.stock?.leaves, B.riso])
+};
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, press: inPrint, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }
@@ -2464,7 +2488,7 @@ document.addEventListener('change', e => {
   else if (k.startsWith('slot-')) { const m = { ...st.cSlots }; if (t.value === '') delete m[k.slice(5)]; else m[k.slice(5)] = +t.value; st.cSlots = m; }
   else if (t.id === 'cw' || t.id === 'ch') st[t.id] = t.value ? Math.min(3000, Math.max(50, +t.value)) : st[t.id];
   else if (/^spine(Ink|Bg)-\d$/.test(k)) { const [q, i] = k.split('-'), a = cmyk(st[q]) || [0, 0, 0, 0]; a[i] = Math.min(100, Math.max(0, +t.value || 0)); st[q] = a.join(' '); }
-  else if (['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags'].includes(t.id)) { st[t.id] = t.checked; }
+  else if (['numbers', 'showImage', 'showText', 'showStep', 'showMaster', 'showTags', 'showPress'].includes(t.id)) { st[t.id] = t.checked; }
   else if (AUTOS.some(a => a[0] === k)) {
     const set = { ...st[setKey()] }, kind = AUTOS.find(a => a[0] === k)[3];
     if (t.value === '') delete set[k];
@@ -2533,10 +2557,10 @@ function offerUpdate(u) {
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
 const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
   book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px, true)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px, true)),
-  cover: () => jobs.cover.isSample ? [] : coverSeats() });
-/* 표지에서 볼 쪽들. 템플릿으로 만든 표지는 별색 판에서만 본다 */
+  spot: { draw: () => spotUI.draw(), views: () => spotUI.views(), ready: () => spotUI.ready(), show: id => spotUI.show(id), paintTo: (...a) => spotUI.paintTo(...a) }, where: () => spots, tok: i => grid[i]?.tok, sigs: () => sigs(), cover: () => coverSeats() });
+/* 표지에서 볼 쪽들 */
 function coverSeats() { const c = jobs.cover; if (!c.doc || noCover() || (c.isSample && !cvOn())) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); }
-const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, INK: T.INK, stock, esc, opt, hint, update: () => update(), name: pageName, list: () => jobs.body.list, cover: coverSeats, draw: () => update(),
+const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, INK: T.INK, stock, riso: () => riso, pick: HKPick, esc, opt, hint, update: () => update(), name: pageName, list: () => jobs.body.list, cover: coverSeats, draw: () => update(),
   book: () => { const s = jobs.body.src[0] || B; return { w: s.w, h: s.h }; }, ready: async () => { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); } });
 
 if (window.harikomiApp) {

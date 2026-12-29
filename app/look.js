@@ -69,6 +69,8 @@ td{border-top:0}.tb{margin-bottom:34px}.th{padding:0 0 4px;border-bottom:1px sol
 @media(min-width:1001px){
 main{grid-row:2}.pane{padding-bottom:40px}aside{padding-bottom:40px}#stagebox,#mpane,[data-writing] #textpane{padding-bottom:8px!important}:is([data-tab=text]:not([data-writing]),[data-tab=plan]) #right{padding:20px 20px 18px;border-top:1px solid var(--line)}
 /* 차례: 아이콘 없이 글자만. 지금 있는 묶음만 펼친다 */
+/* Mac 앱은 #rail이 창을 끄는 자리라, 누르는 묶음 이름은 빼 둔다 */
+.app #mode h2{-webkit-app-region:no-drag}
 #rail{padding:0 0 12px}#shelfbtn:focus-visible{outline-offset:-6px}#shelfbtn{height:var(--head);min-height:var(--head);margin:0 0 14px;padding:0 0 0 24px;font-size:14px;font-weight:500}.app:not(.full) #shelfbtn{height:36px;min-height:36px}#rail svg,#rail #mode svg{display:none}
 #mode{position:relative;align-content:start}.grpm{margin:0;padding:0 0 6px;border:0}.grpm h2{margin:0;padding:0 0 0 24px;font-size:14px;line-height:32px;font-weight:400;color:var(--mute);cursor:pointer}.grpm h2:hover,.grpm.now h2{color:var(--ink)}.grpm.now{padding-bottom:18px}.grpm.now h2{font-weight:500}
 #mode label{min-height:29px;margin:0;padding:0 0 0 38px;font-size:14px}#mode label::before,#mode label:has(:checked)::before,#mode label:hover::before{display:none}#mode label:has(:checked){font-weight:400;color:var(--ink)}html:not([data-menudrag]) #mode .grpm:not(.now) label{display:none}

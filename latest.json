@@ -1,9 +1,9 @@
 {
- "version": "3.1.1",
+ "version": "3.1.2",
  "shell": "1.1.0",
- "notes": "숫자 칸을 누른 채 위아래로 끌어 값을 올리고 내리기. ⇧ 10씩, ⌥ 잘게, esc로 취소. 끄기는 쓰는 법 창 맨 아래",
+ "notes": "Mac 앱에서 왼쪽 메뉴의 조판, 인쇄, 스튜디오가 눌리지 않던 것을 고쳤습니다.",
  "files": {
-  "index.html": "28632bfcb35ca58a7b4d6a0da2f1805facbebfdf831924defaf2382e6894b667",
+  "index.html": "73b5c4a3c612ba5c99b0add8fe9939e7696edc5b1870ed86ebb2e782d823ee8f",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

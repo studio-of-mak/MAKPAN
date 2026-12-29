@@ -43,9 +43,9 @@
     let near = null; for (let d = 1; d <= total && near === null; d++) near = n - d > 0 && fits(n - d) ? n - d : n + d < total && fits(n + d) ? n + d : null;
     return { ok: false, near, why: how === 'between' ? '이 자리는 한 대의 안쪽이라 대와 대 사이가 아닙니다.' : how === 'center' ? '이 자리는 접지 한가운데가 아닙니다.' : '앞뒤 두 쪽이 같은 종이의 양면이라 그 사이에는 넣을 수 없습니다.' };
   }
-  function newBook(title, w, h, due = '', set = {}, tpl = 'book') {
+  function newBook(title, w, h, due = '', set = {}, tpl = 'book', rows = null) {
     if (!Object.hasOwn(LOOKS, tpl)) tpl = 'book';
-    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], riso: null, press: Spec.clean(), proof: Proof.clean(), masters: masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
+    return { tpl, id: id(), title, plan: '', memo: '', w, h, due, off: '', perPage: 600, set, stages: stages(), hue: 2, kinds: kinds(), marks: [], inserts: [], board: [], riso: null, press: Spec.clean(), proof: Proof.clean(), masters: rows ? fromPlan(w, h, tpl, rows) : masters(w, h, tpl), styles: [], flow: { plan: null, pdf: null, out: [] }, folio: { from: 1, start: 1, before: 'none' }, parts: OPEN[tpl]() };
   }
   /* 템플릿마다 처음 놓아 두는 차례 */
   const OPEN = {
@@ -118,10 +118,10 @@
      단행본: 얇은 고딕을 왼끝에 맞추고 들여쓰지 않으며, 좁은 여백에 넉넉한 행간, 바깥 아래에 크고 얇은 쪽번호 */
   /* 잡지는 진(zine)으로 합쳤다. old는 책장에서 고를 수 없고, 전에 잡지로 만든 책만 그대로 쓴다 */
   const LOOKS = {
-    book: { name: '단행본', note: '얇은 고딕 1단', size: [148, 210], binding: 'perfect', text: [10, 19], small: [9.5, 18], m: { t: 14, b: 15, i: 18, o: 14 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'plt', fs: 26, fi: 'k3', fx: 8, fy: 7 },
+    book: { name: '단행본', note: '얇은 고딕 1단 · 자유로운 판형', size: [148, 210], binding: 'perfect', text: [10, 19], small: [9.5, 18], m: { t: 14, b: 15, i: 18, o: 14 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'plt', fs: 26, fi: 'k3', fx: 8, fy: 7 },
     zine: { name: '진(zine)', note: '자유로운 판형', size: [148, 210], binding: 'saddle', text: [9.5, 16], small: [8.5, 14], m: { t: 9, b: 19, i: 12, o: 9 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ink: 'navy', ff: 'plt', fs: 44, fi: 'green', fx: 7, fy: 7 },
     mag: { old: true, name: '잡지', note: '3단 명조', size: [210, 297], binding: 'perfect', text: [9, 14.5], small: [8.5, 13.5], m: { t: 24, b: 22, i: 18, o: 15, c: 3, g: 5 }, font: 'nm', align: 'justify', brk: 'char', indent: 1, track: -4, hs: 98, ff: 'plb', fs: 9, fi: 'k', head: 'title', fx: 15, fy: 11 },
-    photo: { name: '사진집·도록', note: '도판 먼저, 글은 작게', size: [203.2, 254], binding: 'perfect', text: [9, 16.5], small: [8.5, 15.5], m: { t: 22, b: 22, i: 20, o: 82 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'pl', fs: 8, fi: 'k', fx: 12, fy: 11 },
+    photo: { name: '사진집·도록', note: '도판 먼저 · 자유로운 판형', size: [203.2, 254], binding: 'perfect', text: [9, 16.5], small: [8.5, 15.5], m: { t: 22, b: 22, i: 20, o: 82 }, font: 'pl', align: 'left', brk: 'word', indent: 0, track: -2, hs: 100, ff: 'pl', fs: 8, fi: 'k', fx: 12, fy: 11 },
   };
   /* 글 영역의 높이는 행간의 배수로 맞춰 마주 보는 두 쪽의 줄이 나란하게 한다 */
   const PT = 25.4 / 72;
@@ -140,6 +140,25 @@
     const y = half(h - 30 * h / 254), x = half(20 * w / 203.2); return master('도판과 캡션', w, h, { auto: ['plate', 'image'], size: 7.5, lead: 12, R: [{ x, y, w: half(w * .4), h: Math.min(16, h - y - 2) }] }, tpl);
   };
   const masters = (w, h, tpl = 'book') => [master('본문', w, h, { auto: ['front', 'text', 'back'] }, tpl), chapter(w, h, tpl), plain(w, h, tpl), ...(tpl === 'mag' ? [master('본문 2단', w, h, { m: { c: 2 } }, tpl)] : [])];
+  /* 책장에서 새 책을 만들 때 미리 짜는 마스터. 레이아웃(LAYS)과 쓰임(USES)을 고르면 그대로 마스터가 된다.
+     쓰임은 그 마스터가 저절로 쓰일 원고 종류. 속지용은 속표지·간지 같은 앞붙이, 내지용은 차례·판권 같은 뒤붙이 */
+  const LAYS = { one: '1단', two: '2단', three: '3단', title: '제목 자리', cap: '도판과 캡션', blank: '빈 판' };
+  const USES = { text: ['본문용', ['text']], title: ['제목용', ['title']], sub: ['속지용', ['front']], inner: ['내지용', ['back']], plate: ['도판용', ['plate', 'image']], '': ['정하지 않음', []] };
+  const PLANS = { book: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], zine: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], mag: [['본문', 'three', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], photo: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['도판과 캡션', 'cap', 'plate']] };
+  const plan = (tpl = 'book') => (PLANS[tpl] || PLANS.book).map(([name, lay, use]) => ({ name, lay, use }));
+  function layMaster(w, h, tpl, lay) {
+    if (lay === 'title') return chapter(w, h, tpl);
+    if (lay === 'blank') return master('', w, h, { folio: 'none', head: 'none', R: [] }, tpl);
+    if (lay === 'cap') { const y = half(h - 30 * h / 254), x = half(20 * w / 203.2); return master('', w, h, { size: 7.5, lead: 12, R: [{ x, y, w: half(w * .4), h: Math.max(4, Math.min(16, h - y - 2)) }] }, tpl); }
+    return master('', w, h, { m: { c: { two: 2, three: 3 }[lay] || 1 } }, tpl);
+  }
+  function fromPlan(w, h, tpl, rows) {
+    const ms = rows.slice(0, 26).map(p => { const m = layMaster(w, h, tpl, Object.hasOwn(LAYS, p.lay) ? p.lay : 'one'); m.name = String(p.name || '').trim().slice(0, 60) || '마스터'; m.auto = []; m.use = Object.hasOwn(USES, p.use) ? p.use : ''; return m; });
+    if (!ms.length) return masters(w, h, tpl);
+    const taken = new Set(); for (const m of ms) for (const t of USES[m.use][1]) if (!taken.has(t)) { m.auto.push(t); taken.add(t); }
+    const body = ms.find(m => m.use === 'text') || ms[0]; for (const t of ['front', 'text', 'back']) if (!taken.has(t)) { body.auto.push(t); taken.add(t); } // 정하지 않은 앞뒤붙이는 본문 마스터가 맡는다
+    return ms;
+  }
   /* 마스터를 기본 조판으로. 이름, 자동으로 쓸 원고, 안내선은 그대로 둔다 */
   function resetMaster(b, m) {
     const f = m.auto.includes('title') ? chapter : m.auto.length && m.auto.every(t => t === 'plate' || t === 'image') ? plain : (w, h, t) => master('', w, h, m.m.c === 2 && t === 'mag' ? { m: { c: 2 } } : {}, t), n = f(b.w, b.h, b.tpl);
@@ -340,7 +359,7 @@
     const W = num(x.w, 148, 20, 2000), Hh = num(x.h, 210, 20, 2000), ms = Array.isArray(x.masters) && x.masters.length ? x.masters.slice(0, 60).map(m => ({ v: m?.v === 2 ? 2 : 1, id: okId(m?.id), name: s(m?.name) || '마스터', auto: (Array.isArray(m?.auto) ? m.auto : []).filter(t => Object.hasOwn(TYPES, t)), mirror: m?.mirror !== false,
       m: { t: num(m?.m?.t, 20, 0, 900), b: num(m?.m?.b, 26, 0, 900), i: num(m?.m?.i, 20, 0, 900), o: num(m?.m?.o, 17, 0, 900), c: Math.round(num(m?.m?.c, 1, 1, 8)), g: num(m?.m?.g, 5, 0, 100) }, R: F(m?.R), L: F(m?.L), ...(Number.isFinite(m?.pad) ? { pad: num(m.pad, 0, 0, 100) } : {}), gd: (Array.isArray(m?.gd) ? m.gd : []).slice(0, 100).map(g => ({ a: g?.a === 'x' ? 'x' : 'y', v: num(g?.v, 0, 0, 2000), s: g?.s === 'L' ? 'L' : 'R' })),
       font: s(m?.font) || 'nm', size: num(m?.size, 10, 3, 200), lead: num(m?.lead, 17.5, 3, 400), track: num(m?.track, 0, -30, 100), indent: num(m?.indent, 1, 0, 20), gap: num(m?.gap, 0, 0, 200), after: num(m?.after, 0, 0, 200), hs: num(m?.hs, 100, 30, 300), left: num(m?.left, 0, 0, 900), right: num(m?.right, 0, 0, 900), styles: vals(m?.styles), align: one(m?.align, ['justify', 'left', 'center', 'right']), brk: one(m?.brk, ['char', 'word']),
-      folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), ink: one(m?.ink, INKS), ff: s(m?.ff), fi: one(m?.fi, INKS), fs: num(m?.fs, 8, 3, 200), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900), ...picsOf(m?.pics, true) })) : masters(W, Hh);
+      folio: one(m?.folio, ['outer', 'center', 'inner', 'none']), head: one(m?.head, ['none', 'title', 'part']), ink: one(m?.ink, INKS), ff: s(m?.ff), fi: one(m?.fi, INKS), fs: num(m?.fs, 8, 3, 200), fx: num(m?.fx, 17, 0, 900), fy: num(m?.fy, 13, 0, 900), ...(m?.use && Object.hasOwn(USES, m.use) ? { use: m.use } : {}), ...(m?.gc > 1 ? { gc: Math.round(num(m.gc, 1, 1, 24)), gg: num(m?.gg, 4, 0, 50) } : {}), ...picsOf(m?.pics, true) })) : masters(W, Hh);
     const seq = (l, ok) => Array.isArray(l) && l.length < 1e4 ? l.filter(t => t === 0 || ok(t)) : null, isNo = t => Number.isInteger(t) && t > 0, fo = x.folio || {};
     const ks = Array.isArray(x.kinds) ? x.kinds.slice(0, 100).map(k => ({ id: okId(k?.id), name: s(k?.name) || '이름 없음', sort: one(k?.sort, SORTS), color: hue(k?.color) })) : kinds();
     // 1.5.0에서는 처음 색이 겹쳤다. 그때 색 그대로인 종류만 새 처음 색으로 옮긴다
@@ -355,6 +374,6 @@
       stages: Array.isArray(x.stages) && x.stages.length ? x.stages.map(t => ({ id: okId(t?.id), name: s(t?.name), days: num(t?.days, 0, 0, 999), date: date(t?.date), start: date(t?.start), color: hue(t?.color), step: stepOf(t), done: stepOf(t) === 4 })) : stages() });
   }
 
-  const api = { uiColor, LOOKS, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
+  const api = { uiColor, LOOKS, LAYS, USES, plan, fromPlan, INKS, resetMaster, oldMasters, SORTS, HOWS, FACES, insert, slip, FILL, FILL_PS, byMargins, master, masters, resize, masterOf, letter, LIM, STYLES, styles, hasStyle, addStyle, dropStyle, shift, natural, reconcile, planSeq, setPlan, owner, move, removePlan, growPlan, loosen, toOdd, folio, same, TYPES, STATUS, SIZES, SIZE_GROUPS, id, item, part, newBook, exampleBook, guessed, pagesOf, partPages, total, layout, add, diff, valid, holidays, works, workBefore, workDays, schedule, place, setStep, addStage, autoDates, COLORS, works, extra, dday, short, warnings, clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Book = api;
 })(typeof self !== 'undefined' ? self : this);

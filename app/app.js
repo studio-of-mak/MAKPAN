@@ -788,7 +788,7 @@ async function bringText(f, into) {
   } catch (e) { console.error(e); hint(e.message === 'kind' ? '이 형식은 바로 읽지 못합니다. 한글에서는 hwpx로, 워드에서는 docx로 다시 저장해 넣어 주세요.' : '이 파일에서 글을 읽지 못했습니다.'); }
 }
 
-const DR = HKDraft({ $, esc, K, T, HKRich, hint: t => hint(t), book: () => B, grid: () => J === jobs.body ? grid : [], item: id => itemOf(id), refresh: () => refresh(), write: id => { go2('text'); openWriter(id); }, paste: pasteInto, add: n => { const it = newItem(n); sel = it.id; return it; }, select: id => { if (sel !== id) { sel = id; drawList(); } } }); // 원고 화면
+const DR = HKDraft({ $, esc, K, T, HKRich, hint: t => hint(t), keep: () => keep(), book: () => B, grid: () => J === jobs.body ? grid : [], item: id => itemOf(id), refresh: () => refresh(), write: id => { go2('text'); openWriter(id); }, paste: pasteInto, add: n => { const it = newItem(n); sel = it.id; return it; }, select: id => { if (sel !== id) { sel = id; drawList(); } } }); // 원고 화면
 
 /* ---------- 마스터 ---------- */
 let mid = null, mf = null; // 고른 마스터, 고른 영역 { side, i }
@@ -839,7 +839,7 @@ function inkOf(lines, m, side) {
 const r3 = v => Math.round(v * 1000) / 1000;
 function drawMbar(lay) {
   const m = nowM(), src = srcOf(m), its = allItems().filter(i => i.text), mine = its.filter(i => K.masterOf(B, i) === m), rest = its.filter(i => !mine.includes(i)), o1 = i => `<option value="${i.id}"${i.id === src ? ' selected' : ''}>${esc(i.name || '이름 없음')}</option>`;
-  if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<button type="button" id="mput" data-mb="write" aria-pressed="${mopen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>${lay?.it?.text ? '글 고치기' : '글 넣기'}</button>${lay?.it?.text || mopen ? '' : '<span id="mputs">눌러서 원고를 붙여 넣으면 이 마스터대로 조판됩니다</span>'}<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<button type="button" class="chip" data-ph="add">이미지 넣기</button><span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 간격'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
+  if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<button type="button" id="mput" data-mb="write" aria-pressed="${mopen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>${lay?.it?.text ? '글 고치기' : '글 넣기'}</button>${lay?.it?.text || mopen ? '' : '<span id="mputs">눌러서 원고를 붙여 넣으면 이 마스터대로 조판됩니다</span>'}<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 격자'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
 }
 function drawMtext() {
   $('mwrite').hidden = !mopen; if (!mopen) return; const src = srcOf(nowM()), it = itemOf(src), ta = $('mtext'); ta.readOnly = HKToc.auto(it); if (ta.value !== (it?.text || '')) ta.value = it?.text || '';
@@ -875,7 +875,12 @@ function gridAt(m) {
   if (st.mgrid === 'lead') { const Y = [], d = Math.max(1, m.lead * T.PT); for (let y = m.m.t + (m.pad || 0); y <= B.h - m.m.b - (m.pad || 0) + .01 && Y.length < 600; y += d) Y.push(r2(y)); return [[], Y]; }
   if (st.mgrid !== 'mm') return [[], []]; const d = Math.max(1, st.mstep), run = n => Array.from({ length: Math.min(2000, Math.ceil(n / d)) }, (_, k) => r2(k * d)); return [run(B.w), run(B.h)];
 }
+const gcols = m => { if (!(m.gc > 1)) return []; const q = m.m, g = m.gg ?? 4, cw = (B.w - q.i - q.o - (m.gc - 1) * g) / m.gc; return cw > 1 ? Array.from({ length: m.gc }, (_, k) => [q.i + k * (cw + g), cw]) : []; }; // 오른쪽 면 기준 격자 단 [x, 폭]
 function gridPath(m, side, u) {
+  const C = gcols(m), cols = C.length && st.showGuides ? `<g fill="${BLUE}" opacity=".07" pointer-events="none">${C.map(([x, w]) => `<rect x="${side === 'R' ? x : B.w - x - w}" y="${m.m.t}" width="${w}" height="${Math.max(0, B.h - m.m.t - m.m.b)}"/>`).join('')}</g>` : '';
+  return cols + gridLines(m, side, u);
+}
+function gridLines(m, side, u) {
   const [X, Y] = gridAt(m); if (!X.length && !Y.length) return ''; const q = m.m, l = X.length ? 0 : side === 'R' ? q.i : q.o, e = X.length ? B.w : B.w - (side === 'R' ? q.o : q.i), five = (v, k) => X.length && k % 5 === 0;
   const path = big => X.filter((v, k) => k && !!five(v, k) === big).map(x => `M${side === 'L' ? B.w - x : x} 0v${B.h}`).join('') + Y.filter((v, k) => (k || !X.length) && !!five(v, k) === big).map(y => `M${l} ${y}H${e}`).join('');
   return `<g fill="none" stroke="${BLUE}" pointer-events="none"><path d="${path(false)}" stroke-width="${u * .35}" opacity=".6"/><path d="${path(true)}" stroke-width="${u * .6}" opacity=".8"/></g>`;
@@ -909,13 +914,23 @@ function drawSpread() {
 const mrow = (id, label, ctl, small = '') => `<label class="row" for="m-${id}"><span>${label}${small ? `<small>${small}</small>` : ''}</span><span class="ctl">${ctl}</span></label>`;
 const mnum = (id, label, v, unit, small, min = 0) => mrow(id, label, `<input id="m-${id}" type="number" step="any" min="${min}" inputmode="decimal" value="${r2(v)}"><em>${unit}</em>`, small);
 const msel = (id, label, v, list, small) => mrow(id, label, `<select id="m-${id}">${opt(list, v)}</select>`, small);
+const rowsOf = m => Math.max(1, Math.floor((B.h - m.m.t - m.m.b - m.size * T.PT) / (m.lead * T.PT) + 1e-6) + 1);
+/* 줄 수로 아래 여백을 정한다. 옛 아래 여백에 닿아 있던 글 영역도 함께 줄이거나 늘린다 */
+function setRows(m, n) {
+  const old = B.h - m.m.b, b = Math.max(0, Math.floor((B.h - m.m.t - ((n - 1) * m.lead + m.size) * T.PT) * 10) / 10), bot = B.h - b;
+  for (const l of [m.R, m.L]) for (const f of l) if (Math.abs(f.y + f.h - old) < .6 && bot - f.y > 1) f.h = r2(bot - f.y);
+  m.m.b = b;
+}
 function drawMside() {
   if (!K.hasStyle(B, msid)) msid = 'body';
   const m = nowM(), f = mf && getF(m, mf.side, mf.i), focus = document.activeElement?.id, g = f || getF(m, 'R', 0), G = g && T.grid(m, T.area(m, g));
-  $('mside').innerHTML = `<h3>마스터 ${K.letter(B, m)}</h3><div class="card"><label class="row" for="m-name"><span>이름</span><span class="ctl long"><input id="m-name" type="text" maxlength="60" value="${esc(m.name)}"></span></label><div class="row autos"><span>자동으로 쓸 원고</span><div>${Object.entries(K.TYPES).map(([k, [, n]]) => `<label><input class="vh" type="checkbox" data-auto="${k}"${m.auto.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</div></div><label class="check"><input type="checkbox" id="m-mirror"${m.mirror ? ' checked' : ''}>왼쪽 면은 오른쪽 면을 뒤집어 쓰기</label></div>
+  $('mside').innerHTML = `<h3>마스터 ${K.letter(B, m)}</h3><div class="card"><label class="row" for="m-name"><span>이름</span><span class="ctl long"><input id="m-name" type="text" maxlength="60" value="${esc(m.name)}"></span></label>${msel('use', '쓰임', m.use || '', Object.entries(K.USES).map(([k, [n]]) => [k, n]), '고르면 그 원고에 저절로 쓰입니다')}<div class="row autos"><span>자동으로 쓸 원고</span><div>${Object.entries(K.TYPES).map(([k, [, n]]) => `<label><input class="vh" type="checkbox" data-auto="${k}"${m.auto.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</div></div><label class="check"><input type="checkbox" id="m-mirror"${m.mirror ? ' checked' : ''}>왼쪽 면은 오른쪽 면을 뒤집어 쓰기</label></div>
   ${f ? `<h3>고른 글 영역<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면 ${mf.i + 1}번</small></h3><div class="card">${mnum('x', '왼쪽에서', f.x, 'mm', '', -50)}${mnum('y', '위에서', f.y, 'mm', '', -50)}${mnum('w', '폭', f.w, 'mm')}${mnum('h', '높이', f.h, 'mm')}<div class="acts2"><button type="button" data-ma="first"${mf.i ? '' : ' disabled'}>앞 순서로</button><button type="button" data-ma="last"${mf.i < own(m, mf.side).length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" data-ma="delf">지우기</button></div></div>` : '<p class="note" style="margin-top:14px">쪽 위에서 끌면 글이 들어갈 영역이 그려집니다. 글은 번호 순서대로 흘러갑니다.</p>'}
+  <h3>여백과 단</h3><div class="card">${[['t', '위'], ['b', '아래'], ['i', '안쪽'], ['o', '바깥쪽']].map(([k, n]) => mnum('m' + k, n, m.m[k], 'mm')).join('')}${mnum('mc', '글 단 수', m.m.c, '단', '글 영역을 몇 단으로 나눌지', 1)}${m.m.c > 1 ? mnum('mg', '단 사이', m.m.g, 'mm') : ''}${mnum('mp', '글 상자 안쪽', m.pad || 0, 'mm', '상자 선과 글 사이')}<div class="acts2"><button type="button" data-ma="fill">이 여백으로 영역 다시 만들기</button></div></div>
+  <h3>줄 격자<small>${(() => { const n = rowsOf(m); return `${n}줄 = ${r1(((n - 1) * m.lead + m.size) * T.PT)}mm`; })()}</small></h3><div class="card">${mnum('glead', '줄 간격', m.lead, 'pt', '본문 행간과 같음')}${mnum('rows', '줄 수', rowsOf(m), '줄', '바꾸면 아래 여백이 맞춰집니다', 1)}${mnum('gc', '격자 단 수', m.gc || 1, '단', '안내용 단. 글 상자와 스타일이 여기에 붙습니다', 1)}${m.gc > 1 ? mnum('gg', '격자 단 사이', m.gg ?? 4, 'mm') : ''}<div class="acts2"><button type="button" data-ma="snap">줄 수에 맞춰 아래 여백 맞추기</button></div></div>
   <h3>단락 스타일${G ? `<small>본문 ${G.cols}자 × ${G.rows}행</small>` : ''}</h3>${styleChips(msid, 'ms')}<div class="card">${propRows('m', T.styleOf(m, msid))}</div>${styleLinks(m, msid)}
-  <h3>여백과 단</h3><div class="card">${[['t', '위'], ['b', '아래'], ['i', '안쪽'], ['o', '바깥쪽']].map(([k, n]) => mnum('m' + k, n, m.m[k], 'mm')).join('')}${mnum('mc', '단 수', m.m.c, '단', '', 1)}${m.m.c > 1 ? mnum('mg', '단 사이', m.m.g, 'mm') : ''}${mnum('mp', '글 상자 안쪽', m.pad || 0, 'mm', '상자 선과 글 사이')}<div class="acts2"><button type="button" data-ma="fill">이 여백으로 영역 다시 만들기</button></div></div>
+  ${(() => { const R0 = m.R[0], C = gcols(m); if (!R0 || C.length < 2) return ''; const st0 = T.styleOf(m, msid), a = C.findIndex(([x, w]) => x + w > R0.x + (st0.left || 0) + .3), b = C.length - 1 - [...C].reverse().findIndex(([x]) => x < R0.x + R0.w - (st0.right || 0) - .3);
+    const o = C.map((_, k) => [k + 1, `${k + 1}단`]); return `<div class="card" style="margin-top:8px">${mrow('ca', '앉는 단', `<select id="m-ca">${opt(o, a + 1)}</select><em>부터</em><select id="m-cb">${opt(o, b + 1)}</select><em>까지</em>`, '격자 단에 맞춰 이 스타일의 왼쪽·오른쪽 들이기를 정합니다')}</div>`; })()}
   <h3>안내선<small>화면에만 보임</small></h3><div class="card">${gds(m).map((g, i) => mrow('g' + i, `${g.a === 'x' ? '세로선' : '가로선'}`, `<input id="m-g${i}" type="number" step="any" inputmode="decimal" value="${g.v}"><em>mm</em><button type="button" class="round" data-gx="${i}" aria-label="안내선 지우기">×</button>`, g.a === 'x' ? (m.mirror ? '안쪽에서' : `${g.s === 'R' ? '오른쪽' : '왼쪽'} 면`) : '위에서')).join('')}<div class="acts2"><button type="button" data-ma="gx">세로선 추가</button><button type="button" data-ma="gy">가로선 추가</button></div></div>
   <h3>쪽번호와 면주</h3><div class="card">${msel('folio', '쪽번호', m.folio, [['outer', '바깥쪽'], ['center', '가운데'], ['inner', '안쪽'], ['none', '없음']])}${m.folio === 'none' ? '' : `<div class="row"><span>쪽번호 글꼴</span><span class="ctl">${FP.btn('m-ff', m.ff || m.font, fontName(m.ff || m.font))}</span></div>` + msel('fi', '쪽번호 색', m.fi || 'k', INKLIST) + msel('head', '면주', m.head, [['none', '없음'], ['title', '책 제목'], ['part', '장 이름']]) + mnum('fs', '크기', m.fs, 'pt') + mnum('fy', '아래에서', m.fy, 'mm') + mnum('fx', '옆에서', m.fx, 'mm')}</div>
   <div class="links"><button type="button" class="link" data-ma="base">기본 조판으로 바꾸기</button><button type="button" class="link" data-ma="copy">이 마스터 복제</button>${B.masters.length > 1 ? '<button type="button" class="link" data-ma="del">이 마스터 지우기</button>' : ''}</div>`;
@@ -928,6 +943,12 @@ $('mside').addEventListener('change', e => {
   else if (T.PROPS.includes(k)) { const s = msid; readProp(t, k, v => { putStyle(m, s, k, v); setTimeout(() => { drawMaster(); refresh(); }); }); return; }
   else if (t.classList.contains('sname')) nameStyle(msid, t.value);
   else if (k === 'name') m.name = t.value.trim() || '마스터';
+  else if (k === 'use') { const want = K.USES[t.value]?.[1] || []; m.use = t.value; for (const x of B.masters) x.auto = x.auto.filter(a => !want.includes(a)); m.auto = [...want]; }
+  else if (k === 'rows') { if (t.value !== '') setRows(m, Math.min(400, Math.max(1, Math.round(v) || 1))); }
+  else if (k === 'glead') { if (t.value !== '' && v > 0) { const n = rowsOf(m); m.lead = Math.min(400, Math.max(3, v)); setRows(m, Math.max(1, Math.min(n, rowsOf(m)))); } }
+  else if (k === 'gc') m.gc = Math.min(24, Math.max(1, Math.round(v) || 1));
+  else if (k === 'gg') m.gg = Math.min(50, Math.max(0, v || 0));
+  else if (k === 'ca' || k === 'cb') { const C = gcols(m), R0 = m.R[0], a = +$('m-ca').value - 1, b = Math.max(a, +$('m-cb').value - 1); if (C.length && R0) { putStyle(m, msid, 'left', Math.max(0, r2(C[a][0] - R0.x))); putStyle(m, msid, 'right', Math.max(0, r2(R0.x + R0.w - C[b][0] - C[b][1]))); } }
   else if (/^g\d+$/.test(k)) { const g = gds(m)[+k.slice(1)]; if (g && t.value !== '') g.v = r2(Math.min(g.a === 'x' ? B.w : B.h, Math.max(0, v))); st.showGuides = true; }
   else if (k === 'mirror') { m.mirror = t.checked; m.gd = t.checked ? gds(m).filter(g => g.s !== 'L') : gds(m).flatMap(g => g.a === 'x' ? [g, { ...g, s: 'L', v: r2(B.w - g.v) }] : [g]); if (!t.checked) m.L = m.R.map(turnF).map(f => ({ ...f, x: r2(f.x) })); mf = null; }
   else if (/^[xywh]$/.test(k)) { if (t.value !== '') setF(m, mf.side, mf.i, { ...getF(m, mf.side, mf.i), [k]: k === 'w' || k === 'h' ? Math.max(1, v) : v }); }
@@ -944,6 +965,7 @@ $('mside').addEventListener('click', e => {
   if (e.target.dataset?.gx) { gds(m).splice(+e.target.dataset.gx, 1); mg = null; drawMaster(); return refresh(); }
   if (!a) return;
   if (a === 'gx' || a === 'gy') { if (gds(m).length >= 100) return hint('안내선은 마스터마다 100개까지 둘 수 있습니다.'); gds(m).push({ a: a[1], v: r2((a === 'gx' ? B.w : B.h) / 2), s: 'R' }); mg = gds(m).length - 1; mf = null; st.showGuides = true; }
+  if (a === 'snap') setRows(m, rowsOf(m));
   if (a === 'fill') { const q = K.byMargins(m.m, B.w, B.h); if (!q.length) return hint('여백이 판형보다 큽니다.'); m.R = q; if (!m.mirror) m.L = q.map(turnF).map(f => ({ ...f, x: r2(f.x) })).reverse(); mf = null; }
   if (a === 'first' || a === 'last') { const l = own(m, mf.side), j = mf.i + (a === 'first' ? -1 : 1); [l[mf.i], l[j]] = [l[j], l[mf.i]]; mf.i = j; }
   if (a === 'delf') { own(m, mf.side).splice(mf.i, 1); mf = null; }
@@ -2234,11 +2256,32 @@ async function bring(f) {
   catch (e) { console.error(e); $('shelf').hidden = true; hint('막판에서 저장한 책 파일이 아닙니다.'); }
 }
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
-$('nsize').innerHTML = sizeOpts('148x210'); $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
+$('nsize').innerHTML = `<option value="">직접 입력</option>${sizeOpts('148x210')}`; $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
+/* 판형: 목록에서 고르거나 가로·세로를 mm로 직접 */
+const nSize = (w, h) => { $('nw').value = r2(w); $('nh').value = r2(h); const k = `${r2(w)}x${r2(h)}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; drawPlan(); };
+const nWH = () => [Math.min(2000, Math.max(20, +$('nw').value || 148)), Math.min(2000, Math.max(20, +$('nh').value || 210))];
+$('nsize').onchange = e => { e.stopPropagation(); if (e.target.value) nSize(...e.target.value.split('x').map(Number)); else $('nw').focus(); };
+for (const id of ['nw', 'nh']) $(id).oninput = () => { const k = `${+$('nw').value}x${+$('nh').value}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; clearTimeout(nSize.t); nSize.t = setTimeout(drawPlan, 250); };
 /* 템플릿 고르기. 그림은 samples.js */
 $('ntpl').innerHTML = Object.entries(K.LOOKS).filter(([, L]) => !L.old).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span><img src="${HKSamples[k]}" alt="" width="640" height="427"></span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
-$('ntpl').addEventListener('change', e => { e.stopPropagation(); const L = K.LOOKS[e.target.value]; $('nsize').value = L.size.join('x'); $('nbind').value = L.binding; });
-$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = $('nsize').value.split('x').map(Number), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, $('newform').elements.tpl.value); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; b.set.tab = 'text'; openBook(b); };
+$('ntpl').addEventListener('change', e => { e.stopPropagation(); if (e.target.name !== 'tpl') return; const L = K.LOOKS[e.target.value]; nplan = K.plan(e.target.value); nSize(...L.size); $('nbind').value = L.binding; });
+/* 마스터 미리 짜기: 레이아웃 A·B·C와 쓰임. 만들 때 K.fromPlan이 마스터로 바꾼다 */
+let nplan = K.plan('book');
+const nTpl = () => $('newform').elements.tpl.value || 'book';
+function planThumb(row) {
+  const [w, h] = nWH(), m = K.fromPlan(w, h, nTpl(), [row])[0], L = m.mirror ? m.R.map(f => ({ ...f, x: w - f.x - f.w })) : m.L, u = w / 60;
+  const box = (f, dx) => `<rect x="${f.x + dx}" y="${f.y}" width="${f.w}" height="${f.h}" fill="#ff2fa81f" stroke="#ff2fa8" stroke-width="${u * .7}"/>`;
+  return `<svg viewBox="${-u * 2} ${-u * 2} ${2 * w + u * 4} ${h + u * 4}" aria-hidden="true"><rect width="${2 * w}" height="${h}" fill="#fff"/>${L.map(f => box(f, 0)).join('')}${m.R.map(f => box(f, w)).join('')}<path d="M${w} 0v${h}" stroke="#bbb" stroke-width="${u * .4}"/></svg>`;
+}
+function drawPlan() {
+  const L = i => i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
+  $('nrows').innerHTML = nplan.map((r, i) => `<li data-i="${i}"><b>${L(i)}</b>${planThumb(r)}<input data-np="name" value="${esc(r.name)}" maxlength="60" aria-label="마스터 ${L(i)} 이름"><select data-np="lay" aria-label="마스터 ${L(i)} 레이아웃">${opt(Object.entries(K.LAYS), r.lay)}</select><div class="uses" role="radiogroup" aria-label="마스터 ${L(i)} 쓰임">${Object.entries(K.USES).filter(([k]) => k).map(([k, [n]]) => `<label><input class="vh" type="radio" name="use${i}" value="${k}" data-np="use"${r.use === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>${nplan.length > 1 ? `<button type="button" class="x" data-np="del" aria-label="마스터 ${L(i)} 빼기">×</button>` : '<span></span>'}</li>`).join('');
+}
+$('nplan').addEventListener('change', e => { e.stopPropagation(); const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (!r) return; if (t.dataset.np === 'name') r.name = t.value; if (t.dataset.np === 'lay') { r.lay = t.value; drawPlan(); } if (t.dataset.np === 'use') r.use = t.value; });
+$('nplan').addEventListener('input', e => { const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (r && t.dataset.np === 'name') r.name = t.value; });
+$('nplan').addEventListener('click', e => { const a = e.target.closest('[data-np]')?.dataset.np; if (a === 'add') { if (nplan.length >= 26) return; nplan.push({ name: '새 레이아웃', lay: 'one', use: '' }); drawPlan(); $('nrows').lastElementChild.querySelector('input').select(); } if (a === 'base') { nplan = K.plan(nTpl()); drawPlan(); } if (a === 'del') { nplan.splice(+e.target.closest('li').dataset.i, 1); drawPlan(); } });
+nSize(148, 210);
+$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawPlan(); b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
 document.addEventListener('change', e => {

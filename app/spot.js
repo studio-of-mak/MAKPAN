@@ -116,6 +116,25 @@
     if (!rules.length) return { data, n: 0 }; const doc = await L.PDFDocument.load(data, { updateMetadata: false }), put = writer(L, doc, rules); put.sheet = true; const n = recolor(L, doc, rules, put); return n ? { data: await doc.save(), n } : { data, n };
   }
 
+  /* ---------- 인디자인 ----------
+     정한 별색을 IDML의 견본으로. 이름은 PDF의 판 이름과 같다. 한 판만 쓰면 별색(옅으면 농도 견본), 여러 판을 겹치면 혼합 잉크 견본이다.
+     colors: 앱의 글자색 { 열쇠: [이름, 화면색, CMYK %] } → { ref: { 열쇠: 견본 }, xml }. xml의 차례(색, 잉크, 혼합 잉크, 농도)는 IDML 규격이 정한 것 */
+  function idml(rules, colors, x) {
+    const P = platesOf(rules), pct = v => Math.round(v * 1e4) / 100, tail = 'ColorEditable="true" ColorRemovable="true" Visible="true" SwatchCreatorID="7937"/>', code = s => x(s.replace(/[%\s]/g, encodeURIComponent)), inkOf = k => (k.process === undefined ? '' : '$ID/Process ') + k.name, made = new Map(), mixed = [], tints = [], ref = {};
+    const color = k => `<Color Self="Color/${x(k.name)}" Model="Spot" Space="${k.lab ? 'LAB' : 'RGB'}" ColorValue="${(k.lab || k.rgb.map(v => Math.round(v * 255))).join(' ')}" ColorOverride="Normal" SpotInkAliasSpotColorReference="n" AlternateSpace="NoAlternateColor" AlternateColorValue="" Name="${x(k.name)}" ${tail}`;
+    const ink = (k, i) => `<Ink Self="Ink/${x(inkOf(k))}" Name="${x(inkOf(k))}" Angle="${k.process === undefined ? 45 : [75, 15, 0, 45][k.process]}" ConvertToProcess="false" Frequency="70" NeutralDensity="${k.process === undefined ? 1 : [.61, .76, .16, 1.7][k.process]}" PrintInk="true" TrapOrder="${i + 1}" InkType="Normal"/>`;
+    function swatch(l, t) {
+      const list = l.map(k => ({ ...k, v: pct(k.amt * t) })).filter(k => k.v > 0), one = list.length === 1 && list[0].process === undefined, name = one ? `${list[0].name} ${list[0].v}%` : list.map(k => `${k.name} ${k.v}`).join(' + '); if (!list.length) return ''; if (made.has(name)) return made.get(name); let id;
+      if (one && list[0].v === 100) id = `Color/${list[0].name}`;
+      else if (one) { id = `Tint/${name}`; tints.push(`<Tint Self="${x(id)}" TintValue="${list[0].v}" BaseColor="Color/${x(list[0].name)}" Name="${x(name)}" ColorOverride="Normal" SpotInkAliasSpotColorReference="n" AlternateSpace="NoAlternateColor" AlternateColorValue="" ${tail}`); }
+      else { const s = list.filter(k => k.process === undefined).map(k => k.name), all = (l, p = '') => l.map(n => p + code(n)).join(' '), names = list.map(inkOf); id = `MixedInk/${name}`; mixed.push(`<MixedInk Self="${x(id)}" Model="Mixedinkmodel" Space="MixedInk" InkList="${all(names, 'Ink/')}" InkPercentages="${list.map(k => k.v).join(' ')}" BaseColor="n" InkNameList="${all(names)}" MixedInkSpotColorNameList="${all(s)}" MixedInkSpotColorList="${all(s, 'Color/')}" Name="${x(name)}" ${tail}`); }
+      made.set(name, id); return id;
+    }
+    for (const r of rules) swatch(r.inks, 1); // 글자에 안 쓰인 별색도 견본에는 넣는다
+    for (const [i, [, , c]] of Object.entries(colors)) { const v = { k: 'cmyk', v: c.map(q => q / 100) }, m = !empty(v) && match(rules, v), id = m && swatch(m.r.inks, m.t); if (id) ref[i] = id; }
+    return { ref, xml: P.map(color).join('') + [...PROCESS.map((name, process) => ({ name, process })), ...P].map(ink).join('') + mixed.join('') + tints.join('') };
+  }
+
   /* ---------- 판 나눠 보기 ----------
      같은 쪽을 세 가지로 그려 견준다. rest: 별색을 뺀 나머지, none: 별색 자리를 비운 것, 판마다: 그 판의 농도만큼 검게. none과 판의 차이가 그 판의 농도다 */
   const platesOf = rules => { const m = new Map(); for (const r of rules) for (const k of r.inks) if (k.process === undefined && !m.has(k.name)) m.set(k.name, k); return [...m.values()]; };
@@ -286,7 +305,9 @@
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock' && on()) repaint(); }, 250); });
     /* 저장할 때: 지정한 별색이 있으면 판을 넣는다. 실패하면 별색이 빠진 파일을 내주지 않고 저장을 멈춘다 */
     let last = null;
-    return { draw, on, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
+    /* 인디자인으로 보낼 때: 켜진 별색을 지금 형광값까지 채워서 */
+    const ready = async () => { await readVine(); return rules(); };
+    return { draw, on, ready, begin: () => { last = null; }, async apply(data) { if (!spots().some(r => r.on)) return data; await readVine(); const R = rules(), r = await apply(PDFLib, data, R); last ||= { names: new Set(), warn: warn(spots(), cfg().way) }; if (r.n) platesOf(R).forEach(k => last.names.add(k.name)); return r.data; },
       said: () => !last ? '' : last.names.size ? ` 별색 판: ${[...last.names].join(', ')}.${last.warn.length ? ' ' + last.warn[0] : ''}` : ` ${last.warn[0] || '지정한 별색이 이 파일에는 쓰이지 않아 별색 판은 없습니다.'}` };
   }
   const CSS = `body[data-spot] #stkpane>:not(.ph,#spsw,#sp),body:not([data-spot]) :is(#sp,#spside),body[data-spot] #stkside,body:not([data-tab=stock]) #spside{display:none}
@@ -297,6 +318,6 @@
 .splist{list-style:none;margin:0 -8px;padding:0}.splist button[data-sp^=from],.splist button[data-sp^=lose]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border-radius:6px;text-align:left;font-size:13px}.splist button:hover{background:var(--card)}.splist button[aria-pressed=true]{background:var(--sel)}.splist span{flex:1;min-width:0}.splist small{display:block;color:var(--mute);font-size:12px}.splist em{display:flex;align-items:center;gap:6px;max-width:54%;font-style:normal;font-size:12px;color:var(--mute)}
 .spone{padding:8px 8px 16px}.sppair{display:grid;grid-template-columns:1fr 1fr}.sppair div{height:84px;background:var(--c);display:flex;align-items:flex-end}.sppair b{margin:6px;padding:2px 6px;border-radius:4px;background:#ffffffe0;color:#111;font-size:12px;font-weight:500}#spside .note{margin:8px 0}.spbad{color:var(--ink)!important}#spside h3:first-child{margin-top:0}`;
 
-  const api = { norm, keyOf, share, match, inks, live, wayFor, neonKeys, plateName, cleanName, clean, recolor, apply, proof, platesOf, compose, readCustom, vineHex, coat, twin, suffix, warn, brief, say, VINE, rgbOf, mount };
+  const api = { norm, keyOf, share, match, inks, live, wayFor, neonKeys, plateName, cleanName, clean, recolor, apply, idml, proof, platesOf, compose, readCustom, vineHex, coat, twin, suffix, warn, brief, say, VINE, rgbOf, mount };
   if (node) module.exports = api; else root.HKSpot = api;
 })(typeof window === 'undefined' ? globalThis : window);

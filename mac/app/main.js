@@ -79,7 +79,7 @@ const fonts = require('./fontdir.js')({ home: app.getPath('home'), ...(!app.isPa
 const swatches = require('./swatch.js')({ from: !app.isPackaged && process.env.HARIKOMI_SWATCHES || path.join(process.resourcesPath, 'swatches'), data: app.getPath('userData') });
 serve('swatches-list', () => swatches.list()); serve('swatches-file', name => swatches.file(String(name)));
 serve('fonts-list', () => fonts.list()); serve('font-read', id => fonts.read(String(id)));
-const LINKS = /^(https:\/\/((www\.)?instagram\.com|([a-z0-9-]+\.)?higgsfield\.ai|github\.com\/studio-of-mak|(www\.|m\.)?doosungpaper\.co\.kr|(www\.)?vineextracolor\.com)(\/|$)|mailto:)/;
+const LINKS = /^(https:\/\/((www\.)?instagram\.com|([a-z0-9-]+\.)?higgsfield\.ai|github\.com\/studio-of-mak|(www\.|m\.)?doosungpaper\.co\.kr|(www\.)?vineextracolor\.com|(www\.|support\.)?pantone\.com|helpx\.adobe\.com|noonnu\.cc|fonts\.google\.com)(\/|$)|mailto:)/;
 serve('link', url => { if (typeof url !== 'string' || url.length > 20000 || !LINKS.test(url)) return false; return shell.openExternal(url).then(() => true); });
 
 const item = (label, accelerator, what) => ({ label, accelerator, click: () => tell(what) });

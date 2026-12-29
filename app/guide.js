@@ -174,9 +174,13 @@
       ['뽑은 그래픽', '뽑은 그림은 이 Mac에 저장됩니다.', '#gpast'],
       ['힉스필드 키 넣기', '처음 한 번 키 ID와 Secret을 넣습니다. 키는 이 Mac에만 잠가서 저장합니다.', '#gkey']] },
     maker: { name: '만든 사람', role: '막판을 만든 사람의 계정입니다.', part: '시작하기', items: [
-      ['계정', '누르면 인스타그램이 열립니다.', '#w-maker']] }
+      ['계정', '누르면 인스타그램이 열립니다.', '#w-maker']] },
+    notice: { name: '공지사항', role: '막판을 쓰기 전에 알아 둘 것을 모아 둡니다.', part: '시작하기', items: [
+      ['안내', '앱에 들어 있지 않아 직접 넣어야 하는 견본과 글꼴, 넣는 자리를 적었습니다.', '#ntlist'],
+      ['받을 수 있는 곳', '누르면 그 사이트가 브라우저에서 열립니다. 열리지 않으면 주소를 복사해 드립니다.', '#ntlist .ntl'],
+      ['txt로 저장', '안내와 링크를 글 파일로 저장합니다.', '#ntsave']] }
   };
-  const ORDER = ['all', 'shelf', 'text', 'writer', 'draft', 'pages', 'plan', 'master', 'photo', 'spread', 'cover', 'proof', 'body', 'fx', 'stock', 'check', 'view3d', 'riso', 'spec', 'graphic', 'maker'];
+  const ORDER = ['all', 'shelf', 'text', 'writer', 'draft', 'pages', 'plan', 'master', 'photo', 'spread', 'cover', 'proof', 'body', 'fx', 'stock', 'check', 'view3d', 'riso', 'spec', 'graphic', 'maker', 'notice'];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   let st = { open: false, side: 'L' }; try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ open: st.open, side: st.side })); } catch {} };

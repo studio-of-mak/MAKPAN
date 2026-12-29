@@ -2009,13 +2009,14 @@ async function toInDesign() {
     });
     { const UI = { '': 'GrassGreen', white: 'White', gray: 'Cyan', brown: 'Peach', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red' }; for (const m of B.marks) { const i = spots.get(m.t), k = kindOf(m).color, c = k?.[0] === '#' ? K.uiColor(k) : UI[k]; if (c && pages[i]) pages[i].color ||= c; } }
     const list = items.map(it => { const c = comps.get(it.id), tops = new Map(); c?.pages.forEach((p, k) => p.lines.forEach(l => { const t = `${k}:${l.f}`; if (!l.fn && !tops.has(t)) tops.set(t, l.size); })); return { id: it.id, name: it.name, text: it.text, ps: it.ps, ...HKRich.opts(B, it), starts: c?.starts, tops }; });
-    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf) };
+    const data = { w: B.w, h: B.h, title: B.title, rtl: st.direction === 'rtl', masters: B.masters.map(m => ({ ...m, letter: K.letter(B, m) })), styles: K.styles(B), cstyles: B.cstyles, fonts, pages, items: list, photo: await photo.base64(), capOf: (q, m) => HKPhoto.caption(q, m, faceOf), spots: await spotUI.ready() };
     data.pages.forEach(p => { if (p.master) p.master = data.masters.find(m => m.id === p.master.id); });
     const name = book.title.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책'; pack.push([`${name}/${name}.idml`, HKIdml.build(data)]);
     if (B.marks.length || B.inserts.length) pack.push([`${name}/가공 목록.txt`, '\ufeff' + fxText()]);
     const live = new Set(usedFonts().keys()); for (const [id, , file] of BUILTIN) if (live.has(id)) pack.push([`${name}/Document fonts/${file}`, faces.get(id).bytes]);
     const ok = await saveFile(`${name}_인디자인.zip`, HKIdml.zip(pack), 'application/zip');
-    s.textContent = ''; if (ok) hint('인디자인 파일을 저장했습니다. 압축을 풀고 안에 있는 idml 파일을 인디자인에서 열어 주세요.');
+    s.textContent = ''; const plates = HKSpot.platesOf(data.spots).map(k => k.name), lost = HKSpot.warn(B.stock?.spots || [], B.stock?.way);
+    if (ok) hint(`인디자인 파일을 저장했습니다. 압축을 풀고 안에 있는 idml 파일을 인디자인에서 열어 주세요.${plates.length ? ` 별색 견본: ${plates.join(', ')}.` : ''}${lost.length ? ' ' + lost[0].replace('PDF에', '인디자인 파일에') : ''}`);
   } catch (e) { console.error(e); s.textContent = ''; hint('인디자인 파일을 만들지 못했습니다.'); } finally { toInDesign.on = false; }
 }
 /* 책 하나를 파일 하나로: 원고와 설정과 그림은 book.json에, 넣은 PDF와 사진과 글꼴은 그대로 담은 zip */
@@ -2517,7 +2518,7 @@ const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J(
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
 HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk,
-  fxRows, rowName, insertWhere, saveFile, hint, today, keep, thumb, trimmed,
+  visit, fxRows, rowName, insertWhere, saveFile, hint, today, keep, thumb, trimmed,
   showPage: i => { go2('body'); openPage(i); }, openAt: (tab, id) => { if (tab === 'master' && id) mid = id; go2(tab); if (tab === 'text' && id) openWriter(id); } });
 HKMenu.start($('mode'), { say: hint }); // 탭이 모두 생긴 뒤에
 HKLook.start(); // 메뉴 차례가 정해진 뒤에

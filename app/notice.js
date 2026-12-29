@@ -4,13 +4,15 @@
   const FILE = '별색 견본과 글꼴 안내.txt';
   /* 새 공지는 맨 앞에. links: [이름, 주소, 덧붙일 말] */
   const LIST = [{
-    id: 'bring', date: '2026. 12. 29.', title: '별색 견본과 글꼴은 직접 넣어야 합니다',
-    lead: '팬톤 견본, 바인엑스트라컬러 형광 견본, 기본 글꼴이 아닌 글꼴은 저작권과 이용 조건 때문에 앱에 담지 않았습니다. 아래에서 받거나 가지고 있는 파일을 넣어 주세요. 넣은 파일은 이 기기에만 저장됩니다.',
+    id: 'bring', date: '2026. 12. 29.', title: '별색 견본, 두성종이 목록, 글꼴은 직접 넣어야 합니다',
+    lead: '팬톤 견본, 바인엑스트라컬러 형광 견본, 두성종이 목록, 기본 글꼴이 아닌 글꼴은 저작권과 이용 조건 때문에 앱에 담지 않았습니다. 아래에서 받거나 가지고 있는 파일을 넣어 주세요. 넣은 파일은 이 기기에만 저장됩니다.',
     parts: [
       { h: '바인엑스트라컬러 형광 견본', p: ['아래 페이지에서 일러스트 파일(.ai)을 받아 [인쇄] > [별색]의 ‘견본 파일 불러오기’로 넣습니다.', '넣기 전에는 어림한 형광색으로 보입니다.'],
         links: [['그래픽 스타일 받기', 'https://vineextracolor.com/graphicstyles', '세 파일이 모두 있습니다'], ['t5 형광 인쇄 안내와 파일', 'https://vineextracolor.com/85', '4도에 형광 분홍(fM)이나 형광 노랑(fY) 하나'], ['i6 형광 인쇄 안내와 파일', 'https://vineextracolor.com/86', '4도에 형광 분홍과 형광 노랑 모두']] },
       { h: '팬톤 견본', p: ['가지고 있는 견본 파일(.acb, .ase)을 같은 단추로 넣습니다. 여러 개를 한꺼번에 고를 수 있습니다.', '파일이 없으면 팬톤 커넥트(Pantone Connect)를 씁니다. 어도비 앱에 확장을 설치해 쓸 색을 견본 패널에 더한 다음, 일러스트레이터의 견본 패널 메뉴에서 견본을 ASE 파일로 저장해 막판에 넣습니다.', '팬톤 계정이 필요합니다. 무료로 쓸 수 있는 범위와 요금은 팬톤 안내에서 확인해 주세요.'],
         links: [['팬톤 커넥트', 'https://www.pantone.com/pantone-connect', ''], ['어도비 앱에 설치하는 법', 'https://support.pantone.com/en/how-do-i-install-the-pantone-connect-extension-within-adobe-creative-cloud', '영어'], ['무료로 쓸 수 있는 범위', 'https://support.pantone.com/en/can-i-use-pantone-connect-for-free', '영어'], ['견본을 다른 앱과 나누는 법', 'https://helpx.adobe.com/illustrator/desktop/manage-colors/use-swatches/share-swatches-between-applications.html', '어도비 도움말, 영어']] },
+      { h: '두성종이 목록', p: ['두성종이의 종이 이름, 평량, 색 이름을 모은 목록 파일(.json)입니다. [인쇄] > [종이]의 ‘두성종이 목록 불러오기’로 넣어야 종이에 적용됩니다.', '넣으면 ‘종이 고르기’에 기본 용지와 함께 나오고, 종이를 고르면 그 종이에 있는 색 가운데서 고릅니다.', '화면의 색은 어림한 색이니 실제 종이 견본으로 확인해 주세요.'],
+        links: [['두성종이 제품 보기', 'https://www.doosungpaper.co.kr/goods/goods_list.php', '']] },
       { h: '글꼴', p: ['앱에는 나눔명조와 나눔고딕 같은 기본 글꼴만 있습니다. 글꼴 이름을 눌러 이 컴퓨터에 깔린 글꼴을 고르거나 파일(.ttf, .otf, .ttc)을 넣습니다.', '책으로 인쇄하고 팔아도 되는지는 글꼴마다 다르니 사용 조건을 먼저 확인해 주세요.'],
         links: [['눈누', 'https://noonnu.cc', '무료 한글 글꼴 모음'], ['구글 폰트', 'https://fonts.google.com', '']] },
       { h: '인쇄하기 전에', p: ['화면의 별색은 어림한 색입니다. 실제 컬러칩과 인쇄소의 견본으로 확인해 주세요.', '별색 판의 이름이 인쇄소가 받는 이름과 같은지도 물어보세요.'], links: [] },

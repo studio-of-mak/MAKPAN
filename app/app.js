@@ -2555,7 +2555,7 @@ function offerUpdate(u) {
 /* ---------- 종이와 별색 ----------
    계산과 화면은 stock.js에 있고, 여기서는 지금 책의 쪽을 넘겨준다. 표지 쪽은 본문을 보던 중에도 꺼낼 수 있게 J를 잠깐만 바꾼다 */
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
-const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
+const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, saveFile, update: () => update(), name: pageName, list: () => jobs.body.list,
   book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px, true)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px, true)),
   spot: { draw: () => spotUI.draw(), views: () => spotUI.views(), ready: () => spotUI.ready(), show: id => spotUI.show(id), paintTo: (...a) => spotUI.paintTo(...a) }, where: () => spots, tok: i => grid[i]?.tok, sigs: () => sigs(), cover: () => coverSeats() });
 /* 표지에서 볼 쪽들 */

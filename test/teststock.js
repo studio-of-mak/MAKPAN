@@ -60,3 +60,8 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   const b = { pages: 6, w: 100, h: 100, binding: 'saddle' }, one = S.weigh(b, s), two = S.weigh({ ...b, more: [{ paper: snow, n: 3 }] }, s); as.equal(one.main, 3); as.equal(two.main, 0); as.equal(Math.round(two.body * 100), Math.round(3 * 150 * 1)); as.ok(Math.abs(two.inner - 3 * S.mmOf(snow)) < 1e-9);
   S.setLeaves(s, ['a:0', 'e:0', 'f:0'], null); as.deepEqual(s.leaves, []); console.log('장마다 종이 ok');
 }
+{ // 종이 고르기: 내 종이, 기본 용지, 불러온 목록을 한 번에 찾는다
+  const cat = S.readCatalog(JSON.stringify({ kind: 'makpan-papers', name: '시험', papers: [{ id: '1', n: '시험 색지', t: 'color', g: [120], c: [['하늘', '#aaccff'], ['바다', '#0044aa']] }] })), l = S.shelf(cat, [S.paper('kraft', { name: '아끼는 종이' })]), k = q => S.findPapers(l, ...q).map(e => e.key);
+  as.equal(l.length, Object.keys(S.TYPES).length + 2); as.deepEqual([l[0].key, l.at(-1).key], ['mine:0', 'ds:1']); as.deepEqual(k(['크라프트']), ['mine:0', 'kind:kraft']); as.deepEqual(k(['', 'cat']), ['ds:1']); as.deepEqual(k(['색 지']), ['kind:color', 'ds:1']); as.deepEqual(k(['없는 이름']), []);
+  const e = S.findPapers(l, '바다')[0]; as.deepEqual([e.ci, e.c, e.n], [1, '#0044aa', '시험 색지 바다']); as.equal(S.shelf(null).length, Object.keys(S.TYPES).length); console.log('종이 고르기 ok');
+}

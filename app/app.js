@@ -38,10 +38,23 @@ const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && 
 function keep() {
   const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
   if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } redo = []; if (sc?.held) sc.held = 2; snap = s; }
-  $('undo').disabled = !undo.length;
+  $('undo').disabled = !undo.length; markSave();
   try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { if (saved) $('state').textContent = '이 브라우저에서는 책을 저장해 둘 수 없습니다. 책장에서 파일로 내보내 두세요.'; saved = false; }
 }
 if (window.HKScrub) HKScrub.settle = () => { if (undo.length && undo.at(-1) === snap) undo.pop(); $('undo').disabled = !undo.length; }; // 끌다가 처음 값으로 돌아왔으면 되돌릴 것도 없다
+/* 작업 저장. 고칠 때마다 저절로도 남지만, 누르면 바로 적고 앱에서는 백업 파일까지 새로 쓴다 */
+let savedAs = ''; const workNow = () => `${B.id}/${touched}/${snap}`, FOR3D = ['stock', 'spot', 'riso', 'fx']; let aim = null;
+function markSave() { const on = savedAs === workNow(), b = $('save'); b.textContent = on ? '저장됨' : '저장'; b.classList.toggle('kept', on); }
+/* 저장한 화면에서 보던 쪽. 다음에 3D를 열 때 그 쪽을 펼친다 */
+function spotNow() { if (st.tab === 'riso') return riso.cover ? 'cover' : riso.at; if (st.tab !== 'stock' && st.tab !== 'spot') return null; if (stock.view.cover) return 'cover'; if (st.tab === 'stock' && stock.view.side === 'body' && stock.view.sel.size) return Math.min(...stock.view.sel) * (st.binding === 'nup' ? 1 : 2); return (spotUI.views()[stock.view.pos] || []).find(Boolean)?.i ?? null; }
+async function saveWork() {
+  const a = document.activeElement; if (a?.tagName === 'INPUT' && !/radio|checkbox|range|file/.test(a.type)) { a.blur(); a.focus({ preventScroll: true }); } // 적던 칸의 값까지
+  flushText(); keep(); const sign = workNow(), ok = saved, in3d = FOR3D.includes(st.tab); if (in3d) aim = spotNow();
+  if (vault) { await keeping; await backUp(B, true); }
+  if (!ok && (!vault || vaultNote)) return hint('저장하지 못했습니다. 내보내기에서 막판 책 파일로 저장해 두세요.'); savedAs = sign; markSave();
+  hint(`저장했습니다.${in3d ? ' 3D로 보기에도 반영했습니다.' : ''}${vault && vaultNote ? ` ${vaultNote}` : ''}`);
+  if (in3d) { const t = $('state').textContent, b = Object.assign(document.createElement('button'), { type: 'button', textContent: '3D로 보기', onclick: () => { $('state').textContent = ''; go2('view3d'); } }); $('state').append(b); clearTimeout(hintT); hintT = setTimeout(() => { if ($('state').textContent === t + b.textContent) $('state').textContent = ''; }, 8000); }
+}
 const goBack = () => travel(undo, redo), goFwd = () => travel(redo, undo);
 function travel(from, to) {
   if (!from.length) return;
@@ -292,7 +305,7 @@ function update() {
     J.seq = A.seq;
   }
   const a = firstPage(), tw = a.w, th = a.h;
-  if (tw <= 0 || th <= 0) { J.pl = null; $('save').disabled = true; $('view').innerHTML = ''; $('sum').textContent = '원본에 든 도련 값이 쪽 크기보다 큽니다.'; $('msgs').innerHTML = ''; $('book').innerHTML = ''; return; }
+  if (tw <= 0 || th <= 0) { J.pl = null; $('view').innerHTML = ''; $('sum').textContent = '원본에 든 도련 값이 쪽 크기보다 큽니다.'; $('msgs').innerHTML = ''; $('book').innerHTML = ''; return; }
   if (isCover()) {
     J.cover = coverSet(J.src);
   }
@@ -329,8 +342,6 @@ function update() {
   if (odd.length) say(`${odd.slice(0, 5).join(', ')}쪽${odd.length > 5 ? ` 등 ${odd.length}개 쪽` : ''}의 크기가 첫 쪽과 다릅니다. ${st.fitPages ? '판형에 맞춰 줄이거나 늘렸습니다.' : '가운데를 맞춰 앉히고, 넘치는 부분은 잘립니다.'}`);
   $('msgs').innerHTML = (msgs.length ? msgs : [['없습니다']]).map(([t, b], i) => `<li>${esc(t)}${b ? `<button type="button" data-i="${i}">${esc(b[0])}</button>` : ''}</li>`).join('');
   $('msgs').querySelectorAll('button').forEach(b => { b.onclick = msgs[b.dataset.i][1][1]; });
-  { const plate = ['body', 'cover'].includes(st.tab); $('save').textContent = plate ? '인쇄판 저장' : 'PDF 저장'; $('save').title = plate ? '용지에 앉힌 인쇄판을 PDF로 저장합니다. 직접 찍을 때 씁니다' : '인쇄소에 보낼 낱쪽 PDF를 저장합니다'; }
-  $('save').disabled = ['body', 'cover'].includes(st.tab) && !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   if (st.tab === 'stock') queueMicrotask(() => stock.draw()); if (st.tab === 'spot') queueMicrotask(() => spotUI.draw());
@@ -2236,7 +2247,7 @@ async function drawOut() {
     + (k === 'pages' || k === 'spreads' ? sel('bleed', '도련', [[1, '도련 포함'], ['', '재단 크기로']], out.bleed ? 1 : '') : '')
     + (prints(k) ? sel('color', '색', spaceOpts('원본 그대로'), inkNow()) + sel('x', 'PDF 규격', [['', '일반 PDF'], ['x4', 'PDF/X-4'], ['x1a', 'PDF/X-1a']], inks.x) : '');
   if (focus) $('outset').querySelector(`[data-o=${focus}]`)?.focus();
-  $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = k === 'map' ? `${out.mapAs.toUpperCase()} 저장` : '저장';
+  $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = '내보내기';
   if (withCover && coverEmpty()) { $('outview').innerHTML = '<p>표지가 비어 있습니다. ‘표지’ 화면에서 템플릿을 고르거나 표지 PDF를 넣어 주세요.</p>'; note.textContent = ''; $('outgo').disabled = true; return; }
   const empty = !B.parts.some(p => p.items.some(i => i.text.trim()));
   const say = { plate: [{ body: '지금 고른 제본과 용지대로 앉힌 내지 인쇄판입니다. 프린터나 리소로 직접 찍을 때 씁니다. 인쇄소는 보통 낱쪽 PDF를 받아 직접 앉히므로, 인쇄판으로 달라고 할 때만 보내세요.', cover: '표지를 찍을 용지에 앉힌 표지 인쇄판입니다. 직접 찍을 때 씁니다.', both: '내지 인쇄판과 표지 인쇄판을 PDF 두 개로 만듭니다.' }[what], noCover() ? '표지 없는 책이라 내지만 나갑니다.' : what === 'both' ? 'PDF 두 개를 zip 하나로 묶습니다.' : ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
@@ -2337,18 +2348,17 @@ async function plateFile(onProgress, say) {
   const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
   return { name, plates, data: await toPress(await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)), say) };
 }
-/* 인쇄판과 표지 화면에서는 앉힌 판을 바로 저장하고, 다른 화면에서는 인쇄소에 보낼 낱쪽을 고른 채 내보내기 창을 연다 */
-$('save').onclick = () => ['body', 'cover', 'riso'].includes(st.tab) ? plateNow() : openOut('pages');
+$('save').onclick = saveWork; let plating = false;
 const plateNow = () => { inks.color = inks.x = ''; return savePlate(); }; // 단추로 바로 저장할 때는 책의 작업 색으로
 async function savePlate() {
   if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
-  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin(); inks.last = null;
+  const s = $('state'); if (plating || !J.pl?.ok || (st.tab === 'cover' && noCover())) return; plating = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin(); inks.last = null;
   try {
     const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }, t => { s.textContent = t; }), ok = await saveFile(name, data, 'application/pdf');
     s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}${spotUI.said()}${HKPress.said(inks.last)}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
-  b.disabled = !J.pl?.ok || (st.tab === 'cover' && noCover());
+  plating = false;
 }
 
 /* ---------- 자동 백업 ----------
@@ -2379,7 +2389,7 @@ const inPrint = {
   paper: (at, cov) => sheetPaper(at, cov), art: (W, at, k, where, cov) => spotUI.art(W, at, { k, paper: sheetPaper(where, cov), inks: riso.inksAt(where, cov), bare: !B.stock?.under }), dye: v => spotUI.dye(v), get under() { return !!B.stock?.under; }, inks: (at, cov) => riso.inksAt(at, cov),
   sign: () => JSON.stringify([spotUI.sign(), B.stock?.body, B.stock?.cover, B.stock?.own, B.stock?.leaves, B.riso])
 };
-function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, press: inPrint, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, press: inPrint, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); if (v3 && jobs.body.pl && aim !== null) { v3.reveal(aim); aim = null; } }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }
@@ -2657,7 +2667,7 @@ $('view').onclick = e => { const p = e.target.dataset?.p; if (p !== undefined) o
 addEventListener('keydown', e => {
   const typing = e.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/radio|checkbox|range/.test(e.target.type), cmd = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape' && !$('shelf').hidden) return $('closeshelf').click();
-  if (cmd && e.key === 's') { e.preventDefault(); return plateNow(); }
+  if (cmd && e.key === 's') { e.preventDefault(); return void saveWork(); }
   if (cmd && e.key === 'o') { e.preventDefault(); return $('file').click(); }
   if (cmd && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); return !inkFirst() ? (e.shiftKey ? goFwd() : goBack()) : e.shiftKey ? stepInk(inkFwd, inkBack) : stepInk(inkBack, inkFwd); }
   if (st.tab === 'pages' && !typing && cmd && $('shelf').hidden && !document.querySelector('dialog[open]') && objCmd(e, keyOf(e))) return e.preventDefault();
@@ -2686,7 +2696,7 @@ const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, ge
 
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
-  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') plateNow(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
+  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'work') saveWork(); if (what === 'save') plateNow(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
 }
 
 /* ---------- 리소 ----------

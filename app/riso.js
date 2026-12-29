@@ -302,7 +302,7 @@
       strip(r, P); side(r, P);
     });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'riso' && A.J.pl) view(cfg(), plan(cfg())); }, 250); });
-    return { draw, save, inksAt, press, get cover() { return look.cover; } };
+    return { draw, save, inksAt, press, get cover() { return look.cover; }, get at() { return [...sel].find(Number.isInteger) ?? null; } };
   }
 
   const GUIDE = `<div class="rgh"><h3>리소로 찍는다는 것</h3><button type="button" class="round" id="rgx" aria-label="설명 닫기" title="닫기">×</button></div>
@@ -315,7 +315,7 @@
 
   const CSS = `#rguide{margin:0 0 22px;padding:18px 22px 20px;border-radius:16px;background:#ffffff0d;box-shadow:var(--rim2);font-size:14px;line-height:1.65}#rguide>*{max-width:980px}.rgh{display:flex;align-items:center;justify-content:space-between;max-width:none!important}.rgh h3{font-size:18px;font-weight:700;letter-spacing:-.02em}#rguide h4{margin:18px 0 6px;font-size:14px;font-weight:700;color:#fff}.rglead,.rgs{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}.rglead{margin-top:6px}#rguide ul{padding-left:17px}#rguide li+li{margin-top:4px}#rguide ol{list-style:none;counter-reset:rg;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 22px;margin:0;padding:0}#rguide ol li{counter-increment:rg;margin:0;font-size:13px;line-height:1.55;color:var(--mute)}#rguide ol b{display:block;margin-bottom:2px;color:var(--ink);font-size:14px}#rguide ol b::before{content:counter(rg) ". "}.rgn{margin-top:14px;color:var(--mute);font-size:13px}#rabout[aria-expanded=true]{background:var(--on)}
 @media(max-width:1300px){#rguide ol{grid-template-columns:1fr 1fr}}@media(max-width:760px){.rglead,.rgs,#rguide ol{grid-template-columns:minmax(0,1fr)}.rglead p+p{margin-top:8px}}
-[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside),[data-tab=riso] #save{display:none}
+[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside){display:none}
 #rtools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#rtools .stl{width:150px;margin:0}.rnav{display:flex;align-items:center;gap:4px}.rnav select{min-width:104px;background-color:var(--card);border-radius:99px;padding-left:14px}
 .rof{display:flex;flex-wrap:wrap;gap:5px}.rof button{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 13px;border-radius:99px;color:var(--mute);font-size:13px}.rof button:hover{background:var(--on)}.rof [aria-pressed=true]{background:var(--sel);color:#fff;font-weight:600}
 #rpane i,#rside i{flex:none;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}

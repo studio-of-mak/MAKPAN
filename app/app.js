@@ -37,11 +37,15 @@ const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showM
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
+  if (s !== snap && calm && snap) snap = s; // 되돌린 뒤 화면을 다시 그리며 채운 값(접는 선 등)은 손댄 것이 아니다
   if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } redo = []; if (sc?.held) sc.held = 2; snap = s; }
   $('undo').disabled = !undo.length; markSave();
   try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { if (saved) $('state').textContent = '이 브라우저에서는 책을 저장해 둘 수 없습니다. 책장에서 파일로 내보내 두세요.'; saved = false; }
 }
 if (window.HKScrub) HKScrub.settle = () => { if (undo.length && undo.at(-1) === snap) undo.pop(); $('undo').disabled = !undo.length; }; // 끌다가 처음 값으로 돌아왔으면 되돌릴 것도 없다
+/* 되돌리거나 다시 실행한 뒤 아직 아무것도 만지지 않았는지. 그동안 달라진 값으로는 기록을 쌓거나 다시 실행을 비우지 않는다 */
+let calm = false;
+for (const k of ['pointerdown', 'keydown', 'input', 'change', 'drop', 'paste', 'cut']) addEventListener(k, e => { if (!/^(Meta|Control|Shift|Alt)$/.test(e.key || '')) calm = false; }, true);
 /* 작업 저장. 고칠 때마다 저절로도 남지만, 누르면 바로 적고 앱에서는 백업 파일까지 새로 쓴다 */
 let savedAs = ''; const workNow = () => `${B.id}/${touched}/${snap}`, FOR3D = ['stock', 'spot', 'riso', 'fx']; let aim = null;
 function markSave() { const on = savedAs === workNow(), b = $('save'); b.textContent = on ? '저장됨' : '저장'; b.classList.toggle('kept', on); }
@@ -61,7 +65,7 @@ function travel(from, to) {
   to.push(freeze()); const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(from.pop());
   // 조판해서 센 쪽수(n)는 되돌리기에 담지 않으니 지금 값을 물려준다. 글이 달라졌으면 다시 조판하면서 고쳐진다
   const n = new Map(B.parts.flatMap(p => p.items).map(i => [i.id, i.n])); for (const i of b.parts.flatMap(p => p.items)) i.n = n.get(i.id) ?? null;
-  store.books[store.books.indexOf(B)] = b; snap = ''; picks.clear(); b.set = { ...b.set, ...look }; bind(b); snap = freeze(); refresh(true);
+  store.books[store.books.indexOf(B)] = b; snap = ''; picks.clear(); b.set = { ...b.set, ...look }; bind(b); snap = freeze(); calm = true; refresh(true);
 }
 
 /* 넣은 PDF는 이 기기의 브라우저 저장소에 두었다가 책을 다시 열 때 불러온다 */

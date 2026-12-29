@@ -7,12 +7,14 @@
     if (!Array.isArray(saved)) return base.map(([g, l]) => [g, [...l]]);
     const groups = new Set(base.map(b => b[0])), tabs = new Set(base.flatMap(b => b[1])), out = [];
     for (const row of saved) { if (!Array.isArray(row) || !groups.delete(row[0])) continue; out.push([row[0], (Array.isArray(row[1]) ? row[1] : []).filter(t => tabs.delete(t))]); }
-    base.forEach(([g], i) => { if (!groups.has(g)) return; const at = i ? out.findIndex(o => o[0] === base[i - 1][0]) : -1; out.splice(at + 1, 0, [g, []]); });
+    base.forEach(([g], i) => { if (!groups.has(g)) return; const at = g === TAIL ? out.length : i ? out.findIndex(o => o[0] === base[i - 1][0]) : -1; out.splice(at + 1, 0, [g, []]); });
     for (const [g, l] of base) l.forEach((t, i) => { if (!tabs.has(t)) return; const prev = l[i - 1], row = out.find(o => prev && o[1].includes(prev)) || out.find(o => o[0] === g); row[1].splice(prev && row[1].includes(prev) ? row[1].indexOf(prev) + 1 : 0, 0, t); });
     return out;
   }
   /* 인쇄 묶음의 차례는 막이 정했다. 전에 차례를 바꿔 저장한 기기에서도 한 번은 이 차례로 놓고, 다른 묶음으로 옮긴 항목은 그대로 둔다 */
   const PRESS = ['인쇄', ['body', 'fx', 'stock', 'riso', 'check', 'view3d', 'spec']], ONCE = KEY + '-press';
+  /* 공지사항은 늘 맨 아래. 전에 차례를 바꿔 저장한 기기에서도 처음 생길 때 맨 끝에 놓는다 */
+  const TAIL = '공지사항';
   const settle = l => l.map(([g, ts]) => g !== PRESS[0] ? [g, [...ts]] : [g, [...PRESS[1].filter(t => ts.includes(t)), ...ts.filter(t => !PRESS[1].includes(t))]]);
   function start(box, { say = () => {} } = {}) {
     const doc = box.ownerDocument, groups = () => [...box.querySelectorAll('.grpm')], items = g => [...g.querySelectorAll('label')], tab = l => l.querySelector('input').value, name = g => g.dataset.menu, label = l => l.textContent.trim();

@@ -74,6 +74,8 @@ main{grid-row:2}.pane{padding-bottom:40px}aside{padding-bottom:40px}#stagebox,#m
 #rail{padding:0 0 12px}#shelfbtn:focus-visible{outline-offset:-6px}#shelfbtn{height:var(--head);min-height:var(--head);margin:0 0 14px;padding:0 0 0 24px;font-size:14px;font-weight:500}.app:not(.full) #shelfbtn{height:36px;min-height:36px}#rail svg,#rail #mode svg{display:none}
 #mode{position:relative;align-content:start}.grpm{margin:0;padding:0 0 6px;border:0}.grpm h2{margin:0;padding:0 0 0 24px;font-size:14px;line-height:32px;font-weight:400;color:var(--mute);cursor:pointer}.grpm h2:hover,.grpm.now h2{color:var(--ink)}.grpm.now{padding-bottom:18px}.grpm.now h2{font-weight:500}
 #mode label{min-height:29px;margin:0;padding:0 0 0 38px;font-size:14px}#mode label::before,#mode label:has(:checked)::before,#mode label:hover::before{display:none}#mode label:has(:checked){font-weight:400;color:var(--ink)}html:not([data-menudrag]) #mode .grpm:not(.now) label{display:none}
+/* 화면이 하나뿐인 묶음은 이름과 항목이 같으니 하나만 보인다 */
+html:not([data-menudrag]) .grpm.solo.now h2{display:none}
 #mdot{position:absolute;left:25px;top:0;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--pt);pointer-events:none;transition:transform .32s cubic-bezier(.3,1,.4,1)}[data-menudrag] #mdot{display:none}#menureset:not([hidden]){margin:10px 24px 4px;text-decoration:none}}
 @media(max-width:1000px){#mdot,#sumbtn{display:none!important}:is([data-tab=text],[data-tab=plan]):not([data-sum]) #right{display:block}#ticket{padding:0 14px;height:40px!important}body{padding-bottom:104px}.bar0{padding:0 10px}#shelf{padding:0 16px 40px}.sh{padding:16px 0}#save,#export{height:32px!important;padding:0 10px}}
 @media(max-width:560px){#gdbtn,.bar0 #export{display:none}}`;
@@ -88,7 +90,7 @@ main{grid-row:2}.pane{padding-bottom:40px}aside{padding-bottom:40px}#stagebox,#m
       for (const x of groups()) { x.classList.toggle('now', x === g); x.querySelector('h2').setAttribute('aria-expanded', x === g); }
       if (box.lastElementChild !== dot) box.append(dot); dot.style.transform = `translateY(${l.offsetTop + l.offsetHeight / 2}px)`;
     };
-    const enter = h => { const g = h.closest('.grpm'), inputs = [...g.querySelectorAll('input')], to = inputs.find(i => i.value === last[g.dataset.menu]) || inputs[0]; if (to && !g.classList.contains('now')) to.click(); };
+    const enter = h => { const g = h.closest('.grpm'), inputs = [...g.querySelectorAll('input')], to = inputs.find(i => i.value === last[g.dataset.menu]) || inputs[0]; if (to && !g.classList.contains('now')) { to.click(); if (g.classList.contains('solo')) to.focus({ preventScroll: true }); } };
     for (const g of groups()) g.querySelector('h2').setAttribute('role', 'button');
     box.addEventListener('click', e => { const h = e.target.closest('h2'); if (h) enter(h); });
     box.addEventListener('keydown', e => { const h = e.target.closest('h2'); if (h && !e.altKey && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); enter(h); } });

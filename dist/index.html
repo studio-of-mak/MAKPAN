@@ -110,7 +110,10 @@ select{appearance:none;width:auto;max-width:100%;min-height:34px;border:0;border
 #custom label{display:flex;align-items:baseline;gap:4px;align-self:center;margin-right:12px;border-bottom:1.5px solid #8a8a8a}#custom #lw{justify-self:center;width:104px;margin:0 0 10px}#custom label:focus-within{border-color:#fff}
 #custom input{width:100%;min-height:38px;border:0;background:none;padding:0;font-size:22px;text-align:right;outline:0}#swap{place-self:center;width:36px;height:36px;border-radius:50%;background:var(--on);margin-bottom:10px;font-size:16px}
 em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
-input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit-inner-spin-button{appearance:none;margin:0}input::placeholder{color:var(--mute);opacity:1}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+/* 숫자 칸 끌기(scrub.js): 끌 수 있는 칸과 이름표에 위아래 화살표, 끄는 동안에는 화면 어디서나 */
+html:not(.noscrub) input[type=number]:not(:focus,:disabled,[readonly]),html:not(.noscrub) label:has(input[type=number]):not(:has(select,button,textarea,input:not([type=number]),input[type=number]~input)){cursor:ns-resize}html.scrubbing,html.scrubbing *{cursor:ns-resize!important;user-select:none!important;-webkit-user-select:none!important}html.scrub-x,html.scrub-x *{cursor:ew-resize!important}
+input::-webkit-inner-spin-button{appearance:none;margin:0}input::placeholder{color:var(--mute);opacity:1}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;min-height:42px;padding:5px 0}.row>span:first-child small{display:block;line-height:1.35}.ctl{display:flex;align-items:baseline;gap:4px;justify-content:flex-end;max-width:160px}.ctl:has(select){padding:0}
 .ctl select{text-align-last:right;color:#d6d6d6}.ctl input{width:144px;min-height:32px;padding:0 9px;border:0;border-radius:10px;background:var(--card);text-align:right}.row:has(.long){grid-template-columns:minmax(0,1fr);gap:6px}.ctl.long{max-width:none}.long input{width:100%;text-align:left}
 .set>span:first-child{font-weight:600}.set select,.set input{color:#fff;font-weight:600;background-color:var(--on)}.back{grid-column:2;justify-self:end;padding-right:8px}
@@ -354,6 +357,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <details class="helpsec" data-part="시작하기" name="helpsec" open><summary>시작하기</summary>
   <p>왼쪽 메뉴를 위에서 아래로 따라가면 책 한 권이 끝납니다. 기획에서 차례와 글을 넣고, 조판에서 모양을 정하고, 인쇄에서 판을 확인해 PDF로 저장합니다. 제목 옆의 ‘?’를 누르면 그 화면의 짧은 설명이 나옵니다. 고친 것은 바로 저장되고, 오른쪽 위 화살표나 ⌘Z로 되돌립니다.</p>
   <p>오른쪽 위 ‘가이드’를 켜면 지금 화면의 요소마다 하는 일이 옆 창에 짧게 뜹니다. 켜 두면 화면을 옮길 때마다 그 화면의 안내로 바뀌고, 줄을 누르면 화면에서 그 자리를 보여 줍니다.</p>
+  <p>숫자 칸은 누른 채 위로 끌면 커지고 아래로 끌면 작아집니다. 칸 옆의 이름표에서는 좌우로 끌어도 됩니다. ⇧를 누르면 10씩, ⌥를 누르면 잘게 움직이고, 끄는 중에 esc를 누르면 처음 값으로 돌아갑니다. 한 번 끈 것은 되돌리기 한 번으로 돌아옵니다. 쓰지 않으려면 이 창 맨 아래의 ‘숫자 칸을 끌어서 바꾸기’를 끕니다.</p>
   <p>왼쪽 메뉴는 지금 있는 묶음만 펼쳐집니다. ‘조판’ 같은 묶음 이름을 누르면 그 묶음에서 마지막에 보던 화면으로 갑니다. 메뉴의 차례는 마음대로 바꿀 수 있습니다. 항목을 끌면 다른 묶음으로도 옮겨지고, ‘기획’ 같은 묶음 제목을 끌면 묶음이 통째로 움직입니다. 키보드로는 고른 뒤 ⌥↑, ⌥↓를 누릅니다. 바꾼 뒤에는 메뉴 맨 아래에 ‘메뉴 처음 차례로’가 나옵니다.</p>
   <p>책장에서 ‘새 책’을 누르고 단행본, 진(zine), 사진집 가운데 하나를 골라 새 책을 만듭니다. 판형은 목록에서 고르거나 가로·세로를 mm로 직접 넣습니다. 아래 ‘마스터 미리 짜기’에서 레이아웃마다 A·B·C 이름과 쓰임(본문용, 제목용, 속지용은 속표지·간지, 내지용은 차례·판권, 도판용)을 고르고, ‘직접 짜기’ 팝업에서 글 상자를 끌어 그리고 크기를 바꾸면 그대로 마스터가 됩니다. 판형과 제본은 나중에 인쇄판 탭에서도 바꿀 수 있습니다.</p>
   <p>책과 PDF는 이 기기 안에만 저장됩니다. Mac 앱은 고친 책을 문서의 ‘막판 백업’ 폴더에 자동으로 백업합니다(하리꼬미 때부터 쓰던 Mac에서는 ‘하리꼬미 백업’ 폴더를 이어서 씁니다). 왼쪽 위 책장의 ‘파일로 저장’은 원고, 낙서, 넣은 PDF와 글꼴까지 파일 하나로 담고, 그 파일을 책장에서 다시 불러오면 다른 기기에서도 이어서 작업할 수 있습니다.</p>
@@ -391,7 +395,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <details class="helpsec" data-part="스튜디오" name="helpsec"><summary>스튜디오</summary>
   <p>그래픽 탭에서는 내 힉스필드 키로 오늘의 그래픽을 뽑습니다. 누를 때만 만들고 요금을 먼저 보여 줍니다. 키는 이 Mac에만 저장됩니다.</p>
   </details>
-  <div class="grow2" style="margin-bottom:14px"><button type="button" class="chip" id="introgo">시작 화면 다시 보기</button><label class="check"><input type="checkbox" id="introon">앱을 켤 때 시작 화면 보기</label></div>
+  <div class="grow2" style="margin-bottom:14px"><button type="button" class="chip" id="introgo">시작 화면 다시 보기</button><label class="check"><input type="checkbox" id="introon">앱을 켤 때 시작 화면 보기</label><label class="check"><input type="checkbox" id="scrubon">숫자 칸을 끌어서 바꾸기</label></div>
   <form method="dialog"><button class="chip">닫기</button></form></dialog>
 <dialog id="oldbox" aria-labelledby="oldh"><h2 id="oldh">앱을 한 번 새로 설치해 주세요</h2>
   <p>화면은 최신이지만, 설치된 앱 자체는 예전 것입니다. 그래서 인스타그램 같은 바깥 링크 열기, 자동 백업, 그래픽 뽑기가 꺼져 있습니다. 이 셋은 앱 안의 업데이트로는 켤 수 없습니다.</p>
@@ -10245,6 +10249,91 @@ const HKSamples = {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })(window);
 </script>
+<script>/* 숫자 칸 끌기. 숫자 칸이나 그 이름표를 누른 채 위로 끌면 커지고 아래로 끌면 작아진다. 이름표에서는 좌우로 끌어도 된다(오른쪽이 큰 쪽).
+   ⇧는 10씩, ⌥는 잘게(소수를 받는 칸은 0.1씩). 끄는 중 Esc는 처음 값으로. 한 번 끈 것은 되돌리기 한 칸(app.js의 keep이 held를 본다).
+   칸마다 달지 않고 창 하나에서 받으므로 나중에 생기는 숫자 칸에도 그대로 걸린다. 값은 칸에 직접 친 것처럼 input, change로 알린다.
+   어떤 칸을 빼려면 그 칸이나 바깥 요소에 data-noscrub을 붙인다 */
+window.HKScrub = (() => {
+  const KEY = 'harikomi-scrub', Q = 'input[type=number]', PX = 2, api = { held: 0, settle: null, on: localStorage[KEY] !== 'off' };
+  const root = document.documentElement, usable = el => el && el.matches?.(Q) && !el.disabled && !el.readOnly && !el.closest('[data-noscrub]');
+  let pend = null, a = null, quiet = 0, late = 0;
+
+  /* 누른 곳에서 고칠 칸을 찾는다. 칸 자체는 위아래로만(좌우는 글자 고르기), 칸이 하나뿐인 이름표는 어느 쪽으로든 */
+  function aim(t) {
+    if (usable(t)) return { el: t, axis: 'y' };
+    if (!t.closest || t.closest('input,select,textarea,button,a,[contenteditable]')) return null;
+    const l = t.closest('label'), el = l?.control;
+    return usable(el) && l.querySelectorAll('input,select,textarea,button').length < 2 ? { el, axis: '' } : null;
+  }
+  /* 값이 바뀌면 화면이 칸을 새로 그리기도 한다. 그때 같은 자리를 다시 찾을 수 있게 적어 둔다 */
+  const sig = el => [...el.attributes].filter(x => x.name.startsWith('data-') || x.name === 'name').map(x => x.name + '=' + x.value).join('|');
+  function mark(el) {
+    const path = []; for (let p = el.parentElement; p && path.length < 3; p = p.parentElement) if (p.id) path.push([p.id, [...p.querySelectorAll(Q)].indexOf(el)]);
+    path.push(['', [...document.querySelectorAll(Q)].indexOf(el)]); return { id: el.id, sig: sig(el), path };
+  }
+  function live() {
+    if (a.el.isConnected) return a.el; const m = a.mark; let el = m.id ? document.getElementById(m.id) : null;
+    if (!m.id) for (const [id, i] of m.path) { const c = (id ? document.getElementById(id) : document)?.querySelectorAll(Q)[i]; if (c && sig(c) === m.sig) { el = c; break; } }
+    return usable(el) ? (a.el = el) : null;
+  }
+  const places = v => { const m = String(+(+v).toFixed(4)).split('.')[1]; return m ? m.length : 0; };
+
+  function begin(e, dir) {
+    const el = pend.el, st = el.getAttribute('step'), fine = st === 'any', unit0 = fine || !(+st > 0) ? 1 : +st;
+    const lo = el.min === '' ? -Infinity : +el.min, hi = el.max === '' ? Infinity : +el.max;
+    const typed = el.value, guess = parseFloat((el.placeholder.match(/-?\d+(\.\d+)?/) || [])[0]); // 비어 있으면 흐리게 적힌 자동 값에서 시작한다
+    const v0 = typed !== '' && Number.isFinite(+typed) ? +typed : Number.isFinite(guess) ? guess : Math.min(hi, Math.max(lo, 0));
+    const small = Math.abs(v0), unit = fine && small > 0 && small < 1 ? (small < .1 ? .001 : .01) : unit0; // 종이 두께처럼 1보다 작은 값은 잘게 움직인다
+    clearTimeout(late); if (api.held) api.settle?.();
+    a = { el, mark: mark(el), dir, typed, v0, v: v0, acc: 0, at: dir === 'y' ? e.clientY : e.clientX, unit, fine, lo, hi, want: null, sent: typed, timer: 0 };
+    pend = null; api.held = 1; root.classList.add('scrubbing', 'scrub-' + dir); getSelection()?.removeAllRanges();
+    if (document.activeElement === el) el.blur(); // 치던 값이 있으면 여기서 먼저 확정된다
+  }
+  function drag(e) {
+    const p = a.dir === 'y' ? e.clientY : e.clientX, d = a.dir === 'y' ? a.at - p : p - a.at; a.at = p;
+    const step = a.unit * (e.shiftKey ? 10 : e.altKey && a.fine ? .1 : 1), slow = e.altKey && !a.fine ? 4 : 1;
+    a.acc += d / (PX * slow) * step;
+    const n = Math.trunc(a.acc / step + (a.acc < 0 ? -1e-9 : 1e-9)); if (!n) return;
+    a.acc -= n * step; const dec = Math.min(4, Math.max(places(a.v0), places(step)));
+    const v = +Math.min(a.hi, Math.max(a.lo, a.v + n * step)).toFixed(dec); if (v === a.v) return;
+    a.v = v; put(String(v));
+  }
+  /* 화면을 새로 그리는 데 오래 걸리는 칸에서는 숫자만 먼저 따라가고, 그리는 일은 걸린 시간만큼 쉬었다가 한다 */
+  function put(s) { const el = live(); if (!el) return end(); el.value = s; a.want = s; if (!a.timer) fire(); }
+  function fire() {
+    const s = a.want, el = live(); a.want = null; if (el == null || s == null || s === a.sent) return;
+    a.mark = mark(el); a.sent = s; const t = performance.now();
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    const me = a; me.timer = setTimeout(() => { me.timer = 0; if (a === me) fire(); }, Math.min(300, performance.now() - t));
+  }
+  function end(back) {
+    if (!a) return; clearTimeout(a.timer); a.timer = 0;
+    if (back) { const el = live(); if (el) { el.value = a.typed; a.want = a.typed; } }
+    fire(); clearTimeout(a.timer); a = null; root.classList.remove('scrubbing', 'scrub-y', 'scrub-x'); quiet = Date.now();
+    late = setTimeout(() => { api.held = 0; api.settle?.(); }, 150); // 조금 늦게 저장하는 칸까지 한 칸으로 묶는다
+  }
+
+  addEventListener('pointerdown', e => { pend = null; if (a) end(); if (!api.on || e.button || e.pointerType === 'touch' || e.ctrlKey || e.metaKey) return; const t = aim(e.target); if (t) pend = { ...t, x: e.clientX, y: e.clientY }; }, true);
+  addEventListener('pointermove', e => {
+    if (a) { e.preventDefault(); if (!(e.buttons & 1)) return end(); return drag(e); }
+    if (!pend) return; if (!(e.buttons & 1)) return void (pend = null);
+    const dx = Math.abs(e.clientX - pend.x), dy = Math.abs(e.clientY - pend.y); if (Math.max(dx, dy) < 4) return;
+    if (dy >= dx) begin(e, 'y'); else if (pend.axis === 'y') pend = null; else begin(e, 'x');
+  }, true);
+  addEventListener('pointerup', () => { pend = null; end(); }, true);
+  addEventListener('pointercancel', () => { pend = null; end(); }, true);
+  addEventListener('blur', () => { pend = null; end(); });
+  addEventListener('keydown', e => { if (a && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(true); } }, true);
+  addEventListener('click', e => { if (Date.now() - quiet < 250) { quiet = 0; e.preventDefault(); e.stopImmediatePropagation(); } }, true); // 끌고 난 뒤의 클릭은 삼킨다
+  addEventListener('selectstart', e => { if (a) e.preventDefault(); }, true);
+
+  /* 쓰는 법 창의 켜고 끄기 */
+  const box = document.getElementById('scrubon'), show = () => root.classList.toggle('noscrub', !api.on);
+  if (box) { box.checked = api.on; box.addEventListener('change', e => { e.stopPropagation(); api.on = box.checked; localStorage[KEY] = api.on ? 'on' : 'off'; show(); }); }
+  show();
+  return api;
+})();
+</script>
 <script>/* 막판의 겉모습. 색, 간격, 단추의 모양은 여기 한 곳에서 정하고 기능별 파일의 CSS보다 늘 뒤에 놓인다(adoptedStyleSheets).
    규칙: 바탕은 검정 하나. 칸은 면이 아니라 빈자리로 나눈다. 초록은 지금 있는 자리의 점, 그 화면에서 할 일 하나, 종이 위에서 고른 것에만 쓴다.
    글자는 12 13 14 26, 굵기는 400과 500과 600. 설명은 접어 두고 부르면 나온다 */
@@ -10418,11 +10507,12 @@ bind(store.books.find(b => b.id === store.cur) || store.books[0]);
 const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showMaster', 'showList', 'span', 'together', 'numbers', 'showTags', 'showGuides', 'mgrid', 'mstep', 'spcols', 'spguide'];
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
-  const s = freeze();
-  if (s !== snap) { if (snap) { undo.push(snap); if (undo.length > 80) undo.shift(); } snap = s; }
+  const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
+  if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } if (sc?.held) sc.held = 2; snap = s; }
   $('undo').disabled = !undo.length;
   try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { if (saved) $('state').textContent = '이 브라우저에서는 책을 저장해 둘 수 없습니다. 책장에서 파일로 내보내 두세요.'; saved = false; }
 }
+if (window.HKScrub) HKScrub.settle = () => { if (undo.length && undo.at(-1) === snap) undo.pop(); $('undo').disabled = !undo.length; }; // 끌다가 처음 값으로 돌아왔으면 되돌릴 것도 없다
 function goBack() {
   if (!undo.length) return;
   const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(undo.pop());

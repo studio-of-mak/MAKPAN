@@ -1,9 +1,9 @@
 {
- "version": "3.1.0",
+ "version": "3.1.1",
  "shell": "1.1.0",
- "notes": "화면 전체를 차분하고 단순하게 새로 디자인: 왼쪽 메뉴는 지금 묶음만 펼치고, 긴 설명은 제목 옆 ‘?’에 접고, 책장은 책부터 보여 주고, 내보내기와 PDF 저장은 오른쪽 위로 옮겼습니다.",
+ "notes": "숫자 칸을 누른 채 위아래로 끌어 값을 올리고 내리기. ⇧ 10씩, ⌥ 잘게, esc로 취소. 끄기는 쓰는 법 창 맨 아래",
  "files": {
-  "index.html": "7d22c6a027a1818eb9c443fc4903d3dde99b92ffaa6e82fab72e76f8c75d7f02",
+  "index.html": "28632bfcb35ca58a7b4d6a0da2f1805facbebfdf831924defaf2382e6894b667",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

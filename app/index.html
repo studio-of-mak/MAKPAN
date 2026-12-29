@@ -197,6 +197,8 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:16px;backgro
 #intro{position:fixed;z-index:99;inset:0;width:100vw;height:100vh;background:#000;cursor:pointer}
 /* 메뉴 묶음과 넓은 화면 */
 #rail{overflow:hidden auto;scrollbar-width:none}
+/* 메뉴가 창보다 길면 메뉴 칸만 굴러간다. 줄 전체가 굴러가면 맨 위 '책장'이 Mac 창 단추 밑으로 밀려 들어간다 */
+@media(min-width:1001px){#rail{overflow:hidden}#shelfbtn{flex:none}#mode{flex:0 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:none}#rail #menureset{flex:none}}
 @media(min-width:1001px){#rail{padding:12px 0}#shelfbtn,#mode label{display:flex;justify-content:flex-start;align-items:center;gap:10px;min-height:36px;margin:0 8px;padding:0 10px;font-size:13px;white-space:nowrap}#shelfbtn{border:0;color:var(--ink);font-weight:600}#rail svg,#rail #mode svg{flex:none;width:19px;height:19px}.grpm{margin-top:12px;padding-top:13px;border-top:1px solid #ffffff2e}.grpm h2{margin:0 0 5px;padding:0 18px;font-size:12px;line-height:1.4;font-weight:700;color:#fff}#mode label::before{inset:1px 0!important;border-radius:10px!important}#mode .lng span{letter-spacing:-.02em;white-space:nowrap}#mode .lng wbr{display:none}}
 @media(min-width:1001px) and (max-height:900px){#shelfbtn,#mode label{min-height:31px;font-size:13px}.grpm{margin-top:7px;padding-top:8px}.grpm h2{margin-bottom:2px}}
 @media(min-width:1001px) and (max-height:780px){#rail{padding:4px 0}#shelfbtn,#mode label{min-height:25px;font-size:13px}#shelfbtn,#mode label{min-height:26px;font-size:13px}.grpm{margin-top:4px;padding-top:4px}.grpm h2{margin-bottom:0;font-size:12px}}

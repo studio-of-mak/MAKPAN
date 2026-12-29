@@ -8,10 +8,12 @@
   /* ---------- 책의 단면 ----------
      x는 책등에서 바깥으로, h는 종이가 쌓이는 쪽. 곡선은 {x, h, a}: 점들과 그 자리의 방향. 책등 가까이를 촘촘하게 나눈다 */
   const steps = w => Array.from({ length: S + 1 }, (_, k) => w * (k / S) ** 1.7);
-  function run(x0, h0, s, turn, rise) {
+  function run(x0, h0, s, turn, rise, curl = 0) {
     const x = [x0], h = [h0], a = [turn(0)];
     for (let k = 1; k <= S; k++) { const d = s[k] - s[k - 1], t = turn((s[k] + s[k - 1]) / 2); x.push(x[k - 1] + Math.cos(t) * d); h.push(h[k - 1] + Math.sin(t) * d); a.push(turn(s[k])); }
-    if (rise !== undefined) { const got = h[S] - h0; if (Math.abs(got) > 1e-6 && Math.abs(got - rise) < Math.abs(rise) + .5) { const k = rise / got; for (let i = 1; i <= S; i++) h[i] = h0 + (h[i] - h0) * k; } else for (let i = 1; i <= S; i++) h[i] += (rise - got) * i / S; }
+    /* 바깥 끝의 높이를 rise에 맞춘다. 어긋남은 책등 가까이 급히 휘는 자리(curl)를 띄엄띄엄 재서 생기므로 그 자리에서만 더한다.
+       비율로 늘이면 안 된다: 얇은 더미는 잰 높이가 0에 가까워 배율이 수십 배가 되고, 종이가 아래로 크게 처진다 */
+    if (rise !== undefined) { const off = rise - (h[S] - h0), l = Math.max(curl, s[1]); for (let i = 1; i <= S; i++) h[i] += off * Math.min(1, s[i] / l); }
     return { x, h, a, s, turn };
   }
   /* 무선·사철: 책등은 T만큼 넓은 띠이고, 펼친 만큼 눕는다. 두 쪽의 윗면은 늘 같은 높이에 온다.
@@ -22,7 +24,7 @@
       const a0 = PI / 2 - Math.asin(sn), rise = q * (1 - sn); let c = 0; for (let i = 0; i < 40; i++) c += Math.sin(a0 * (1 - (i + .5) / 40) ** pw) / 40;
       // 펼친 쪽은 판판하지 않고 책등 가까이에서 볼록하게 올랐다가 바깥으로 가며 가라앉는다. 위에 있는 종이일수록 더 볼록하다
       const l = Math.min(w * .9, c > 1e-6 ? rise / c : 0), up = belly * cos * (T > 0 ? q / T : 0) * 6.75, sag = v => { const t = v / w; return Math.atan(up * (1 - t) * (1 - 3 * t) / w); };
-      return run(0, 0, s, v => (v < l ? a0 * (1 - v / l) ** pw : 0) + sag(v), rise);
+      return run(0, 0, s, v => (v < l ? a0 * (1 - v / l) ** pw : 0) + sag(v), rise, l);
     };
     return {
       psi, sin, e, A, B, n: [sin, cos],
@@ -45,11 +47,15 @@
   function loose(T, Tl, w) {
     const s = steps(w), g = w * .04; return { right: q => run(g, q, s, () => 0), left: q => { const r = run(g, q, s, () => 0); return { ...r, x: r.x.map(v => -v), a: r.a.map(() => PI), turn: () => PI }; } };
   }
+  /* 곡선이 x 자리에서 갖는 높이. 바깥 끝에서부터 찾는다. 닿지 않는 자리는 null */
+  function level(c, x) { for (let i = S; i; i--) { const a = c.x[i - 1], b = c.x[i]; if (a !== b && (x - a) * (x - b) <= 0) return mix(c.h[i - 1], c.h[i], (x - a) / (b - a)); } return null; }
   /* 넘어가는 종이. 바깥 끝이 먼저 들리고 책등 쪽이 뒤따른다. 늘 양쪽 더미보다 위에 있다 */
   function lifting(R, L, u, lag, w) {
     const at = s => { const k = u * (1 + lag) - lag * (1 - s / w) ; return ease(cap(k, 0, 1)); }, x0 = mix(R.x[0], L.x[0], u), h0 = mix(R.h[0], L.h[0], u);
     const c = run(x0, h0, R.s, s => mix(R.turn(s), L.turn(s), at(s))), r = run(R.x[0], R.h[0], R.s, R.turn), l = run(L.x[0], L.h[0], L.s, L.turn);
     for (let i = 0; i <= S; i++) { c.x[i] += (R.x[i] - r.x[i]) * (1 - u) + (L.x[i] - l.x[i]) * u; c.h[i] += (R.h[i] - r.h[i]) * (1 - u) + (L.h[i] - l.h[i]) * u; }
+    // 뿌리의 높이가 한쪽 더미보다 낮으면(중철) 아래 쪽이 뚫고 올라와 번갈아 보인다. 더미보다 낮은 곳은 더미 위에 얹는다
+    for (let i = 1; i <= S; i++) { const x = c.x[i], y = x > R.x[0] ? level(R, x) : x < L.x[0] ? level(L, x) : null; if (y !== null && c.h[i] < y) c.h[i] = y; }
     return c;
   }
   const slab = (P, c0, c1, w, lag, u) => run(P[0], P[1], steps(w), s => mix(c0, c1, ease(cap(u * (1 + lag) - lag * (1 - s / w), 0, 1))));
@@ -255,11 +261,11 @@
         meshes['fore' + k].fill(dir, (i, j) => [cs[i].x[S], (j - .5) * h, cs[i].h[S], sg, 0, 0, j * 2, v(i)]);
       }
       const F = meshes.liftF, K = meshes.liftB; F.visible = K.visible = sheet;
-      if (sheet) {
-        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), off = .06 + n * .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
+      if (sheet) { // off는 늘 위로 띄우는 높이, skin은 앞뒤 면의 간격. 왼쪽에 누울 때 법선이 뒤집히므로 띄우는 높이를 법선에 곱하면 왼쪽 더미 밑으로 들어간다
+        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), off = .1 + n * .02, skin = .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
         F.material = look(rightOf(lo)); K.material = look(leftOf(hi)); const shade = c => 1 - .15 * Math.exp(-c / (2.2 + T * .16));
-        F.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] - Math.sin(a) * off, (j / TALL - .5) * h, c.h[i] + Math.cos(a) * off, -Math.sin(a), 0, Math.cos(a), dir > 0 ? s : 1 - s, j / TALL, shade(c.s[i])]; });
-        K.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] - Math.sin(a) * (off - .04), (j / TALL - .5) * h, c.h[i] + Math.cos(a) * (off - .04), Math.sin(a), 0, -Math.cos(a), dir > 0 ? 1 - s : s, j / TALL, shade(c.s[i])]; });
+        F.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] - Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off + Math.cos(a) * skin, -Math.sin(a), 0, Math.cos(a), dir > 0 ? s : 1 - s, j / TALL, shade(c.s[i])]; });
+        K.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] + Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off - Math.cos(a) * skin, Math.sin(a), 0, -Math.cos(a), dir > 0 ? 1 - s : s, j / TALL, shade(c.s[i])]; });
       }
       if (wrap) {
         const { w: cw, h: ch, c, r: rd, hard } = Mk, arc = j => { const f = (j < 5 ? j - 4 : j - 5) * PI / 8; return [Math.sin(f), 1 - Math.cos(f), j < 5 ? -1 : 1]; }, rowY = j => { const [sn, , sg] = arc(j); return sg * (ch / 2 - rd) + rd * sn; };
@@ -307,7 +313,7 @@
     }
     function stageUp() {
       const [W, H] = size, r = Math.hypot(M.w + 6, M.h / 2) * U * 1.04, fit = Math.max(M.h, 2 * M.w * H / Math.max(1, W) * 1.05) * U * .5 / Math.tan(cam.fov * PI / 360) * 1.3, D = fit / zoom; reach = r;
-      cam.aspect = W / H; cam.position.set(0, 0, D); cam.near = Math.max(.02, D - r * 3); cam.far = D + r * 6 + 40; cam.updateProjectionMatrix(); const per = 2 * D * Math.tan(cam.fov * PI / 360) / H; book.position.set(pan[0] * per, (27 - pan[1]) * per, 0); // 아래 막대에 가리는 만큼 위로
+      cam.aspect = W / H; cam.position.set(0, 0, D); cam.near = Math.max(.02, D * .05, D - r * 1.4); /* 너무 가까이 잡으면 0.1mm 떨어진 종이의 앞뒤를 가리지 못해 두 쪽이 번갈아 비친다 */ cam.far = D + r * 6 + 40; cam.updateProjectionMatrix(); const per = 2 * D * Math.tan(cam.fov * PI / 360) / H; book.position.set(pan[0] * per, (27 - pan[1]) * per, 0); // 아래 막대에 가리는 만큼 위로
       const az = set.az * PI / 180, el = set.el * PI / 180; key0 = [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)]; sun.intensity = 2.5 * set.power / 100 * 7.3 * r * r; sun.angle = .48; sun.penumbra = .25; sun.shadow.camera.near = r; sun.shadow.camera.far = r * 6; sky.intensity = 1 * set.ambient / 60; sun.shadow.intensity = sky.shadow.intensity = set.shadow / 100;
       scene.environmentIntensity = .3 * set.ambient / 60 * (.35 + .65 * set.power / 100); scene.environmentRotation.set(0, 0, -az - .66);
       for (const l of [sun, sky]) { const c = l.shadow.camera; if (l === sky) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: r * 1.4, far: r * 9 }); c.updateProjectionMatrix(); } l.shadow.bias = -.0005; l.shadow.normalBias = l === sun ? .0035 : .007; l.shadow.radius = 1.2; }

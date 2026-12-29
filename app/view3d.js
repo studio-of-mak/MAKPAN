@@ -2,7 +2,7 @@
    앞쪽은 책의 모양(길이는 mm), 가운데는 화면과 조작, 맨 뒤 fromApp은 막판의 책을 이 화면이 읽는 꼴로 바꾸는 다리이다.
    three.js(MIT, vendor/three.min.js)를 쓴다. 인터넷은 쓰지 않는다 */
 (function (root) {
-  const U = .01, S = 40, ROWS = 8, TALL = 8, SX = 24, SY = 6, SB = .05, SG = .05, SK = .012, PI = Math.PI, mix = (a, b, t) => a + (b - a) * t, cap = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
+  const U = .01, S = 40, ROWS = 8, TALL = 8, SX = 24, SY = 6, SB = .1, SG = .06, SK = .012, PI = Math.PI, mix = (a, b, t) => a + (b - a) * t, cap = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
   const $e = (tag, more = {}) => Object.assign(document.createElement(tag), more), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   /* ---------- 책의 단면 ----------
@@ -267,11 +267,13 @@
        높이는 모두 곡선의 바깥쪽(넘기기 전 면의 법선 nF) 방향으로 잰다: 오른쪽에서는 위, 왼쪽에서는 아래 */
     function slips(G, tl, tr, lo, hi, jl, jh, u, go, sheet, T) {
       if (!M.slips.length) return; const { w, h, dir } = M, A = G.right(tr), B = G.left(tl), bump = M.binding === 'nup' ? 0 : .09, row = (uu, r) => cap(uu + bump * Math.sin(PI * uu) * (.5 - r), 0, 1);
-      const n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), offS = .1 + n * .02 + (crowd ? SG * crowd + .02 : 0), lagS = M.binding === 'nup' ? 0 : .55, sheetAt = r => lifting(A, B, row(u, r), lagS, w);
+      const n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), offS = .1 + n * .02 + (crowd ? SG * crowd + .05 : 0), lagS = M.binding === 'nup' ? 0 : .55, sheetAt = r => lifting(A, B, row(u, r), lagS, w);
       for (const q of M.slips) {
         const g = q.g, i = q.i, cnt = slipN.get(g) || 0, rL = jl, rR = cnt - jh, m = jh - jl; let mode = '';
         if (lo === hi) mode = g !== lo ? '' : i < jl ? 'L' : i >= jh ? 'R' : 'T'; else mode = g === lo ? (i < jl ? 'L' : sheet ? 'F' : '') : g === hi ? (i < jh ? (sheet ? 'K' : '') : 'R') : '';
         q.front.visible = mode !== '' && mode !== 'L'; q.back.visible = mode !== '' && mode !== 'R'; if (!mode) continue;
+        // 쪽 위에 누운 삽지는 쪽과 거의 붙어 있어 깊이를 가리지 못하고 쪽 글씨가 비친다. 누운 동안만 화면 쪽으로 조금 당긴다
+        for (const k of ['front', 'back']) Object.assign(q[k].material, { polygonOffset: mode === 'R' || mode === 'L', polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
         const ys = Array.from({ length: SY + 1 }, (_, j) => (h / 2 - q.y - q.h + j / SY * q.h) / h + .5), lagT = q.how === 'loose' ? .25 : .55, offT = SB + SG * (Math.max(rL, rR) + (m - 1) / 2) + .05;
         const rows = ys.map(r => mode === 'R' ? { c: A, off: 0, d: SB + (cnt - 1 - i) * SG } : mode === 'L' ? { c: B, off: 0, d: -(SB + i * SG) } : mode === 'F' ? { c: sheetAt(r), off: offS, d: .02 + SB + (cnt - 1 - i) * SG } : mode === 'K' ? { c: sheetAt(r), off: offS, d: -(.02 + SB + i * SG) } : { c: lifting(A, B, row(u, r), lagT, w), off: offT, d: (jh - 1 - i - (m - 1) / 2) * SG });
         const sc = q.x + q.w / 2, yc = h / 2 - q.y - q.h / 2;
@@ -294,7 +296,7 @@
       }
       const F = meshes.liftF, K = meshes.liftB; F.visible = K.visible = sheet;
       if (sheet) { // off는 늘 위로 띄우는 높이, skin은 앞뒤 면의 간격. 왼쪽에 누울 때 법선이 뒤집히므로 띄우는 높이를 법선에 곱하면 왼쪽 더미 밑으로 들어간다
-        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), off = .1 + n * .02 + (crowd ? SG * crowd + .02 : 0), skin = .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
+        const A = G.right(tr), B = G.left(tl), n = Math.min(24, hi - lo), crowd = Math.max(slipN.get(lo) || 0, slipN.get(hi) || 0), off = .1 + n * .02 + (crowd ? SG * crowd + .05 : 0), skin = .02, lag = M.binding === 'nup' ? 0 : .55, cs = Array.from({ length: TALL + 1 }, (_, j) => lifting(A, B, cap(u + (M.binding === 'nup' ? 0 : .09) * Math.sin(PI * u) * (.5 - j / TALL), 0, 1), lag, w));
         F.material = look(rightOf(lo)); K.material = look(leftOf(hi)); const shade = c => 1 - .15 * Math.exp(-c / (2.2 + T * .16));
         F.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] - Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off + Math.cos(a) * skin, -Math.sin(a), 0, Math.cos(a), dir > 0 ? s : 1 - s, j / TALL, shade(c.s[i])]; });
         K.fill(dir, (i, j) => { const c = cs[j], a = c.a[i], s = c.s[i] / w; return [c.x[i] + Math.sin(a) * skin, (j / TALL - .5) * h, c.h[i] + off - Math.cos(a) * skin, Math.sin(a), 0, -Math.cos(a), dir > 0 ? 1 - s : s, j / TALL, shade(c.s[i])]; });

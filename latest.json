@@ -1,9 +1,9 @@
 {
- "version": "3.0.18",
+ "version": "3.0.22",
  "shell": "1.1.0",
- "notes": "펼쳐 보기의 '이 쪽만 고치기'를 초록 외곽선 버튼으로 눈에 띄게",
+ "notes": "마스터 미리 짜기를 팝업으로: 1단·2단을 고르는 대신 글 상자를 끌어 그리고 옮기고 크기를 바꿔 마스터를 직접 짬",
  "files": {
-  "index.html": "307555b172134fd63bab6d297e853d2853ee29b8b6e8f9e15ca1fa9f0dce4c9d",
-  "fonts.js": "8a2460b6de005fb98c59a5585cdd4d0a3793d2bbfbf3df57153a4706ba9bd05f"
+  "index.html": "3346b752c7bfe9955e262240bd64a39d96a1d6f16e55a2cdd128c25b68da65b9",
+  "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

@@ -40,3 +40,14 @@ const wide = s => { const b = Buffer.alloc(s.length * 2); [...s].forEach((c, i) 
   as.deepEqual(bad, { ...S.fresh(), neon: ['', '#ff00aa', ''], rules: [{ from: '#e5007d', tol: 60, on: true, to: { n: 'x', lab: [100, 0, 0] } }] }); as.deepEqual(S.clean(bad), bad); const b = K.newBook('t', 148, 210); as.ok(!('stock' in K.clean(b))); b.stock = bad; as.deepEqual(K.clean(JSON.parse(JSON.stringify(b))).stock, bad);
   const t = S.brief(bad, { title: 'T' }, S.weigh({ pages: 8, w: 148, h: 210, binding: 'saddle' }, bad)); as.ok(t.includes('#e5007d → x') && t.includes('어림') && !t.includes('표지 종이')); console.log('저장 ok');
 }
+{ // 종이 목록 파일: 회사가 공개한 이름, 평량, 색 이름. 앱에는 담지 않고 불러온다
+  const raw = { kind: 'makpan-papers', name: '두성종이', made: '2026-12-29', from: 'https://www.doosungpaper.co.kr/goods/goods_list.php', papers: [
+    { id: '12', n: '시험지', t: 'rough', c0: '#F1EBDC', g: [122, 151, 'x', 151, 2000], c: [['내츄럴', '#f1ebdc'], ['07'], ['', '#000000']] }, { id: '12', n: '같은 번호' }, { id: 'a1', n: '나쁜 번호' }, { id: '13', n: '합성지', t: 'nope', m: [.11, .3, 9] }] };
+  const c = S.readCatalog(JSON.stringify(raw)); as.equal(c.papers.length, 2); const [a, b] = c.papers;
+  as.deepEqual(a, { id: '12', n: '시험지', t: 'rough', c0: '#f1ebdc', g: [122, 151], m: [], c: [['내츄럴', '#f1ebdc'], ['07']], link: 'https://www.doosungpaper.co.kr/goods/goods_view.php?goodsNo=12' });
+  as.equal(b.t, 'mojo'); as.deepEqual(b.m, [.11, .3]); as.equal(S.readCatalog({ ...raw, from: 'https://evil.example/' }).papers[0].link, '');
+  for (const bad of ['{}', '[1]', JSON.stringify({ kind: 'makpan-papers', papers: [{ id: 'x' }] }), 'not json']) as.throws(() => S.readCatalog(bad));
+  const p = S.fromCatalog(a, S.paper('mojo', { gsm: 140 }), 0); as.deepEqual([p.type, p.gsm, p.name, p.color, p.ds], ['rough', 151, '시험지 내츄럴', '#f1ebdc', '12']); as.equal(S.fromCatalog(a, S.paper(), 1).color, '#f1ebdc');
+  const q = S.fromCatalog(b, S.paper('snow', { gsm: 250 })); as.deepEqual([q.gsm, q.mm], [250, .11]); as.deepEqual(S.clean({ body: p }).body, { ...p }); as.equal(S.clean({ body: { ...p, ds: 'x<' } }).body.ds, '');
+  as.ok(S.TYPES.hanji && S.TYPES.trace); console.log('종이 목록 ok');
+}

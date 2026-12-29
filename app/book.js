@@ -145,6 +145,7 @@
   const LAYS = { one: '1단', two: '2단', three: '3단', title: '제목 자리', cap: '도판과 캡션', blank: '빈 판' };
   const USES = { text: ['본문용', ['text']], title: ['제목용', ['title']], sub: ['속지용', ['front']], inner: ['내지용', ['back']], plate: ['도판용', ['plate', 'image']], '': ['정하지 않음', []] };
   const PLANS = { book: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], zine: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], mag: [['본문', 'three', 'text'], ['장 표제', 'title', 'title'], ['빈 판', 'blank', 'plate']], photo: [['본문', 'one', 'text'], ['장 표제', 'title', 'title'], ['도판과 캡션', 'cap', 'plate']] };
+  const half2 = v => Math.round(v * 100) / 100;
   const plan = (tpl = 'book') => (PLANS[tpl] || PLANS.book).map(([name, lay, use]) => ({ name, lay, use }));
   function layMaster(w, h, tpl, lay) {
     if (lay === 'title') return chapter(w, h, tpl);
@@ -153,7 +154,8 @@
     return master('', w, h, { m: { c: { two: 2, three: 3 }[lay] || 1 } }, tpl);
   }
   function fromPlan(w, h, tpl, rows) {
-    const ms = rows.slice(0, 26).map(p => { const m = layMaster(w, h, tpl, Object.hasOwn(LAYS, p.lay) ? p.lay : 'one'); m.name = String(p.name || '').trim().slice(0, 60) || '마스터'; m.auto = []; m.use = Object.hasOwn(USES, p.use) ? p.use : ''; return m; });
+    const free = p => { const kx = w / (p.Rw || w), ky = h / (p.Rh || h), m = master('', w, h, {}, tpl); m.R = p.R.slice(0, 60).map(f => ({ x: half2(f.x * kx), y: half2(f.y * ky), w: Math.max(1, half2(f.w * kx)), h: Math.max(1, half2(f.h * ky)) })); m.L = []; m.mirror = true; return m; };
+    const ms = rows.slice(0, 26).map(p => { const m = Array.isArray(p.R) ? free(p) : layMaster(w, h, tpl, Object.hasOwn(LAYS, p.lay) ? p.lay : 'one'); m.name = String(p.name || '').trim().slice(0, 60) || '마스터'; m.auto = []; m.use = Object.hasOwn(USES, p.use) ? p.use : ''; return m; });
     if (!ms.length) return masters(w, h, tpl);
     const taken = new Set(); for (const m of ms) for (const t of USES[m.use][1]) if (!taken.has(t)) { m.auto.push(t); taken.add(t); }
     const body = ms.find(m => m.use === 'text') || ms[0]; for (const t of ['front', 'text', 'back']) if (!taken.has(t)) { body.auto.push(t); taken.add(t); } // 정하지 않은 앞뒤붙이는 본문 마스터가 맡는다

@@ -1,9 +1,9 @@
 {
- "version": "3.0.20",
+ "version": "3.0.21",
  "shell": "1.1.0",
- "notes": "프로그램 가이드: 마스터(쓰임, 줄 격자, 곁 상자, 이 쪽만 고치기), 원고(접기, 글 가리기), 새 책 마스터 미리 짜기 안내를 새 화면에 맞춤",
+ "notes": "종이·별색: 두성종이 종이 목록 파일(.json)을 불러와 282종을 이름으로 찾아 고르기. 종류에 한지와 트레싱지 추가",
  "files": {
-  "index.html": "a828ba46e555830300e2a80feaec878e14d6b3837ebb62e7da4fbbc22970fba5",
+  "index.html": "628d87f859b18a03ca0b710cda2fd9e2a35a16d60dea83cba885531c621e6e2e",
   "fonts.js": "8eba16c75d14629086887fbdeb4a68e1ff7f6a129a899f2ccec42a95c5370a2e"
  }
 }

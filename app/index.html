@@ -202,6 +202,7 @@ dialog{width:min(560px,92vw);max-height:84vh;border:0;border-radius:16px;backgro
 #oldapp{color:var(--pt);box-shadow:inset 0 0 0 1px #39ff1480}#oldbox ol{margin:4px 0 14px;padding-left:20px;line-height:1.8}
 /* 책 띠에서 다른 종이인 쪽 */
 .pap{position:absolute;inset:0;pointer-events:none;overflow:hidden;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--c) 62%,#0000) 0 3px,color-mix(in srgb,var(--c) 24%,#0000) 3px 8px)}.pap b{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:11px;line-height:1.2;font-weight:700;color:#000;white-space:nowrap;-webkit-text-stroke:2.5px #fff;paint-order:stroke}
+body:not([data-tab=cover]) :is(#cvuse,#nocover),body:not([data-nocover]) #nocover,[data-tab=cover][data-nocover] :is(#stagebox,#side>:not(#cvuse)){display:none!important}#cvuse h3{margin-top:0}#nocover p{max-width:46ch;margin:0 0 12px;color:var(--mute);line-height:1.65}#outview .many .flat{height:170px;width:auto;max-width:100%}
 /* 표지 템플릿 */
 .cvlist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 9px;margin:8px 0 12px}.cvlist button{display:grid;gap:6px;align-content:start;font-size:12px;color:var(--mute);text-align:center}.cvlist i{display:block;border-radius:3px;overflow:hidden}.cvlist svg{display:block;width:100%;height:100%}.cvlist button:hover,.cvlist [aria-checked=true]{color:var(--ink)}.cvlist [aria-checked=true] i{outline:2px solid #fff;outline-offset:2px}.cvlist .cvnone{box-shadow:inset 0 0 0 1px #ffffff40}
 .cvinks{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.cvown{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}.cvseg{display:flex;gap:14px}.cvseg button{min-height:28px;padding:0;color:var(--mute);border-bottom:2px solid transparent}.cvseg [aria-pressed=true]{color:#fff;font-weight:600;border-color:#fff}
@@ -293,6 +294,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <main>
 <aside id="left" aria-label="원고 차례"><div class="lh"><h2>원고 차례</h2><button type="button" class="round" id="addtext" aria-label="원고 추가" title="원고 추가">+</button></div><div id="list"></div></aside>
 <div id="mid">
+  <section class="pane" id="nocover" aria-label="표지 없음"><div class="ph"><div><h2>표지 없는 책</h2></div></div><p>1쪽과 마지막 쪽이 책의 겉면이 됩니다. 내보내는 파일에는 내지만 들어갑니다.</p><p>다른 종이로 표지를 씌우려면 ‘표지 따로’를 고르세요. 표지 파일은 내지와 따로 나갑니다.</p></section>
   <section id="stagebox">
     <div class="tools"><div class="seg" id="viewbox" role="radiogroup" aria-label="보기"><label><input class="vh" type="radio" name="view" value="both">판과 책</label><label><input class="vh" type="radio" name="view" value="book">책만</label><label><input class="vh" type="radio" name="view" value="plates">판만</label></div>
       <div id="gridtools"><label class="z">크기<input type="range" id="zoom" min="54" max="240"></label><div class="tog"><label><input class="vh" type="checkbox" id="showImage">이미지</label><label><input class="vh" type="checkbox" id="showText">원고</label><label><input class="vh" type="checkbox" id="showStep">진행</label><label><input class="vh" type="checkbox" id="showMaster">마스터</label></div></div>
@@ -328,6 +330,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
  <div id="fside"></div>
  <div id="phside"></div>
  <div id="side">
+  <div id="cvuse"><h3>표지 만들기</h3><div class="stl two" role="group" aria-label="표지 만들기"><button type="button" data-use="own">표지 따로</button><button type="button" data-use="none">표지 없음</button></div></div>
   <p id="sum" aria-live="polite">불러오는 중</p><span id="tip"></span>
   <h3>확인할 것</h3><ul class="card msgs" id="msgs" aria-live="polite"></ul>
   <h3>원본 PDF</h3>
@@ -389,6 +392,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   </details>
   <details class="helpsec" data-part="내보내기와 인쇄소" name="helpsec"><summary>내보내기와 인쇄소</summary>
   <p>인디자인에서는 재단선 표시를 끄고, 문서 도련만 포함해 내보내세요. 낱쪽과 펼침면 PDF를 모두 받습니다.</p>
+  <p>내보내기에서 내지만, 표지만, 또는 둘을 따로 고릅니다. 표지는 뒤표지, 책등, 앞표지를 펼친 한 장으로 나갑니다. 진(zine)은 처음에 표지가 없는 책이라 내지만 나갑니다. 표지 화면의 ‘표지 만들기’에서 바꿀 수 있습니다.</p>
   <p>‘인디자인으로 내보내기’는 글, 마스터, 단락 스타일, 쪽 배열을 IDML 파일로 저장합니다. 압축을 풀고 인디자인에서 여세요. 줄이 바뀌는 자리는 인디자인에서 조금 달라질 수 있습니다.</p>
   <p>집이나 학교 프린터에서는 배율을 100%로 두고, 오른쪽에 나오는 양면 넘김 방향을 그대로 고르세요.</p>
   </details>

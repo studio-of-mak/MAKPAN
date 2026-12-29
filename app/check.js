@@ -182,7 +182,8 @@
     else if (P.sizes.length > 1) say('warn', '쪽수와 대수', `${n}쪽이 ${P.sizes[0]}쪽 접지로 딱 나뉘지 않아 ${P.sizes.slice(1).join('쪽, ')}쪽 접지를 따로 씁니다. ${P.sizes[0]}쪽 단위로 맞추면 종이와 판을 아낄 수 있습니다.`, [], ['인쇄판 열기', 'body']);
     else say('ok', '쪽수와 대수', `${n}쪽이 ${P.sizes[0]}쪽 접지 ${P.groups}대로 딱 나뉩니다.`);
     if (d.spine) { if (d.spine.guess) say('warn', '책등이 어림값', `지금 ${r1(d.spine.mm)}mm는 쪽수와 종이 두께 ${d.spine.thick}mm로 셈한 값입니다. 본문 종이를 정한 뒤 제본소가 알려 준 두께를 표지 탭에 적으세요.`, [], ['표지 열기', 'cover']); else say('ok', '책등', `직접 적은 ${r1(d.spine.mm)}mm를 씁니다.`); }
-    if (d.cover?.sample) say('none', '표지', d.cover.tpl ? '표지 템플릿을 씁니다. 도련 3mm가 들어 있고 글자는 외곽선이라 글꼴 문제가 없습니다. 네온색은 CMYK로 찍으면 화면보다 어둡습니다.' : '표지 PDF가 없어 표지는 점검하지 못했습니다.', [], ['표지 열기', 'cover']);
+    if (d.cover?.bare) say('none', '표지', '표지를 따로 만들지 않는 책입니다. 1쪽과 마지막 쪽이 겉면이 됩니다.', [], ['표지 열기', 'cover']);
+    else if (d.cover?.sample) say('none', '표지', d.cover.tpl ? '표지 템플릿을 씁니다. 도련 3mm가 들어 있고 글자는 외곽선이라 글꼴 문제가 없습니다. 네온색은 CMYK로 찍으면 화면보다 어둡습니다.' : '표지 PDF가 없어 표지는 점검하지 못했습니다.', [], ['표지 열기', 'cover']);
     for (const q of d.more || []) out.push({ at: [], ...q });
     const rank = { bad: 0, warn: 1, none: 2, ok: 3 }; return out.sort((a, b) => rank[a.lv] - rank[b.lv]);
   }
@@ -199,7 +200,7 @@
   };
   /* 책의 지금 모습을 규칙이 읽는 꼴로 */
   api.gather = async function (A, still) {
-    const W = A.jobs.body, V = A.jobs.cover, { B, st, grid } = A, sample = W.isSample, sc = await api.scans(await A.fullDoc(W), still), cs = sc && !V.isSample ? await api.scans(V.doc, still) : []; if (!sc || !cs) return null;
+    const W = A.jobs.body, V = A.jobs.cover, { B, st, grid } = A, sample = W.isSample, bare = A.noCover(), sc = await api.scans(await A.fullDoc(W), still), cs = sc && !V.isSample && !bare ? await api.scans(V.doc, still) : []; if (!sc || !cs) return null;
     const pages = grid.map((g, i) => {
       const src = g.no ? W.src[g.no - 1] : null, sn = src && sc[src.no - 1], inner = st.binding === 'nup' ? '' : A.sideOf(i) === 'R' ? 'l' : 'r';
       const kind = g.f === null ? 'pad' : !g.no ? 'blank' : sample ? W.full?.[g.no - 1] || sn?.images.length ? '' : 'wait' : sn && !sn.n ? 'blank' : '';
@@ -213,8 +214,8 @@
     const lost = sample ? [...A.usedFonts()].filter(([f]) => !A.faces.has(f)).map(([f, m]) => ({ name: A.fontName(f), master: m?.id, at: [...use.get(f) || []] })) : [];
     const ink = new Set(B.marks.filter(m => A.kindOf(m)?.sort === '잉크').map(m => A.coverSlot(m.t) ? 'cover' : A.spots.get(m.t))), P = W.pl, mm = A.spineNow();
     return { sample, binding: st.binding, need: Math.min(5, Math.max(0, +(st.set.bleed ?? 3))) || 3, pages, over, lost, missing: [...miss.values()].map(q => ({ ...q, chars: [...q.chars], at: [...q.at] })),
-      cover: { sample: V.isSample, tpl: !!V.seat, pages: V.isSample ? [] : V.src.map((src, i) => ({ src, scan: cs[src.no - 1], inner: src.w < .35 * Math.max(...V.src.map(q => q.w)) ? 'lr' : V.src.length > 1 ? (i % 2 === 0) !== (st.direction === 'rtl') ? 'l' : 'r' : '' })) }, plate: P && { ok: P.ok, sizes: P.sizes, groups: P.groups, sheets: P.sheets.length },
-      spine: mm === null ? null : { mm, guess: st.spine === '', thick: +st.thick || 0 }, inks: Object.values(A.INK).filter(q => q[0].startsWith('네온')).map(q => q[2]), spot: i => ink.has(i), spineText: st.spineText.trim() && A.cmyk(st.spineInk), more: root.HKPlug.list.flatMap(p => p.check?.(A) || []) };
+      cover: { sample: V.isSample || bare, bare, tpl: !!V.seat, pages: V.isSample || bare ? [] : V.src.map((src, i) => ({ src, scan: cs[src.no - 1], inner: src.w < .35 * Math.max(...V.src.map(q => q.w)) ? 'lr' : V.src.length > 1 ? (i % 2 === 0) !== (st.direction === 'rtl') ? 'l' : 'r' : '' })) }, plate: P && { ok: P.ok, sizes: P.sizes, groups: P.groups, sheets: P.sheets.length },
+      spine: mm === null ? null : { mm, guess: st.spine === '', thick: +st.thick || 0 }, inks: Object.values(A.INK).filter(q => q[0].startsWith('네온')).map(q => q[2]), spot: i => ink.has(i), spineText: !bare && st.spineText.trim() && A.cmyk(st.spineInk), more: root.HKPlug.list.flatMap(p => p.check?.(A) || []) };
   };
   const NAME = { bad: '고칠 것', warn: '확인할 것', none: '해당 없음', ok: '괜찮음' }; let job = 0, last = '';
   const css = c => c.k === 'cmyk' ? (([a, b, d, k]) => `rgb(${[a, b, d].map(v => Math.round(255 * (1 - v) * (1 - k * .9))).join()})`)(c.v) : c.k === 'rgb' ? `rgb(${c.v.map(v => Math.round(v * 255)).join()})` : c.k === 'gray' ? `rgb(${Array(3).fill(Math.round(c.v[0] * 255)).join()})` : '#8a8a8a';

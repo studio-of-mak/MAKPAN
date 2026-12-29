@@ -10,7 +10,7 @@ const BIND = [
   ['nup', '낱장', '명함·엽서', '<path d="M5 3h15v11H5zM24 3h15v11H24zM5 17h15v11H5zM24 17h15v11H24z"/>'],
 ];
 const DEF = { binding: 'saddle', paper: 'guk4', cw: 500, ch: 350, set: {}, direction: 'ltr', flip: 'auto', arrange: 'repeat', thick: 0.1, range: '', srcBleed: '', shape: 'auto', blankAt: 'auto', blankPage: 2, fitPages: true,
-  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '', cvId: 'note', cvAuthor: '', cvPub: '', cvInk: '', cvLook: '',
+  tab: 'body', view: 'both', zoom: 92, showImage: true, showText: true, showStep: false, showMaster: false, showList: false, span: 'month', together: false, stamp: false, cPaper: 'guk2', cSet: {}, cSlots: {}, spine: '', pages: '', flap: 0, spineText: '', spineDir: 'lie', spineSize: '', spineFont: '', cKind: 'auto', spineInk: '0 0 0 100', spineBg: '0 0 0 0', cBleedIn: '', cvUse: 'auto', cvId: 'note', cvAuthor: '', cvPub: '', cvInk: '', cvLook: '',
   cropMarks: true, foldMarks: true, regMarks: true, collate: true, label: true, numbers: true, showTags: true, showGuides: true, mgrid: 'none', mstep: 5, spcols: 0, spguide: false };
 
 
@@ -158,6 +158,27 @@ async function cvPanel() {
   if (isCover() && J.isSample) HKCovers.panel($('cvbox'), { id: st.cvId, title: B.title, author: st.cvAuthor, publisher: st.cvPub, colors: cvInk(), look: st.cvLook }, cvSize(), d => { if (d.look) st.cvLook = d.look; if (d.title) $('title').value = B.title = d.title; if ('id' in d) st.cvId = d.id; if ('author' in d) st.cvAuthor = d.author; if ('publisher' in d) st.cvPub = d.publisher; if (d.colors) st.cvInk = d.colors.join(); update(); }, (at, c, done) => HKPick.open(at, { value: c, swatches: SWATCH, done: v => { v = v?.[0] === '#' ? v : HUES[v]; if (v && v !== c) done(v.toLowerCase()); } }));
 }
 
+/* 표지를 따로 만들지 않는 책. 진은 처음부터 그렇고(1쪽과 마지막 쪽이 겉면), 표지 PDF를 넣었거나 표지를 꾸며 둔 진은 표지가 있는 것으로 본다 */
+const noCover = () => st.cvUse === 'none' || (st.cvUse !== 'own' && B.tpl === 'zine' && jobs.cover.isSample && ![st.cvAuthor, st.cvPub, st.cvInk, st.cvLook, st.spineText.trim(), +st.flap || 0].some(Boolean) && st.cvId === DEF.cvId);
+const coverSrc = () => H.readSource(jobs.cover.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0));
+/* 책등에 쪽이 없으면 바탕색과 글자를 직접 그린다 */
+function coverSet(src) {
+  const m = coverModel(src), text = st.spineText.trim();
+  if (!m.spread && !m.slots.spine && m.spine > 0) m.paint = { fg: cmyk(st.spineInk) || [0, 0, 0, 100], bg: cmyk(st.spineBg), text, mask: text ? spineMask(m.spine, m.h) : null };
+  return m;
+}
+/* 펼친 표지 한 장(뒤표지, 책등, 앞표지, 날개)을 재단선 같은 표시 없이. 안쪽 면이 있으면 2쪽. 인쇄소에 내지와 따로 넘기는 파일이다.
+   look이면 화면에 보일 색으로 만든다 */
+async function coverFlat(bleed, look) {
+  const c = jobs.cover; if (c.isSample && c.key !== cvKey()) await refresh();
+  let doc = c.doc;
+  if (look) { const f = c.isSample ? null : await files('readonly', s => s.get(`${B.id}/cover`)), b = c.seat ? (await HKCovers.pdf(PDFLib, st.cvId, cvOpts(), true)).bytes : f?.look?.byteLength ? new Uint8Array(f.look) : null; if (b) doc = await PDFLib.PDFDocument.load(b, { updateMetadata: false }); }
+  const src = coverSrc(), list = src.map((_, i) => i + 1), b = bleed ? Math.min(3, Math.max(0, Math.floor(Math.min(...src.map(s => s.bleed)) * 10 + .1) / 10)) : 0;
+  const q = inJob(c, () => { c.cover = coverSet(src); return { ...options(), noPaper: true, paperW: 0, paperH: 0, bleed: b, turn: false, fill: false, gripper: 0, flip: 'auto', cropMarks: false, foldMarks: false, regMarks: false, collate: false, label: false, flat: true }; });
+  const a = H.auto(q, list.length, src[0].w, src[0].h), pl = H.plan(a.o, list.length, src[0].w, src[0].h), s = pl.sheets[0];
+  return { bytes: await H.write(PDFLib, doc, src, list, a.o, pl, `${B.title} 표지`), w: s.W - 2 * b, h: s.H - 2 * b, spine: c.cover.spine, sides: s.sides.length };
+}
+
 /* 표지 PDF의 쪽들을 앞·뒤·책등 자리에 나눠 맡긴다 */
 function coverModel(src) {
   const body = jobs.body.src.length ? jobs.body : null, bs = body && body.src[(body.list[0] || 1) - 1];
@@ -229,6 +250,7 @@ function shapeSheet() {
   $('sheet').style.width = Math.max(10, w * k) + 'px'; $('sheet').style.height = Math.max(10, h * k) + 'px';
 }
 function syncRadios() {
+  const bare = noCover(); document.body.toggleAttribute('data-nocover', bare); $('cvuse').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.use === 'none') === bare));
   const now = { tab: st.tab === 'text' && writing ? 'draft' : st.tab, view: st.view, binding: st.binding, paper: paperId() };
   for (const k in now) for (const i of document.getElementsByName(k)) i.checked = i.value === now[k];
   $('bodybox').hidden = isCover(); $('coverwrap').hidden = !isCover();
@@ -271,8 +293,7 @@ function update() {
   const a = firstPage(), tw = a.w, th = a.h;
   if (tw <= 0 || th <= 0) { J.pl = null; $('save').disabled = true; $('view').innerHTML = ''; $('sum').textContent = '원본에 든 도련 값이 쪽 크기보다 큽니다.'; $('msgs').innerHTML = ''; $('book').innerHTML = ''; return; }
   if (isCover()) {
-    const m = J.cover = coverModel(J.src), text = st.spineText.trim(), fg = cmyk(st.spineInk), bg = cmyk(st.spineBg);
-    if (!m.spread && !m.slots.spine && m.spine > 0) m.paint = { fg: fg || [0, 0, 0, 100], bg, text, mask: text ? spineMask(m.spine, m.h) : null };
+    J.cover = coverSet(J.src);
   }
   J.alt = null; let res = H.auto(options(), J.list.length, tw, th);
   if (!res.ok) { J.alt = smallest()?.id || 'none'; res = H.auto(options(), J.list.length, tw, th); }
@@ -307,7 +328,7 @@ function update() {
   if (odd.length) say(`${odd.slice(0, 5).join(', ')}쪽${odd.length > 5 ? ` 등 ${odd.length}개 쪽` : ''}의 크기가 첫 쪽과 다릅니다. ${st.fitPages ? '판형에 맞춰 줄이거나 늘렸습니다.' : '가운데를 맞춰 앉히고, 넘치는 부분은 잘립니다.'}`);
   $('msgs').innerHTML = (msgs.length ? msgs : [['없습니다']]).map(([t, b], i) => `<li>${esc(t)}${b ? `<button type="button" data-i="${i}">${esc(b[0])}</button>` : ''}</li>`).join('');
   $('msgs').querySelectorAll('button').forEach(b => { b.onclick = msgs[b.dataset.i][1][1]; });
-  $('save').disabled = !J.pl.ok;
+  $('save').disabled = !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   if (st.tab === 'stock') queueMicrotask(stock.draw);
@@ -1948,12 +1969,13 @@ async function take(f) {
   try {
     const bytes = new Uint8Array(await f.arrayBuffer()), spare = bytes.slice().buffer; const was = W.isSample ? 0 : W.src.length; await load(bytes, f.name, W); if (jobs !== mine) return;
     W.cur = 0; W.pos = 0; picks.clear();
-    if (W === jobs.cover) { st.cSlots = {}; st.cBleedIn = ''; } else { if (was === W.src.length && (B.flow.pdf || B.flow.out.length)) hint('쪽 배열은 먼저 짠 그대로 두었습니다.'); else { B.flow.pdf = null; B.flow.out = []; } st.range = ''; st.srcBleed = ''; st.shape = 'auto'; }
+    if (W === jobs.cover) { st.cSlots = {}; st.cBleedIn = ''; if (st.cvUse === 'none') st.cvUse = 'own'; } else { if (was === W.src.length && (B.flow.pdf || B.flow.out.length)) hint('쪽 배열은 먼저 짠 그대로 두었습니다.'); else { B.flow.pdf = null; B.flow.out = []; } st.range = ''; st.srcBleed = ''; st.shape = 'auto'; }
     if ($('state').textContent === '파일을 읽는 중') $('state').textContent = ''; await refresh();
     const ok = await files('readwrite', s => s.put({ name: f.name, bytes: spare }, `${id}/${W === mine.cover ? 'cover' : 'body'}`));
     if (ok === null) hint('PDF가 커서 저장해 두지 못했습니다. 다음에 열 때 PDF를 다시 넣어 주세요.');
   } catch (e) { console.error(e); $('state').textContent = /encrypt/i.test(e.message) ? '암호나 편집 제한이 걸린 PDF입니다. 제한을 풀고 다시 넣어 주세요.' : '이 파일을 PDF로 읽지 못했습니다. 다시 내보낸 파일로 시도해 주세요.'; }
 }
+for (const b of document.querySelectorAll('[data-use]')) b.onclick = () => { st.cvUse = b.dataset.use; update(); };
 $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
 $('dropout').onclick = async () => { const k = isCover() ? 'cover' : 'body'; await files('readwrite', s => s.delete(`${B.id}/${k}`)); jobs[k].isSample = true; jobs[k].key = ''; jobs[k].cur = jobs[k].pos = 0; if (k === 'cover') st.cSlots = {}; else { st.range = ''; B.flow.pdf = null; B.flow.out = []; } picks.clear(); refresh(); };
 const isFile = e => [...e.dataTransfer?.types || []].includes('Files');
@@ -2016,9 +2038,11 @@ async function copyFiles(from, to) { for (const k of await keysOf(from)) { const
 /* ---------- 내보내기 창 ---------- */
 const OUTS = [['인쇄', [['plate', '인쇄판 PDF'], ['map', '한 장에 모아 보기']]], ['쪽', [['pages', '낱쪽 PDF'], ['spreads', '펼침면 PDF'], ['png', 'PNG 이미지'], ['jpg', 'JPG 이미지'], ['webp', 'WebP 이미지']]], ['고칠 수 있는 파일', [['idml', '인디자인 IDML'], ['docx', '워드 DOCX'], ['epub', '전자책 EPUB'], ['md', '마크다운 MD'], ['txt', '글만 TXT'], ['json', '막판 책 파일']]]];
 const MAPS = [['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['A1', 594, 841], ['A0', 841, 1189], ['B4', 257, 364], ['B3', 364, 515], ['Letter', 215.9, 279.4], ['Tabloid', 279.4, 431.8]];
-const out = { kind: 'pages', range: '', paper: 'A3', turn: 'auto', sheets: 1, mapAs: 'pdf', ink: true, unit: 'pages', dpi: 150, bleed: true }; let outJob = 0;
+const out = { kind: 'pages', range: '', paper: 'A3', turn: 'auto', sheets: 1, mapAs: 'pdf', ink: true, unit: 'pages', dpi: 150, bleed: true, what: 'body' }; let outJob = 0;
 $('outkinds').innerHTML = OUTS.map(([h, l]) => `<h3>${h}</h3>` + l.map(([k, n]) => `<label><input class="vh" type="radio" name="outkind" value="${k}">${n}</label>`).join('')).join('');
 const isImg = k => ['png', 'jpg', 'webp'].includes(k), paged = k => isImg(k) || ['map', 'pages', 'spreads'].includes(k), fileName = s => (s.replace(/[\/\\:*?"<>|]+/g, '-').trim() || '책');
+/* 내지, 표지, 둘 다. 표지 없는 책과 표지를 담지 않는 형식은 언제나 내지 */
+const parted = k => k === 'plate' || (k !== 'map' && paged(k)), outWhat = () => parted(out.kind) && !noCover() ? out.what : 'body', coverEmpty = () => jobs.cover.isSample && !cvOn();
 /* 고른 쪽의 자리(0부터). 읽을 수 없으면 null */
 const outAt = () => { const l = H.parseRange(out.range, grid.length); return l && [...new Set(l)].map(n => n - 1).sort((a, b) => a - b); };
 const partStart = at => { const m = new Map(); let was = null; for (const i of at) { const p = grid[i].own?.part; if (p && p !== was) { m.set(i, p.name); was = p; } } return i => m.get(i); };
@@ -2033,27 +2057,36 @@ async function sheetSvg(s, px) {
   return `<svg viewBox="0 0 ${s.w} ${s.h}" style="aspect-ratio:${s.w}/${s.h}" role="img" aria-label="미리보기">${cells.join('')}${s.texts.map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}" fill="#111"${q.bold ? ' font-weight="600"' : ''} text-anchor="${{ r: 'end', c: 'middle' }[q.a] || 'start'}">${esc(q.t || '')}</text>`).join('')}${s.ink ? `<image href="${s.ink}" width="${s.w}" height="${s.h}"/>` : ''}</svg>`;
 }
 async function drawOut() {
-  const k = out.kind, my = ++outJob, at = paged(k) ? outAt() : [], note = $('outnote'), sel = (id, n, l, v) => `<label>${n}<select data-o="${id}">${opt(l, v)}</select></label>`;
+  const k = out.kind, my = ++outJob, what = outWhat(), withBody = what !== 'cover', withCover = what !== 'body', at = !paged(k) ? [] : withBody ? outAt() : [0], note = $('outnote'), sel = (id, n, l, v) => `<label>${n}<select data-o="${id}">${opt(l, v)}</select></label>`;
   $('outkinds').querySelector(`[value=${k}]`).checked = true; const focus = document.activeElement?.dataset?.o;
-  $('outset').innerHTML = (paged(k) ? `<label>쪽 범위<input data-o="range" value="${esc(out.range)}" placeholder="전체 (1-${grid.length})"></label>` : '')
+  $('outset').innerHTML = (parted(k) && !noCover() ? sel('what', '내보낼 것', [['body', '내지만'], ['cover', '표지만'], ['both', '내지와 표지 따로']], out.what) : '') + (paged(k) && withBody ? `<label>쪽 범위<input data-o="range" value="${esc(out.range)}" placeholder="전체 (1-${grid.length})"></label>` : '')
     + (k === 'map' ? sel('paper', '종이', MAPS.map(p => [p[0], `${p[0]} ${p[1]}×${p[2]}`]), out.paper) + sel('turn', '방향', [['auto', '크게 앉는 쪽으로'], ['tall', '세로'], ['wide', '가로']], out.turn) + sel('sheets', '나눌 장수', [[1, '한 장에 모두'], [2, '2장'], [3, '3장'], [4, '4장'], [6, '6장'], [8, '8장']], out.sheets) + sel('mapAs', '저장 형식', [['pdf', 'PDF'], ['png', 'PNG'], ['jpg', 'JPG']], out.mapAs) + sel('ink', '낙서', [[1, '쪽 위의 낙서도 담기'], ['', '낙서 없이']], out.ink ? 1 : '') : '')
-    + (isImg(k) ? sel('unit', '단위', [['pages', '한 쪽씩'], ['spreads', '펼침면씩']], out.unit) : '') + (isImg(k) || (k === 'map' && out.mapAs !== 'pdf') ? sel('dpi', '해상도', [[72, '72dpi (화면)'], [150, '150dpi (시안)'], [300, '300dpi (인쇄)']], out.dpi) : '')
+    + (isImg(k) && withBody ? sel('unit', '단위', [['pages', '한 쪽씩'], ['spreads', '펼침면씩']], out.unit) : '') + (isImg(k) || (k === 'map' && out.mapAs !== 'pdf') ? sel('dpi', '해상도', [[72, '72dpi (화면)'], [150, '150dpi (시안)'], [300, '300dpi (인쇄)']], out.dpi) : '')
     + (k === 'pages' || k === 'spreads' ? sel('bleed', '도련', [[1, '도련 포함'], ['', '재단 크기로']], out.bleed ? 1 : '') : '');
   if (focus) $('outset').querySelector(`[data-o=${focus}]`)?.focus();
   $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = k === 'map' ? `${out.mapAs.toUpperCase()} 저장` : '저장';
+  if (withCover && coverEmpty()) { $('outview').innerHTML = '<p>표지가 비어 있습니다. ‘표지’ 화면에서 템플릿을 고르거나 표지 PDF를 넣어 주세요.</p>'; note.textContent = ''; $('outgo').disabled = true; return; }
   const empty = !B.parts.some(p => p.items.some(i => i.text.trim()));
-  const say = { plate: ['지금 고른 제본과 용지대로 앉힌 인쇄판입니다. 오른쪽 아래 ‘PDF 저장’과 같습니다.', ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
+  const say = { plate: [{ body: '지금 고른 제본과 용지대로 앉힌 내지 인쇄판입니다. ‘인쇄판’ 화면의 ‘PDF 저장’과 같습니다.', cover: '표지를 찍을 용지에 앉힌 표지 인쇄판입니다. ‘표지’ 화면의 ‘PDF 저장’과 같습니다.', both: '내지 인쇄판과 표지 인쇄판을 PDF 두 개로 만듭니다.' }[what], noCover() ? '표지 없는 책이라 내지만 나갑니다.' : what === 'both' ? 'PDF 두 개를 zip 하나로 묶습니다.' : ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
   if (say) { $('outview').innerHTML = `<p>${say[0]}</p>`; note.textContent = empty && !['plate', 'json'].includes(k) ? '원고 탭에 글이 아직 없습니다.' : say[1]; if (empty && !['plate', 'json'].includes(k)) $('outgo').disabled = true; if (k === 'plate') $('outgo').disabled = !J.pl?.ok; return; }
   if (!at) { note.textContent = `쪽 범위를 1-16, 20처럼 적어 주세요. 이 책은 ${grid.length}쪽입니다.`; return; }
-  const S = outSheets(at); if (!S) { note.textContent = '이 종이에는 모두 앉힐 수 없습니다. 더 큰 종이를 고르거나 장수를 나눠 주세요.'; $('outgo').disabled = true; return; }
-  const box = $('outview').getBoundingClientRect(), pics = k === 'map' ? S.slice(0, 1) : S.slice(0, 5), px = (k === 'map' ? Math.min((box.width - 40) / S[0].w, (box.height - 40) / S[0].h) : 170 / S[0].h) * devicePixelRatio;
-  note.textContent = k === 'map' ? `${S.length > 1 ? `${S.length}장으로 나뉩니다. ` : ''}쪽 하나가 ${r1(S[0].cells[0].w)}×${r1(S[0].cells[0].h)}mm로 앉습니다.` : isImg(k) ? `이미지 ${S.length}개${S.length > 1 ? '를 zip 하나로 묶습니다.' : ''}` : `${S.length}쪽짜리 PDF`;
+  const flat = withCover ? await coverPic() : null; if (my !== outJob) return;
+  const S = withBody ? outSheets(at) : []; if (!S) { note.textContent = '이 종이에는 모두 앉힐 수 없습니다. 더 큰 종이를 고르거나 장수를 나눠 주세요.'; $('outgo').disabled = true; return; }
+  const box = $('outview').getBoundingClientRect(), pics = k === 'map' ? S.slice(0, 1) : S.slice(0, 5), px = !S.length ? 0 : (k === 'map' ? Math.min((box.width - 40) / S[0].w, (box.height - 40) / S[0].h) : 170 / S[0].h) * devicePixelRatio;
+  note.textContent = flat ? `펼친 표지 ${r1(flat.w)}×${r1(flat.h)}mm, 책등 ${r1(flat.spine)}mm.${!withBody ? '' : isImg(k) ? ` 내지 이미지 ${S.length}개와 zip 하나로 묶습니다.` : ` 내지 ${S.length}쪽 PDF와 따로 만들어 zip 하나로 묶습니다.`}` : k === 'map' ? `${S.length > 1 ? `${S.length}장으로 나뉩니다. ` : ''}쪽 하나가 ${r1(S[0].cells[0].w)}×${r1(S[0].cells[0].h)}mm로 앉습니다.` : isImg(k) ? `이미지 ${S.length}개${S.length > 1 ? '를 zip 하나로 묶습니다.' : ''}` : `${S.length}쪽짜리 PDF${noCover() ? '. 표지 없는 책이라 내지만 나갑니다.' : ''}`;
   if (k === 'map' && out.ink) for (const s of pics) { const f = await inkOver(s); s.ink = f && URL.createObjectURL(new Blob([f], { type: 'image/png' })); }
   const svg = (await Promise.all(pics.map(s => sheetSvg(s, px)))).join(''); pics.forEach(s => s.ink && setTimeout(() => URL.revokeObjectURL(s.ink), 5000)); if (my !== outJob) return;
-  $('outview').innerHTML = k === 'map' ? svg : `<div class="many">${svg}</div>${S.length > 5 ? `<p>외 ${S.length - 5}개</p>` : ''}`;
+  $('outview').innerHTML = k === 'map' ? svg : `<div class="many">${flat ? `<img class="flat" src="${flat.url}" alt="펼친 표지 미리보기">` : ''}${svg}</div>${S.length > 5 ? `<p>외 ${S.length - 5}개</p>` : ''}`;
+}
+/* 펼친 표지 미리보기. 저장할 때와 같은 PDF를 작게 그린다 */
+let flatPic = { key: '' };
+async function coverPic() {
+  const key = JSON.stringify([B.id, jobs.cover.name, jobs.cover.isSample && cvKey(), touched, st.cSlots, st.cKind, st.spine, st.pages, st.thick, st.flap, st.direction, st.cBleedIn, st.spineText, st.spineDir, st.spineSize, st.spineFont, st.spineInk, st.spineBg, jobs.body.list.length]); if (flatPic.key === key) return flatPic;
+  const f = await coverFlat(false, true); let url = ''; await shoot(f.bytes, 60, 'image/png', (b, i) => { if (!i) url = URL.createObjectURL(new Blob([b], { type: 'image/png' })); });
+  if (flatPic.url) URL.revokeObjectURL(flatPic.url); return flatPic = { key, url, w: f.w, h: f.h, spine: f.spine };
 }
 async function openOut(kind) {
-  flushText(); if (kind) out.kind = kind; if (isCover()) { go2('body'); await new Promise(r => setTimeout(r, 60)); } if (!grid.length || !J.pl) return;
+  flushText(); if (kind) out.kind = kind; if (st.tab === 'cover') { out.what = 'cover'; if (!parted(out.kind)) out.kind = 'pages'; } else if (out.what === 'cover') out.what = 'body'; if (isCover()) { go2('body'); await new Promise(r => setTimeout(r, 60)); } if (!grid.length || !J.pl) return;
   $('outbox').showModal(); drawOut();
 }
 /* 화면에서 쓰는 책에는 줄인 그림이 들어 있다. 저장할 때는 원본 그림으로 다시 만든다 */
@@ -2075,9 +2108,15 @@ async function shoot(bytes, dpi, type, each) {
   } } finally { doc.destroy(); }
 }
 const manuscript = () => B.parts.map(p => ({ name: p.name, items: p.items.filter(i => i.text.trim()).map(i => ({ name: i.name, lines: HKNote.plain(B, i, i.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((raw, k) => /^-{3,}\s*$/.test(raw) ? { t: '', s: 'break' } : { t: raw.replace(/^#{1,3}\s+/, '').trim(), s: T.nameOf(raw, i.ps[k]) })) })) }));
+/* 펼친 표지 파일: PDF 하나, 또는 면마다 그림 하나 */
+async function coverFiles(k, name, mime, say) {
+  say('표지를 만드는 중'); const f = await coverFlat(!isImg(k) && out.bleed, isImg(k)); if (!isImg(k)) return [[`${name}_표지_펼침.pdf`, f.bytes]];
+  const l = []; await shoot(f.bytes, +out.dpi, mime[k], (b, i, n) => { l.push([`${name}_표지_펼침${n > 1 ? i ? '_안쪽' : '_바깥쪽' : ''}.${b[0] === 0x89 ? 'png' : k}`, b]); }); return l;
+}
 async function runOut() {
   const k = out.kind, name = fileName(B.title), say = t => { $('outnote').textContent = t; }, enc = t => new TextEncoder().encode(t), mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
-  if (k === 'plate') { $('outbox').close(); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
+  const what = outWhat();
+  if (k === 'plate' && what !== 'both') { $('outbox').close(); if (what === 'cover') { if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh(); go2('cover'); } else if (st.tab !== 'body') go2('body'); return $('save').click(); } if (k === 'idml') { $('outbox').close(); return toInDesign(); }
   $('outgo').disabled = $('outprint').disabled = true; let ok = false;
   try {
     if (k === 'json') ok = await saveFile(`${name}.makpan`, await bookBytes(B), 'application/zip');
@@ -2085,14 +2124,20 @@ async function runOut() {
     else if (k === 'md') ok = await saveFile(`${name}.md`, enc(HKOut.md(B.title, manuscript())), 'text/markdown');
     else if (k === 'docx') ok = await saveFile(`${name}.docx`, HKIdml.zip(HKOut.docx(B.title, manuscript())), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     else if (k === 'epub') ok = await saveFile(`${name}.epub`, HKIdml.zip(HKOut.epub(B.title, manuscript(), B.id, today())), 'application/epub+zip');
+    else if (k === 'plate') {
+      const was = st.tab, list = []; if (jobs.cover.isSample && jobs.cover.key !== cvKey()) await refresh();
+      try { for (const t of ['body', 'cover']) { go2(t); const f = await plateFile(p => say(`${t === 'body' ? '내지' : '표지'} 만드는 중 ${Math.round(p * 100)}%`)); list.push([f.name, f.data]); } } finally { go2(was); }
+      ok = await saveFile(`${name}_하리꼬미_내지와 표지.zip`, HKIdml.zip(list), 'application/zip');
+    } else if (what === 'cover') { const l = await coverFiles(k, name, mime, say); ok = l.length === 1 ? await saveFile(...l[0], isImg(k) ? mime[k] : 'application/pdf') : await saveFile(`${name}_표지_${k}.zip`, HKIdml.zip(l), 'application/zip'); }
     else {
-      const at = outAt(), S = outSheets(at), what = at.length < grid.length ? `_${out.range.replace(/\s/g, '')}쪽` : '', img = k === 'map' ? (out.mapAs === 'pdf' ? '' : out.mapAs) : isImg(k) ? k : '', tail = k === 'map' ? '모아보기' : k === 'pages' ? '낱쪽' : k === 'spreads' ? '펼침면' : out.unit === 'spreads' ? '펼침면' : '쪽';
+      const both = what === 'both', inner = parted(k) && !noCover() ? '_내지' : '', at = outAt(), S = outSheets(at), span = at.length < grid.length ? `_${out.range.replace(/\s/g, '')}쪽` : '', img = k === 'map' ? (out.mapAs === 'pdf' ? '' : out.mapAs) : isImg(k) ? k : '', tail = k === 'map' ? '모아보기' : k === 'pages' ? '낱쪽' : k === 'spreads' ? '펼침면' : out.unit === 'spreads' ? '펼침면' : '쪽';
       const pdf = await outPdf(S, p => say(`만드는 중 ${Math.round(p * (img ? 20 : 100))}%`), k === 'map' && out.ink);
-      if (!img) ok = await saveFile(`${name}_${tail}${what}.pdf`, pdf, 'application/pdf');
+      const extra = both ? await coverFiles(k, name, mime, say) : [], pack = l => saveFile(`${name}_내지와 표지${img ? '_' + img : ''}.zip`, HKIdml.zip([...l, ...extra]), 'application/zip');
+      if (!img) ok = both ? await pack([[`${name}${inner}_${tail}${span}.pdf`, pdf]]) : await saveFile(`${name}${inner}_${tail}${span}.pdf`, pdf, 'application/pdf');
       else {
         const list = [], pad = String(S.length).length; let type = '';
-        await shoot(pdf, +out.dpi, mime[img], (b, i, n) => { type ||= b[0] === 0x89 ? 'png' : img; list.push([`${name}_${tail}${what}/${k === 'map' ? String(i + 1) : S[i].cells.map(c => String(c.i + 1).padStart(Math.max(3, pad), '0')).join('-')}.${type}`, b]); say(`그리는 중 ${i + 1}/${n}`); return new Promise(r => setTimeout(r)); });
-        ok = list.length === 1 ? await saveFile(`${name}_${tail}${what}${k === 'map' ? '' : '_' + (S[0].cells[0].i + 1)}.${type}`, list[0][1], mime[type]) : await saveFile(`${name}_${tail}${what}_${img}.zip`, HKIdml.zip(list), 'application/zip');
+        await shoot(pdf, +out.dpi, mime[img], (b, i, n) => { type ||= b[0] === 0x89 ? 'png' : img; list.push([`${name}${inner}_${tail}${span}/${k === 'map' ? String(i + 1) : S[i].cells.map(c => String(c.i + 1).padStart(Math.max(3, pad), '0')).join('-')}.${type}`, b]); say(`그리는 중 ${i + 1}/${n}`); return new Promise(r => setTimeout(r)); });
+        ok = both ? await pack(list) : list.length === 1 ? await saveFile(`${name}${inner}_${tail}${span}${k === 'map' ? '' : '_' + (S[0].cells[0].i + 1)}.${type}`, list[0][1], mime[type]) : await saveFile(`${name}${inner}_${tail}${span}_${img}.zip`, HKIdml.zip(list), 'application/zip');
       }
     }
     say(ok ? '저장했습니다.' + blanks() : '저장하지 않았습니다.');
@@ -2114,16 +2159,20 @@ $('export').onclick = () => openOut(); $('outx').onclick = () => $('outbox').clo
 $('outkinds').addEventListener('change', e => { e.stopPropagation(); out.kind = e.target.value; drawOut(); });
 $('outset').addEventListener('change', e => { e.stopPropagation(); const k = e.target.dataset.o; out[k] = k === 'bleed' || k === 'ink' ? !!e.target.value : k === 'sheets' ? +e.target.value : e.target.value; drawOut(); });
 document.addEventListener('click', e => { if (e.target.closest?.('.idml')) toInDesign(); });
+/* 지금 보는 판(내지 또는 표지)을 PDF로 */
+async function plateFile(onProgress) {
+  const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
+  return { name, plates, data: await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress) };
+}
 $('save').onclick = async () => {
   if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
   const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중';
   try {
-    const plates = J.pl.plates, base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), data = await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; });
-    const ok = await saveFile(`${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`, data, 'application/pdf');
+    const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }), ok = await saveFile(name, data, 'application/pdf');
     s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
-  b.disabled = !J.pl?.ok;
+  b.disabled = !J.pl?.ok || (st.tab === 'cover' && noCover());
 };
 
 /* ---------- 자동 백업 ----------
@@ -2150,7 +2199,7 @@ if (vault) {
 const WIDE = { graphic: { open: openGraphic }, view3d: { open: () => { v3 ||= HKView3D.start($('w-view3d'), { save: saveFile, hint, pick: (at, c) => HKPick.open(at, { ...c, swatches: SWATCH }) }); }, shut: () => { v3?.stop(); v3 = null; } }, maker: {} };
 let wideNow = '', v3 = null;
 /* 3D로 보기. 책이 바뀔 때마다 update()가 부른다. 책을 읽는 일은 view3d.js가 한다 */
-function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }
@@ -2448,7 +2497,7 @@ function offerUpdate(u) {
 const inJob = (j, f) => { const was = J; J = j; try { return f(); } finally { J = was; } };
 const stock = HKStock.mount({ get B() { return B; }, get st() { return st; }, pick: HKPick, esc, opt, hint, files, update: () => update(), name: pageName, list: () => jobs.body.list,
   book: () => { const s = jobs.body.src[0] || B; return { pages: bodyPages(), w: s.w, h: s.h, binding: st.binding, flap: +st.flap || 0 }; }, page: (no, px) => inJob(jobs.body, () => thumb(no, px)), coverPage: (no, px) => inJob(jobs.cover, () => thumb(no, px)),
-  cover: () => { const c = jobs.cover; if (c.isSample || !c.doc) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); } });
+  cover: () => { const c = jobs.cover; if (c.isSample || !c.doc || noCover()) return []; return inJob(c, () => { const src = c.src.length ? c.src : (c.src = H.readSource(c.doc, st.cBleedIn === '' ? null : Math.max(0, +st.cBleedIn || 0))), m = coverModel(src), at = (k, name) => m.slots[k] && src[m.slots[k] - 1] ? [{ no: m.slots[k], name, w: src[m.slots[k] - 1].w, h: src[m.slots[k] - 1].h }] : []; return m.spread ? [{ no: 1, name: '펼친 표지', w: src[0].w, h: src[0].h }] : st.direction === 'rtl' ? [...at('front', '앞표지'), ...at('back', '뒤표지')] : [...at('back', '뒤표지'), ...at('front', '앞표지')]; }); } });
 
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
@@ -2462,7 +2511,7 @@ const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get 
 const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
-HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, pageName, sideOf, spineNow, cmyk,
+HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk,
   fxRows, rowName, insertWhere, saveFile, hint, today, keep, thumb, trimmed,
   showPage: i => { go2('body'); openPage(i); }, openAt: (tab, id) => { if (tab === 'master' && id) mid = id; go2(tab); if (tab === 'text' && id) openWriter(id); } });
 HKMenu.start($('mode'), { say: hint }); // 탭이 모두 생긴 뒤에

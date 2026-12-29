@@ -2258,10 +2258,10 @@ async function bring(f) {
 $('bring').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bring(f); };
 $('nsize').innerHTML = `<option value="">직접 입력</option>${sizeOpts('148x210')}`; $('nbind').innerHTML = opt(BIND.slice(0, 3).map(b => [b[0], b[1]]), 'perfect');
 /* 판형: 목록에서 고르거나 가로·세로를 mm로 직접 */
-const nSize = (w, h) => { $('nw').value = r2(w); $('nh').value = r2(h); const k = `${r2(w)}x${r2(h)}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; drawPlan(); };
+const nSize = (w, h) => { $('nw').value = r2(w); $('nh').value = r2(h); const k = `${r2(w)}x${r2(h)}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; drawNPlan(); };
 const nWH = () => [Math.min(2000, Math.max(20, +$('nw').value || 148)), Math.min(2000, Math.max(20, +$('nh').value || 210))];
 $('nsize').onchange = e => { e.stopPropagation(); if (e.target.value) nSize(...e.target.value.split('x').map(Number)); else $('nw').focus(); };
-for (const id of ['nw', 'nh']) $(id).oninput = () => { const k = `${+$('nw').value}x${+$('nh').value}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; clearTimeout(nSize.t); nSize.t = setTimeout(drawPlan, 250); };
+for (const id of ['nw', 'nh']) $(id).oninput = () => { const k = `${+$('nw').value}x${+$('nh').value}`; $('nsize').value = [...$('nsize').options].some(o => o.value === k) ? k : ''; clearTimeout(nSize.t); nSize.t = setTimeout(drawNPlan, 250); };
 /* 템플릿 고르기. 그림은 samples.js */
 $('ntpl').innerHTML = Object.entries(K.LOOKS).filter(([, L]) => !L.old).map(([k, L], i) => `<label><input class="vh" type="radio" name="tpl" value="${k}"${i ? '' : ' checked'}><span><img src="${HKSamples[k]}" alt="" width="640" height="427"></span><b>${L.name}</b><small>${L.note}</small></label>`).join('');
 $('ntpl').addEventListener('change', e => { e.stopPropagation(); if (e.target.name !== 'tpl') return; const L = K.LOOKS[e.target.value]; nplan = K.plan(e.target.value); nSize(...L.size); $('nbind').value = L.binding; });
@@ -2273,15 +2273,15 @@ function planThumb(row) {
   const box = (f, dx) => `<rect x="${f.x + dx}" y="${f.y}" width="${f.w}" height="${f.h}" fill="#ff2fa81f" stroke="#ff2fa8" stroke-width="${u * .7}"/>`;
   return `<svg viewBox="${-u * 2} ${-u * 2} ${2 * w + u * 4} ${h + u * 4}" aria-hidden="true"><rect width="${2 * w}" height="${h}" fill="#fff"/>${L.map(f => box(f, 0)).join('')}${m.R.map(f => box(f, w)).join('')}<path d="M${w} 0v${h}" stroke="#bbb" stroke-width="${u * .4}"/></svg>`;
 }
-function drawPlan() {
+function drawNPlan() {
   const L = i => i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
   $('nrows').innerHTML = nplan.map((r, i) => `<li data-i="${i}"><b>${L(i)}</b>${planThumb(r)}<input data-np="name" value="${esc(r.name)}" maxlength="60" aria-label="마스터 ${L(i)} 이름"><select data-np="lay" aria-label="마스터 ${L(i)} 레이아웃">${opt(Object.entries(K.LAYS), r.lay)}</select><div class="uses" role="radiogroup" aria-label="마스터 ${L(i)} 쓰임">${Object.entries(K.USES).filter(([k]) => k).map(([k, [n]]) => `<label><input class="vh" type="radio" name="use${i}" value="${k}" data-np="use"${r.use === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>${nplan.length > 1 ? `<button type="button" class="x" data-np="del" aria-label="마스터 ${L(i)} 빼기">×</button>` : '<span></span>'}</li>`).join('');
 }
-$('nplan').addEventListener('change', e => { e.stopPropagation(); const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (!r) return; if (t.dataset.np === 'name') r.name = t.value; if (t.dataset.np === 'lay') { r.lay = t.value; drawPlan(); } if (t.dataset.np === 'use') r.use = t.value; });
+$('nplan').addEventListener('change', e => { e.stopPropagation(); const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (!r) return; if (t.dataset.np === 'name') r.name = t.value; if (t.dataset.np === 'lay') { r.lay = t.value; drawNPlan(); } if (t.dataset.np === 'use') r.use = t.value; });
 $('nplan').addEventListener('input', e => { const t = e.target, r = nplan[+t.closest('li')?.dataset.i]; if (r && t.dataset.np === 'name') r.name = t.value; });
-$('nplan').addEventListener('click', e => { const a = e.target.closest('[data-np]')?.dataset.np; if (a === 'add') { if (nplan.length >= 26) return; nplan.push({ name: '새 레이아웃', lay: 'one', use: '' }); drawPlan(); $('nrows').lastElementChild.querySelector('input').select(); } if (a === 'base') { nplan = K.plan(nTpl()); drawPlan(); } if (a === 'del') { nplan.splice(+e.target.closest('li').dataset.i, 1); drawPlan(); } });
+$('nplan').addEventListener('click', e => { const a = e.target.closest('[data-np]')?.dataset.np; if (a === 'add') { if (nplan.length >= 26) return; nplan.push({ name: '새 레이아웃', lay: 'one', use: '' }); drawNPlan(); $('nrows').lastElementChild.querySelector('input').select(); } if (a === 'base') { nplan = K.plan(nTpl()); drawNPlan(); } if (a === 'del') { nplan.splice(+e.target.closest('li').dataset.i, 1); drawNPlan(); } });
 nSize(148, 210);
-$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawPlan(); b.set.tab = 'text'; openBook(b); };
+$('newform').onsubmit = e => { e.preventDefault(); const [w, h] = nWH(), tpl = nTpl(), b = K.newBook($('ntitle').value.trim() || '새 책', w, h, $('ndue').value, { binding: $('nbind').value }, tpl, nplan); store.books.unshift(b); $('ntitle').value = $('ndue').value = ''; nplan = K.plan(tpl); drawNPlan(); b.set.tab = 'text'; openBook(b); };
 
 /* ---------- 입력 ---------- */
 document.addEventListener('change', e => {

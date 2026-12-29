@@ -214,15 +214,16 @@
     document.querySelector('#mode input[value=fx]').closest('label').insertAdjacentHTML('afterend', '<label><input class="vh" type="radio" name="tab" value="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v16H4zM10 8.500l4.500-4 4.500 4.500-9 9M12 20h8v-6h-3.500"/><path d="M7 16.500v.1"/></svg>종이·별색</label>');
     $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="stkpane" aria-label="종이와 별색"><div class="ph"><div><h2>종이·별색</h2><p>고른 종이와 인쇄 방식으로 이 책이 어떻게 보일지 어림합니다. 화면 색은 실제 인쇄와 다르니 마지막에는 꼭 종이 견본과 컬러칩으로 확인하세요.</p></div></div>
       <div id="stktools"></div><div id="stkview"><figure><figcaption>원본</figcaption><canvas></canvas></figure><figure><figcaption>예상 모습</figcaption><canvas></canvas></figure></div><p id="stksay" class="note" role="status"></p>
-      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
+      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt,.ai">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
     $('right').insertAdjacentHTML('beforeend', '<div id="stkside"></div>');
     const cfg = () => A.B.stock || fresh(), edit = f => { f(A.B.stock ||= fresh()); A.update(); }, sw = (c, S) => p3css(chipP3(c, S));
 
     /* ---------- 이 기기에만 두는 것: 불러온 견본과 내 종이 ---------- */
-    let libs = [], mine = [], cat = null, ready = null;
+    let libs = [], mine = [], cat = null, vine = {}, ready = null;
     const load = () => ready ||= (async () => {
       const keys = await A.files('readonly', s => s.getAllKeys(IDBKeyRange.bound('stock/lib/', 'stock/lib/\uffff'))) || []; for (const k of keys) { const v = await A.files('readonly', s => s.get(k)); if (v?.chips?.length) libs.push({ key: k, name: v.name, chips: v.chips }); }
       const own = root.harikomiApp?.swatches; if (own) try { libs.unshift(...(await own.list()).map(l => ({ key: 'app/' + l.file, name: l.name, chips: l.chips, file: l.file }))); } catch (e) { console.warn(e); } // 설치 파일에 담아 준 견본
+      vine = await A.files('readonly', s => s.get('stock/vine')) || {};
       mine = (await A.files('readonly', s => s.get('stock/papers')) || []).map(p => clean({ body: p }).body);
       try { const c = await A.files('readonly', s => s.get('stock/catalog')); cat = c ? readCatalog(c) : null; } catch (e) { console.warn(e); cat = null; }
     })();
@@ -238,15 +239,17 @@
       el.innerHTML = `${top.map(p => `<button type="button" data-k="ds:${p.id}" aria-pressed="${p.id === k.ds}"><i style="--c:${p.c0}"></i><span>${esc(p.n)}<small>${esc(TYPES[p.t][0])}${p.g.length ? `, ${p.g[0]}${p.g.length > 1 ? `~${p.g[p.g.length - 1]}` : ''}g` : ''}${p.c.length > 1 ? `, ${p.c.length}색` : ''}</small></span></button>`).join('')}${hit.length > top.length ? `<p class="note">${hit.length - top.length}종이 더 있습니다. 이름을 더 적어 좁혀 주세요.</p>` : ''}${hit.length ? '' : '<p class="note">맞는 종이가 없습니다.</p>'}`;
     }
     async function bring(list) {
-      await load(); let last = null; const bad = [], lost = [];
+      await load(); let last = null, glow = 0; const bad = [], lost = [];
       for (const f of list) {
         try {
-          if (f.size > 3e7) throw new Error('크기'); const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
+          if (f.size > 3e7) throw new Error('크기');
+          if (/\.ai$/i.test(f.name)) { const P = Spot(), h = P.vineHex([P.readCustom(new Uint8Array(await f.arrayBuffer()))]); if (!Object.keys(h).length) throw new Error('형광 별색이 없음'); vine = { ...vine, ...h }; if (await A.files('readwrite', s => s.put(vine, 'stock/vine')) === null) lost.push(f.name); glow++; continue; } // 바인 원본에서는 형광의 화면값만 읽는다
+          const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
           if (await A.files('readwrite', s => s.put({ name: lib.name, chips: lib.chips }, lib.key)) === null) lost.push(lib.name); if (had) libs[libs.indexOf(had)] = lib; else libs.push(lib); last = lib;
         } catch (e) { console.warn(e); bad.push(f.name); }
       }
       if (last) { L.lib = list.length > 1 && libs.length > 1 ? 'all' : last.key; L.q = ''; L.more = 0; } if (A.st.tab === 'stock') chips(); const n = list.length - bad.length;
-      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
+      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', glow ? '바인 원본의 형광값을 별색 판에 씁니다.' : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
     }
 
     /* ---------- 미리보기 ---------- */
@@ -303,7 +306,7 @@
         $('stkchips').innerHTML = `${fits ? '' : `<p class="note">지금 인쇄 방식에는 ${NNAME[mix.key]} 잉크가 없습니다. <button type="button" class="link" data-k="fit:${way}">${WAYS[way][0]}으로 바꾸기</button></p>`}<div class="stkmix" role="group" aria-label="${mix.name}"><span></span>${tens.map(v => `<b>${v ? '' : mix.ink + ' '}${v * 10}</b>`).join('')}${tens.slice(1).map(s => `<b>${s * 10}</b>${tens.map(v => { const i = (s - 1) * 11 + v, c = shown[i]; return `<button type="button" data-k="put:${i}" class="${now && sameChip(now, c) ? 'on' : ''}" style="--c:${sw(c, S)}" title="${c.n}" aria-label="${c.n}"></button>`; }).join('')}`).join('')}</div><p class="note">세로는 ${NNAME[mix.key]}, 가로는 그 위에 겹치는 ${mix.ink}의 양(%)입니다. ${L.from ? '누르면 고른 색에 입힙니다.' : '누르면 대조에 놓습니다. 책에 입히려면 원본에서 바꿀 색을 먼저 누르세요.'} 화면 색은 어림값입니다.${SPOTS[S.way] ? ` 바인엑스트라컬러에 넘길 파일의 별색 이름은 ${SPOTS[S.way]}입니다.` : ''}</p>`; return;
       }
       $('stkchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && sameChip(now, c) ? ' on' : ''}${chipFits(c, S) ? '' : ' off'}"><button type="button" data-k="put:${i}" style="--c:${sw(c, S)}"><i></i><span title="${esc(from0(c))}">${esc(c.n)}</span>${D.has(c) ? `<small>ΔE ${D.get(c).toFixed(1)}</small>` : ''}</button><button type="button" class="stkadd" data-k="add:${i}" aria-label="${esc(c.n)} 대조에 더하기" title="대조에 더하기">+</button></div>`).join('')}</div>` : '<p class="note">맞는 견본이 없습니다.</p>') + (!near && all > shown.length ? `<button type="button" class="add" data-k="more">${all - shown.length}개 더 보기</button>` : '')
-        + (libs.length ? '' : '<p class="note stkhelp">가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
+        + (libs.length ? '' : '<p class="note stkhelp">팬톤 견본은 앱에 들어 있지 않습니다. 가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 직접 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
     }
 
     /* ---------- 옆 칸 ---------- */
@@ -375,7 +378,7 @@
     /* 누른 자리의 색. 두 그림 어느 쪽을 눌러도 원본의 색을 고른다 */
     $('stkview').addEventListener('click', e => { if (e.target.tagName !== 'CANVAS' || !seen) return; const r = e.target.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * seen.W), y = Math.floor((e.clientY - r.top) / r.height * seen.H), o = (cap(y, 0, seen.H - 1) * seen.W + cap(x, 0, seen.W - 1)) * 4, d = seen.px.data; if (d[o] > 250 && d[o + 1] > 250 && d[o + 2] > 250) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); L.from = rgbHex([d[o], d[o + 1], d[o + 2]].map(v => v / 255)); const near = cfg().rules.find(q => deltaE(hexLab(q.from), hexLab(L.from)) < 3); if (near) L.from = near.from; from(); trays(); chips(); });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock') paint(); }, 250); });
-    return { draw, bring, libs: async () => { await load(); return libs; } };
+    return { draw, bring, libs: async () => { await load(); return libs; }, vine: async () => { await load(); return vine; } };
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}

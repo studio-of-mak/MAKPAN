@@ -386,7 +386,8 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <p>펼침면에서 쪽을 끌면 순서가 바뀝니다. ⇧나 ⌘를 누르고 눌러 여러 쪽을, 두 번 눌러 원고 하나를 통째로 고릅니다. 고른 뒤 아래 단추로 빈 쪽을 넣거나 빼고, 쪽마다 다른 마스터를 입힙니다.</p>
   <p>펼침면 아래의 줄은 같은 종이(대)에 앉는 쪽을 묶어 보여 줍니다. 대마다 밝은 띠와 어두운 띠가 번갈아 나옵니다. 쪽 가장자리의 색인표는 원고 종류마다 높이가 다릅니다.</p>
   <p>가공 탭에서 별색, 박, 형압, 도무송 같은 작업을 쪽이나 표지에 붙이고, 삽지의 자리와 크기를 정합니다. 삽지는 실제 비율의 하늘색 종이로 보이고, 끌어서 자리와 크기를 바꿀 수 있습니다. 붙인 가공은 인쇄판의 그 쪽에 태그로 나옵니다. ‘다른 종이’는 인쇄판 오른쪽 칸에 어떤 종이인지 적으면 판 위에 그 이름이 보입니다. 삽지는 그 자리에 실제로 끼울 수 있는지도 알려 줍니다.</p>
-  <p>종이·별색 탭의 ‘별색 판’에서는 책에 쓰인 색을 고르고 팬톤 번호나 바인 형광을 눌러 별색으로 정합니다. 판마다 켜고 끄며 볼 수 있고, 저장하는 PDF에도 그 이름의 별색 판이 들어갑니다. 글자와 도형의 색만 바뀌고 사진은 그대로입니다. 팬톤 색은 가지고 있는 견본 파일에서 읽습니다.</p>
+  <p>종이·별색 탭의 ‘별색 판’에서는 책에 쓰인 색을 고르고 팬톤 번호나 바인 형광을 눌러 별색으로 정합니다. 판마다 켜고 끄며 볼 수 있고, 저장하는 PDF에도 그 이름의 별색 판이 들어갑니다. 글자와 도형의 색만 바뀌고 사진은 그대로입니다. </p>
+  <p>팬톤 견본, 바인엑스트라컬러 형광 견본, 기본 글꼴이 아닌 글꼴은 앱에 들어 있지 않아 직접 불러와야 합니다. 견본은 종이·별색 탭의 ‘견본 파일 불러오기’(팬톤 .acb, .ase, 바인 .ai)로, 글꼴은 글꼴 고르기 창에서 넣습니다. 넣은 파일은 이 기기에만 저장됩니다.</p>
   <p>종이·별색 탭에서는 본문과 표지의 종이를 골라 색과 결, 한 권의 무게와 두께를 어림하고, 형광 인쇄로 찍은 모습을 봅니다. 원본에서 색을 누르고 견본을 누르면 그 색으로 바꿔 입힌 모습이 바로 나옵니다. 견본 목록의 ‘형광 분홍 + C’ 같은 표에서는 형광 별색에 4도 잉크를 10%씩 겹친 색을 한눈에 봅니다. 가지고 있는 견본 파일(.ase, .acb, .aco)은 ‘견본 파일 불러오기’로 넣으며 이 기기에만 저장됩니다. 화면 색은 어림이니 실제 견본으로 확인하세요.</p>
   <p>3D로 보기 탭에서는 책을 끌어 돌려 봅니다. 끈 만큼만 돌고, 쪽의 바깥 끝을 잡으면 책장이 넘어갑니다. 조명, 종이, 코팅, 배경을 바꾸고 배경 없는 PNG로도 저장할 수 있습니다.</p>
   <p>리소 탭에서는 쪽이나 대마다 리소 잉크를 고르고, 잉크가 겹친 모습과 판마다의 모습을 봅니다. ‘잉크별 PDF 저장’은 하리꼬미한 판을 잉크마다, 앞뒷면마다 그레이스케일 PDF로 나눠 zip 하나에 담습니다.</p>
@@ -8798,7 +8799,7 @@ function HKRichUI(c) {
     const cfg = () => A.B.stock || T.fresh(), spots = () => cfg().spots || [], edit = f => { const s = A.B.stock ||= T.fresh(); s.spots ||= []; f(s); A.update(); }, on = () => 'spot' in document.body.dataset;
 
     /* 형광값: 책에서 맞춘 색, 바인 원본 파일의 화면값, 어림값 차례 */
-    let vine = {}, vined = null; const readVine = () => vined ||= (async () => { try { const l = []; for (const q of await A.stock.libs()) if (q.file) { const b = await root.harikomiApp.swatches.file(q.file); if (b) l.push(readCustom(b)); } vine = vineHex(l); } catch (e) { console.warn(e); } })();
+    let vine = {}, vined = null; const readVine = async () => { await (vined ||= bundled()); vine = { ...inApp, ...await A.stock.vine() }; }; let inApp = {}; const bundled = async () => { try { const l = []; for (const q of await A.stock.libs()) if (q.file) { const b = await root.harikomiApp.swatches.file(q.file); if (b) l.push(readCustom(b)); } inApp = vineHex(l); } catch (e) { console.warn(e); } };
     const neonHex = () => { const s = cfg(); return Object.fromEntries(['p', 'y', 'c'].map((k, i) => [k, s.neon[i] || vine[k] || T.p3Hex(T.neonOf({ neon: ['', '', ''] })[k])])); };
     const neonRgb = () => Object.fromEntries(Object.entries(neonHex()).map(([k, h]) => [k, rgbOf(h)])), rules = () => live(spots(), cfg().way, neonRgb()), tuned = () => { const h = neonHex(); return { ...cfg(), neon: [h.p, h.y, h.c] }; };
     const chipP3 = c => T.chipP3(c, tuned()), sw = c => T.p3css(chipP3(c)), inkP3 = k => k.lab ? T.labP3(k.lab) : T.hexP3('#' + k.rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')), paperOf = () => V.cover ? cfg().cover : cfg().body;
@@ -8846,15 +8847,17 @@ function HKRichUI(c) {
     /* 견본 파일이 여럿이면 같은 번호가 겹친다. 소수까지 적힌 쪽을 남긴다 */
     const merged = () => pool ||= (() => { const m = new Map(), fine = c => c.lab.some(v => v % 1); for (const l of libs) for (const c of l.chips) { if (!c.lab) continue; const k = plateName(c.n).toLowerCase(), was = m.get(k); if (!was || (!fine({ lab: was.lab.slice(1) }) && fine({ lab: c.lab.slice(1) }))) m.set(k, c); } return [...m.values()]; })();
     const labs = () => libs.filter(l => l.chips.some(c => c.lab)), chipsOf = id => id === 'all' ? merged() : id === 'v:one' ? singles : T.MIXES[id] ? T.MIXES[id].chips : (libs.find(l => l.key === id)?.chips || []).filter(c => c.lab || c.neon);
+    /* 앱에 들어 있지 않은 것은 직접 불러와야 한다. 이미 있는 것은 말하지 않는다 */
+    const need = () => { const l = [labs().length ? '' : '팬톤 견본(.acb, .ase)', vine.p && vine.y ? '' : '바인엑스트라컬러 형광 견본(.ai)'].filter(Boolean); return l.length ? `<p class="note spneed">${l.join('과 ')}은 앱에 들어 있지 않습니다. 가지고 있는 파일을 직접 불러와 주세요. 파일은 이 기기에만 저장됩니다.${vine.p && vine.y ? '' : ' 형광 견본을 불러오기 전에는 어림한 형광색으로 보입니다.'}</p>` : ''; };
     function lib() {
       const L = labs(); if (!V.lib || (V.lib === 'all' ? !L.length : !VLIB.some(v => v[0] === V.lib) && !libs.some(l => l.key === V.lib))) V.lib = L.length ? 'all' : 'v:one';
-      $('splib').innerHTML = `<select data-sp="lib" aria-label="견본">${opt([...(L.length ? [['all', `불러온 견본 모두 (${merged().length})`]] : []), ...(L.length > 1 ? L.map(l => [l.key, `${l.name} (${l.chips.length})`]) : []), ...VLIB], V.lib)}</select><input type="search" data-sp="q" placeholder="번호로 찾기, 예: 185" value="${esc(V.q)}" aria-label="별색 번호"><label class="chip"><input class="vh" type="file" id="spfile" multiple accept=".ase,.acb,.aco">팬톤 견본 파일 불러오기</label>`; chips();
+      $('splib').innerHTML = `<select data-sp="lib" aria-label="견본">${opt([...(L.length ? [['all', `불러온 견본 모두 (${merged().length})`]] : []), ...(L.length > 1 ? L.map(l => [l.key, `${l.name} (${l.chips.length})`]) : []), ...VLIB], V.lib)}</select><input type="search" data-sp="q" placeholder="번호로 찾기, 예: 185" value="${esc(V.q)}" aria-label="별색 번호"><label class="chip"><input class="vh" type="file" id="spfile" multiple accept=".ase,.acb,.aco,.ai">견본 파일 불러오기</label>${need()}`; chips();
     }
     function chips() {
       const q = V.q.trim().toLowerCase(), want = coat(paperOf().type), now = V.from && ruleOf(V.from)?.to, mix = !q && T.MIXES[V.lib]; let l = chipsOf(V.lib); if (q) l = l.filter(c => plateName(c.n).toLowerCase().includes(q));
       if (mix) { shown = l; const tens = [...Array(11).keys()]; $('spchips').innerHTML = `<div class="stkmix" role="group" aria-label="${mix.name}"><span></span>${tens.map(v => `<b>${v ? '' : mix.ink + ' '}${v * 10}</b>`).join('')}${tens.slice(1).map(s => `<b>${s * 10}</b>${tens.map(v => { const i = (s - 1) * 11 + v, c = l[i]; return `<button type="button" data-sp="put:${i}" class="${now && T.sameChip(now, c) ? 'on' : ''}" style="--c:${sw(c)}" title="${c.n}" aria-label="${c.n}"></button>`; }).join('')}`).join('')}</div><p class="note">세로는 ${T.NNAME[mix.key]}, 가로는 그 위에 겹치는 ${mix.ink}의 양(%)입니다. PDF에는 두 판에 나뉘어 들어갑니다.</p>`; return; }
       const fit = c => !suffix(c.n) || suffix(c.n) === want; const rank = c => (q && !(' ' + plateName(c.n).toLowerCase() + ' ').includes(` ${q} `) ? 2 : 0) + (fit(c) ? 0 : 1); l = l.map(c => [rank(c), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]); shown = l.slice(0, 60 + V.more);
-      $('spchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && T.sameChip(now, c) ? ' on' : ''}"><button type="button" data-sp="put:${i}" style="--c:${sw(c)}"><i></i><span>${esc(c.lab ? plateName(c.n) : c.n)}</span></button></div>`).join('')}</div>` : '<p class="note">맞는 별색이 없습니다.</p>') + (l.length > shown.length ? `<button type="button" class="add" data-sp="more">${l.length - shown.length}개 더 보기</button>` : '') + (labs().length ? '' : '<p class="note stkhelp">팬톤 색은 앱에 담겨 있지 않습니다. 가지고 있는 팬톤 견본 파일(.acb, .ase)을 불러오면 번호와 공식 색값(Lab)을 그대로 씁니다. 파일은 이 기기에만 저장됩니다.</p>');
+      $('spchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && T.sameChip(now, c) ? ' on' : ''}"><button type="button" data-sp="put:${i}" style="--c:${sw(c)}"><i></i><span>${esc(c.lab ? plateName(c.n) : c.n)}</span></button></div>`).join('')}</div>` : '<p class="note">맞는 별색이 없습니다.</p>') + (l.length > shown.length ? `<button type="button" class="add" data-sp="more">${l.length - shown.length}개 더 보기</button>` : '');
     }
     function put(c) {
       const u = used.find(q => q.key === V.from), r = ruleOf(V.from); if (!u && !r) return A.hint('오른쪽 ‘책에 쓰인 색’에서 별색으로 찍을 색을 먼저 고르세요.'); if (!r && spots().length >= 24) return A.hint('별색은 24개까지 지정합니다.');
@@ -8920,7 +8923,7 @@ function HKRichUI(c) {
 #spsw{width:260px;margin:0 0 18px}#sptools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:12px}#sptools .stl{width:220px;margin:0}#sptools .stl:first-child{width:150px}#spview{display:block;max-width:100%;max-height:54vh;width:auto;height:auto;cursor:crosshair}
 #spplates{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:12px}#spplates:empty,#spsay:empty{display:none}#spplates label{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}#spplates input,#spside input[type=checkbox]{accent-color:#f5f5f7}
 #spside i{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}
-#splib{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}#splib .chip{position:relative;cursor:pointer;background:var(--card)}#splib select{max-width:300px}#splib input[type=search]{min-height:34px;width:200px;padding:0 12px;border:0;border-radius:6px;background:var(--card)}
+#splib{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}#splib .chip{position:relative;cursor:pointer;background:var(--card)}#splib select{max-width:300px}#splib .spneed{flex-basis:100%;margin:0;max-width:60em}#splib input[type=search]{min-height:34px;width:200px;padding:0 12px;border:0;border-radius:6px;background:var(--card)}
 .splist{list-style:none;margin:0 -8px;padding:0}.splist button[data-sp^=from],.splist button[data-sp^=lose]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border-radius:6px;text-align:left;font-size:13px}.splist button:hover{background:var(--card)}.splist button[aria-pressed=true]{background:var(--sel)}.splist span{flex:1;min-width:0}.splist small{display:block;color:var(--mute);font-size:12px}.splist em{display:flex;align-items:center;gap:6px;max-width:54%;font-style:normal;font-size:12px;color:var(--mute)}
 .spone{padding:8px 8px 16px}.sppair{display:grid;grid-template-columns:1fr 1fr}.sppair div{height:84px;background:var(--c);display:flex;align-items:flex-end}.sppair b{margin:6px;padding:2px 6px;border-radius:4px;background:#ffffffe0;color:#111;font-size:12px;font-weight:500}#spside .note{margin:8px 0}.spbad{color:var(--ink)!important}#spside h3:first-child{margin-top:0}`;
 
@@ -9144,15 +9147,16 @@ function HKRichUI(c) {
     document.querySelector('#mode input[value=fx]').closest('label').insertAdjacentHTML('afterend', '<label><input class="vh" type="radio" name="tab" value="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v16H4zM10 8.500l4.500-4 4.500 4.500-9 9M12 20h8v-6h-3.500"/><path d="M7 16.500v.1"/></svg>종이·별색</label>');
     $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="stkpane" aria-label="종이와 별색"><div class="ph"><div><h2>종이·별색</h2><p>고른 종이와 인쇄 방식으로 이 책이 어떻게 보일지 어림합니다. 화면 색은 실제 인쇄와 다르니 마지막에는 꼭 종이 견본과 컬러칩으로 확인하세요.</p></div></div>
       <div id="stktools"></div><div id="stkview"><figure><figcaption>원본</figcaption><canvas></canvas></figure><figure><figcaption>예상 모습</figcaption><canvas></canvas></figure></div><p id="stksay" class="note" role="status"></p>
-      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
+      <div id="stkfrom"></div><div id="stktray"></div><div class="stkh"><h3>견본에서 고르기</h3><label class="chip"><input class="vh" type="file" id="stkfile" multiple accept=".ase,.acb,.aco,.gpl,.csv,.txt,.ai">견본 파일 불러오기</label></div><div id="stklib"></div><div id="stkchips"></div></section>`);
     $('right').insertAdjacentHTML('beforeend', '<div id="stkside"></div>');
     const cfg = () => A.B.stock || fresh(), edit = f => { f(A.B.stock ||= fresh()); A.update(); }, sw = (c, S) => p3css(chipP3(c, S));
 
     /* ---------- 이 기기에만 두는 것: 불러온 견본과 내 종이 ---------- */
-    let libs = [], mine = [], cat = null, ready = null;
+    let libs = [], mine = [], cat = null, vine = {}, ready = null;
     const load = () => ready ||= (async () => {
       const keys = await A.files('readonly', s => s.getAllKeys(IDBKeyRange.bound('stock/lib/', 'stock/lib/\uffff'))) || []; for (const k of keys) { const v = await A.files('readonly', s => s.get(k)); if (v?.chips?.length) libs.push({ key: k, name: v.name, chips: v.chips }); }
       const own = root.harikomiApp?.swatches; if (own) try { libs.unshift(...(await own.list()).map(l => ({ key: 'app/' + l.file, name: l.name, chips: l.chips, file: l.file }))); } catch (e) { console.warn(e); } // 설치 파일에 담아 준 견본
+      vine = await A.files('readonly', s => s.get('stock/vine')) || {};
       mine = (await A.files('readonly', s => s.get('stock/papers')) || []).map(p => clean({ body: p }).body);
       try { const c = await A.files('readonly', s => s.get('stock/catalog')); cat = c ? readCatalog(c) : null; } catch (e) { console.warn(e); cat = null; }
     })();
@@ -9168,15 +9172,17 @@ function HKRichUI(c) {
       el.innerHTML = `${top.map(p => `<button type="button" data-k="ds:${p.id}" aria-pressed="${p.id === k.ds}"><i style="--c:${p.c0}"></i><span>${esc(p.n)}<small>${esc(TYPES[p.t][0])}${p.g.length ? `, ${p.g[0]}${p.g.length > 1 ? `~${p.g[p.g.length - 1]}` : ''}g` : ''}${p.c.length > 1 ? `, ${p.c.length}색` : ''}</small></span></button>`).join('')}${hit.length > top.length ? `<p class="note">${hit.length - top.length}종이 더 있습니다. 이름을 더 적어 좁혀 주세요.</p>` : ''}${hit.length ? '' : '<p class="note">맞는 종이가 없습니다.</p>'}`;
     }
     async function bring(list) {
-      await load(); let last = null; const bad = [], lost = [];
+      await load(); let last = null, glow = 0; const bad = [], lost = [];
       for (const f of list) {
         try {
-          if (f.size > 3e7) throw new Error('크기'); const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
+          if (f.size > 3e7) throw new Error('크기');
+          if (/\.ai$/i.test(f.name)) { const P = Spot(), h = P.vineHex([P.readCustom(new Uint8Array(await f.arrayBuffer()))]); if (!Object.keys(h).length) throw new Error('형광 별색이 없음'); vine = { ...vine, ...h }; if (await A.files('readwrite', s => s.put(vine, 'stock/vine')) === null) lost.push(f.name); glow++; continue; } // 바인 원본에서는 형광의 화면값만 읽는다
+          const r = readSwatches(new Uint8Array(await f.arrayBuffer()), f.name), had = libs.find(l => l.name === r.name && !l.file), lib = { key: had?.key || `stock/lib/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...r };
           if (await A.files('readwrite', s => s.put({ name: lib.name, chips: lib.chips }, lib.key)) === null) lost.push(lib.name); if (had) libs[libs.indexOf(had)] = lib; else libs.push(lib); last = lib;
         } catch (e) { console.warn(e); bad.push(f.name); }
       }
       if (last) { L.lib = list.length > 1 && libs.length > 1 ? 'all' : last.key; L.q = ''; L.more = 0; } if (A.st.tab === 'stock') chips(); const n = list.length - bad.length;
-      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
+      A.hint([n ? `견본 ${n}개를 불러왔습니다.${lost.length ? ' 저장해 두지는 못해서 다음에 다시 불러와야 합니다.' : ' 이 기기에만 저장됩니다.'}` : '', glow ? '바인 원본의 형광값을 별색 판에 씁니다.' : '', bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : ''].filter(Boolean).join(' '));
     }
 
     /* ---------- 미리보기 ---------- */
@@ -9233,7 +9239,7 @@ function HKRichUI(c) {
         $('stkchips').innerHTML = `${fits ? '' : `<p class="note">지금 인쇄 방식에는 ${NNAME[mix.key]} 잉크가 없습니다. <button type="button" class="link" data-k="fit:${way}">${WAYS[way][0]}으로 바꾸기</button></p>`}<div class="stkmix" role="group" aria-label="${mix.name}"><span></span>${tens.map(v => `<b>${v ? '' : mix.ink + ' '}${v * 10}</b>`).join('')}${tens.slice(1).map(s => `<b>${s * 10}</b>${tens.map(v => { const i = (s - 1) * 11 + v, c = shown[i]; return `<button type="button" data-k="put:${i}" class="${now && sameChip(now, c) ? 'on' : ''}" style="--c:${sw(c, S)}" title="${c.n}" aria-label="${c.n}"></button>`; }).join('')}`).join('')}</div><p class="note">세로는 ${NNAME[mix.key]}, 가로는 그 위에 겹치는 ${mix.ink}의 양(%)입니다. ${L.from ? '누르면 고른 색에 입힙니다.' : '누르면 대조에 놓습니다. 책에 입히려면 원본에서 바꿀 색을 먼저 누르세요.'} 화면 색은 어림값입니다.${SPOTS[S.way] ? ` 바인엑스트라컬러에 넘길 파일의 별색 이름은 ${SPOTS[S.way]}입니다.` : ''}</p>`; return;
       }
       $('stkchips').innerHTML = (shown.length ? `<div class="stkgrid">${shown.map((c, i) => `<div class="stkchip${now && sameChip(now, c) ? ' on' : ''}${chipFits(c, S) ? '' : ' off'}"><button type="button" data-k="put:${i}" style="--c:${sw(c, S)}"><i></i><span title="${esc(from0(c))}">${esc(c.n)}</span>${D.has(c) ? `<small>ΔE ${D.get(c).toFixed(1)}</small>` : ''}</button><button type="button" class="stkadd" data-k="add:${i}" aria-label="${esc(c.n)} 대조에 더하기" title="대조에 더하기">+</button></div>`).join('')}</div>` : '<p class="note">맞는 견본이 없습니다.</p>') + (!near && all > shown.length ? `<button type="button" class="add" data-k="more">${all - shown.length}개 더 보기</button>` : '')
-        + (libs.length ? '' : '<p class="note stkhelp">가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
+        + (libs.length ? '' : '<p class="note stkhelp">팬톤 견본은 앱에 들어 있지 않습니다. 가지고 있는 견본 파일(.ase, .acb, .aco, .gpl, .csv)을 직접 불러오면 여기에 나옵니다. 여러 개를 한꺼번에 고를 수 있고, 파일은 이 기기에만 저장됩니다.</p>');
     }
 
     /* ---------- 옆 칸 ---------- */
@@ -9305,7 +9311,7 @@ function HKRichUI(c) {
     /* 누른 자리의 색. 두 그림 어느 쪽을 눌러도 원본의 색을 고른다 */
     $('stkview').addEventListener('click', e => { if (e.target.tagName !== 'CANVAS' || !seen) return; const r = e.target.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * seen.W), y = Math.floor((e.clientY - r.top) / r.height * seen.H), o = (cap(y, 0, seen.H - 1) * seen.W + cap(x, 0, seen.W - 1)) * 4, d = seen.px.data; if (d[o] > 250 && d[o + 1] > 250 && d[o + 2] > 250) return A.hint('흰 자리입니다. 색이 있는 곳을 누르세요.'); L.from = rgbHex([d[o], d[o + 1], d[o + 2]].map(v => v / 255)); const near = cfg().rules.find(q => deltaE(hexLab(q.from), hexLab(L.from)) < 3); if (near) L.from = near.from; from(); trays(); chips(); });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'stock') paint(); }, 250); });
-    return { draw, bring, libs: async () => { await load(); return libs; } };
+    return { draw, bring, libs: async () => { await load(); return libs; }, vine: async () => { await load(); return vine; } };
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
@@ -9425,7 +9431,7 @@ function HKFontPick(c) {
     const row = r => `<button type="button" class="fpr" data-r="${c.esc(r.key)}" aria-pressed="${picked?.row === r.key}"><small><b>${c.esc(r.name)}</b><i>${r.sub && r.sub !== '앱에 든 글꼴' ? r.sub : ''}</i></small><span data-face="${c.esc(normal(r).key)}">책 만드는 가나다 Aa 123</span></button>`;
     const part = (t, l, more = '') => l.length || more ? `<h3>${t}${l.length ? `<small>${l.length}</small>` : ''}</h3>${more}${l.map(row).join('')}` : '';
     const ways = { wait: '<p class="note">이 Mac의 글꼴 폴더를 읽고 있습니다.</p>', ask: '<p class="note">누르면 이 컴퓨터에 깔린 글꼴을 읽어 옵니다. 글꼴 파일은 밖으로 나가지 않습니다.</p><button type="button" class="chip" data-x="ask">깔린 글꼴 불러오기</button>', dir: `<p class="note">${window.harikomiApp ? '새 앱을 설치하면 깔린 글꼴이 여기에 바로 나옵니다. 그 전에는 ' : ''}글꼴이 든 폴더를 골라 주세요. Mac에서는 폴더 고르는 창에서 ⇧⌘G를 누르고 /Library/Fonts 나 ~/Library/Fonts 를 적으면 됩니다.</p><button type="button" class="chip" data-x="pickdir">글꼴 폴더 고르기</button>`, on: '' }, top = list.scrollTop;
-    list.innerHTML = (none && !q ? `<h3>기본</h3><button type="button" class="fpr" data-r="" aria-pressed="${picked?.row === ''}"><small><b>${c.esc(none)}</b></small></button>` : '') + part('넣은 글꼴', mine.filter(hit)) + part('이 컴퓨터의 글꼴', sys.filter(hit), ways[state] || (found && !sys.filter(hit).length ? `<p class="note">${q ? '찾는 이름의 글꼴이 없습니다.' : '한글 글꼴이 없습니다. ‘한글 글꼴만’을 끄면 모두 보입니다.'}</p>` : '')) + part('앱에 든 글꼴', base.filter(hit)); list.scrollTop = top;
+    list.innerHTML = (q ? '' : '<p class="note">앱에는 기본 글꼴만 들어 있습니다. 다른 글꼴은 이 컴퓨터에 깔린 것을 고르거나 글꼴 파일(ttf, otf, ttc)을 직접 불러와 주세요.</p>') + (none && !q ? `<h3>기본</h3><button type="button" class="fpr" data-r="" aria-pressed="${picked?.row === ''}"><small><b>${c.esc(none)}</b></small></button>` : '') + part('넣은 글꼴', mine.filter(hit)) + part('이 컴퓨터의 글꼴', sys.filter(hit), ways[state] || (found && !sys.filter(hit).length ? `<p class="note">${q ? '찾는 이름의 글꼴이 없습니다.' : '한글 글꼴이 없습니다. ‘한글 글꼴만’을 끄면 모두 보입니다.'}</p>` : '')) + part('앱에 든 글꼴', base.filter(hit)); list.scrollTop = top;
     watch?.disconnect(); watch = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; watch.unobserve(e.target); const el = e.target.querySelector('[data-face]'); if (el) dress(el, el.dataset.face); }), { root: list, rootMargin: '300px' }); list.querySelectorAll('.fpr').forEach(e => watch.observe(e));
   }
   const styleOf = key => { for (const r of rows.values()) for (const s of r.styles) if (s.key === key) return s; return null; };
@@ -12751,7 +12757,7 @@ async function take(f) {
   if (photo.isImage(f)) return photo.take([f]);
   if (/\.json$/i.test(f.name)) return bring(f);
   if (/\.(ttf|otf|ttc|otc|woff2?)$/i.test(f.name)) return addFont(f);
-  if (/\.(ase|acb|aco|gpl)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
+  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
   if (/\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name)) return bringText(f);
   if (!$('shelf').hidden) $('shelf').hidden = true;
   const W = st.tab === 'cover' ? jobs.cover : jobs.body, mine = jobs, id = B.id;

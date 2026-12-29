@@ -1960,7 +1960,7 @@ async function take(f) {
   if (photo.isImage(f)) return photo.take([f]);
   if (/\.json$/i.test(f.name)) return bring(f);
   if (/\.(ttf|otf|ttc|otc|woff2?)$/i.test(f.name)) return addFont(f);
-  if (/\.(ase|acb|aco|gpl)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
+  if (/\.(ase|acb|aco|gpl|ai)$/i.test(f.name)) { $('shelf').hidden = true; if (st.tab !== 'stock') go2('stock'); return stock.bring([f]); }
   if (/\.(txt|md|docx|hwpx|hwp|doc|rtf|pages)$/i.test(f.name)) return bringText(f);
   if (!$('shelf').hidden) $('shelf').hidden = true;
   const W = st.tab === 'cover' ? jobs.cover : jobs.body, mine = jobs, id = B.id;

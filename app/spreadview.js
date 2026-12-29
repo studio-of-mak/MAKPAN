@@ -86,7 +86,7 @@ function HKSpreadView(c) {
     if (a.k === 'page' && a.gap && a.gap.to !== null) return c.move(a.gap.to); if ((a.k === 'net' || a.clear) && !a.on && !e.shiftKey) set([]);
   };
   sb.addEventListener('pointerup', up); sb.addEventListener('pointercancel', up); sb.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
-  sb.addEventListener('dblclick', e => { if (hand || space) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.spp'); if (t) { set([+t.dataset.p]); c.act(c.grid()[+t.dataset.p]?.own?.item.text ? 'text' : 'master'); } });
+  sb.addEventListener('dblclick', e => { if (hand || space) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.spp'); if (t) { set([+t.dataset.p]); const r = t.getBoundingClientRect(); c.at(+t.dataset.p, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]); } });
   sb.addEventListener('click', e => { const p = !e.detail && e.target.closest('.spp')?.dataset.p; if (p) { set([+p]); anchor = +p; } }); // 글쇠로 누른 것
   sb.addEventListener('focusin', e => { const p = e.target.closest?.('.spp:focus-visible')?.dataset.p; if (p) reveal(+p); });
 

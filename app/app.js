@@ -23,7 +23,7 @@ if (!store.books.length) {
   let old = {}; try { old = JSON.parse(localStorage.getItem('harikomi-v1') || '{}') || {}; } catch {}
   delete old.range; if (Object.keys(old).length || localStorage[SAMPLE] === 'off') store.books = [K.exampleBook(today(), old)]; else store.books = [fresh = HKNalgae.make(K, today())];
 }
-let B, st, snap = '', undo = [];
+let B, st, snap = '', undo = [], redo = [];
 /* 원고와 일정은 book.js가, 하리꼬미 설정은 여기서 지킨다: 기본값과 종류가 다른 값은 버린다 */
 const settings = x => { const o = { ...DEF }; for (const k in DEF) if (x && k in x && (typeof x[k] === typeof DEF[k] || (DEF[k] === '' && typeof x[k] === 'number') || (typeof DEF[k] === 'number' && typeof x[k] === 'string'))) o[k] = x[k] ?? DEF[k];
   if (x && !('cvId' in x) && x.spineText) o.cvId = ''; // 책등을 손수 꾸며 둔 옛 책은 그대로 둔다
@@ -37,14 +37,15 @@ const LOOK = ['tab', 'view', 'zoom', 'showImage', 'showText', 'showStep', 'showM
 const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && LOOK.includes(k)) || (k === 'n' && 'chars' in this) ? undefined : v; });
 function keep() {
   const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
-  if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } if (sc?.held) sc.held = 2; snap = s; }
+  if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } redo = []; if (sc?.held) sc.held = 2; snap = s; }
   $('undo').disabled = !undo.length;
   try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { if (saved) $('state').textContent = '이 브라우저에서는 책을 저장해 둘 수 없습니다. 책장에서 파일로 내보내 두세요.'; saved = false; }
 }
 if (window.HKScrub) HKScrub.settle = () => { if (undo.length && undo.at(-1) === snap) undo.pop(); $('undo').disabled = !undo.length; }; // 끌다가 처음 값으로 돌아왔으면 되돌릴 것도 없다
-function goBack() {
-  if (!undo.length) return;
-  const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(undo.pop());
+const goBack = () => travel(undo, redo), goFwd = () => travel(redo, undo);
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(freeze()); const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(from.pop());
   // 조판해서 센 쪽수(n)는 되돌리기에 담지 않으니 지금 값을 물려준다. 글이 달라졌으면 다시 조판하면서 고쳐진다
   const n = new Map(B.parts.flatMap(p => p.items).map(i => [i.id, i.n])); for (const i of b.parts.flatMap(p => p.items)) i.n = n.get(i.id) ?? null;
   store.books[store.books.indexOf(B)] = b; snap = ''; picks.clear(); b.set = { ...b.set, ...look }; bind(b); snap = freeze(); refresh(true);
@@ -556,6 +557,7 @@ function usedFonts() {
   for (const m of B.masters) for (const [s] of K.styles(B)) put(T.styleOf(m, s).font, m);
   for (const m of B.masters) if (m.folio !== 'none' && m.ff) put(m.ff, m);
   for (const p of B.parts) for (const it of p.items) for (const k in it.ps) if (it.ps[k].font) put(it.ps[k].font, null);
+  for (const o of HKPhoto.boxes(B)) if (o.q.own.font) put(o.q.own.font, null);
   for (const f of HKRich.fonts(B, u.keys())) put(f, null);
   return u;
 }
@@ -568,8 +570,8 @@ function picsAt(it, k) {
   return HKPhoto.around({ it, k, m: K.masterOf(B, it, k), side }, o && { it: o.item, k: o.k, m: K.masterOf(B, o.item, o.k), side: side === 'R' ? 'L' : 'R' }, B.w);
 }
 /* 원고 하나를 앉힌다. 글이 줄어도 이미지를 놓은 쪽까지는 남긴다 */
-function layItem(it, limit = Infinity) {
-  const c = T.compose(it.text, { ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => phPlace.sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: Math.min(limit, it.pages === '' ? Infinity : Math.max(1, +it.pages)), holes: k => HKPhoto.holes(picsAt(it, k), faceOf) });
+function layItem(it, limit = Infinity, trace) {
+  const c = T.compose(it.text, { trace, ps: it.ps, ...HKRich.opts(B, it), masterAt: k => K.masterOf(B, it, k), sideAt: k => phPlace.sides.get(`${it.id}:${k}`) || (k % 2 ? 'L' : 'R'), faceOf, w: B.w, limit: Math.min(limit, it.pages === '' ? Infinity : Math.max(1, +it.pages)), holes: k => HKPhoto.holes(picsAt(it, k), faceOf) });
   if (it.pages === '' && limit === Infinity) while (c.pages.length <= HKPhoto.last(it)) c.pages.push({ lines: [] }); return c;
 }
 async function flowText(still, mine) {
@@ -577,7 +579,7 @@ async function flowText(still, mine) {
   await loadFace('nm'); for (const [f, m] of usedFonts()) if (!await loadFace(f)) lost.push([f, m]);
   if (!still()) return null;
   for (const f of faces.values()) f.missing.clear();
-  const both = B.masters.some(m => !m.mirror), tocs = HKToc.list(B).length; wide = both || HKPhoto.list(B).some(o => o.q.wrap && (o.master || o.q.x < 0 || o.q.x + o.q.w > B.w)); let sides = new Map(), mates = new Map(), comps, A; // 마스터의 이미지는 면에 따라 자리가 뒤집힌다
+  const both = B.masters.some(m => !m.mirror || T.spineward(m)) || items.some(i => Object.values(i.ps || {}).some(p => /^(in|out)$/.test(p.align))), tocs = HKToc.list(B).length; wide = both || HKPhoto.every(B).some(o => o.q.wrap && (o.master || o.q.x < 0 || o.q.x + o.q.w > B.w)); let sides = new Map(), mates = new Map(), comps, A; // 마스터의 이미지는 면에 따라 자리가 뒤집힌다
   for (let round = 0; round < (wide || tocs ? 6 : 1); round++) { // 차례가 있으면 쪽번호가 굳을 때까지. 좌우가 다른 마스터나 이미지는 앞 원고가 늘고 주는 데 따라 면이 바뀌므로 자리가 굳을 때까지 다시 앉힌다
     const was = comps; comps = new Map(); phPlace = { sides, mates };
     for (const it of items) if (it.text) {
@@ -724,11 +726,38 @@ const plain = s => Object.fromEntries(T.PROPS.map(k => [k, typeof s[k] === 'numb
 const newName = () => { for (let i = 1; ; i++) { const n = `새 스타일 ${i}`; if (!B.styles.some(s => s.name === n)) return n; } };
 const styleChips = (on, key) => `<div class="stl">${K.styles(B).filter(([i]) => key !== 'ps' || i === on || !HKRich.AUTO.includes(i)).map(([i, n]) => `<button type="button" data-${key}="${i}" aria-pressed="${i === on}">${esc(n)}</button>`).join('')}<button type="button" data-${key}="+" title="지금 모양으로 새 스타일 만들기">+ 새 스타일</button></div>`;
 const INKLIST = K.INKS.map(i => [i, T.INK[i][0]]);
+const ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽'], ['justify', '양끝, 끝줄 왼쪽'], ['jcenter', '양끝, 끝줄 가운데'], ['jright', '양끝, 끝줄 오른쪽'], ['jall', '모든 줄 양끝'], ['in', '책등 쪽'], ['out', '책 바깥쪽']];
+const ALINE = { left: 'M4 5h16M4 10h10M4 15h16M4 20h8', center: 'M4 5h16M7 10h10M4 15h16M8 20h8', right: 'M4 5h16M10 10h10M4 15h16M12 20h8', justify: 'M4 5h16M4 10h16M4 15h16M4 20h8', jcenter: 'M4 5h16M4 10h16M4 15h16M8 20h8', jright: 'M4 5h16M4 10h16M4 15h16M12 20h8', jall: 'M4 5h16M4 10h16M4 15h16M4 20h16', in: 'M4 3v18M8 5h12M8 10h7M8 15h12M8 20h5', out: 'M20 3v18M4 5h12M9 10h7M4 15h12M11 20h5' };
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-align]'); if (!b) return; const q = $(b.dataset.align + '-align'); q.value = b.dataset.v; q.dispatchEvent(new Event('change', { bubbles: true })); });
+/* 속성 옮기기: 문단, 글상자, 마스터의 스타일 어디서든 글자 속성을 통째로 복사해 다른 곳에 붙인다. 스포이트는 쪽에 앉은 글을 눌러 바로 가져온다 */
+let carried = null;
+const lookRow = px => `<div class="lookrow"><button type="button" data-look="copy" data-px="${px}" title="⌥⌘C">속성 복사</button><button type="button" data-look="paste" data-px="${px}" title="⌥⌘V"${carried ? '' : ' disabled'}>붙이기</button>${px === 'm' ? '' : `<button type="button" data-look="drip" data-px="${px}" aria-pressed="${document.body.hasAttribute('data-drip')}" title="쪽에 앉은 글을 눌러 그 속성을 가져옵니다">스포이트</button>`}</div>`;
+const drip = on => { document.body.toggleAttribute('data-drip', on); document.querySelectorAll('[data-look=drip]').forEach(b => b.setAttribute('aria-pressed', on)); };
+/* 쪽 i의 (x, y)mm에 앉은 글의 속성. 글상자가 있으면 그 글상자의 것. 글이 없으면 null */
+function seatLook(i, x, y) {
+  const w = grid[i]?.own; if (!w) return null; const m = K.masterOf(B, w.item, w.k), box = picsAt(w.item, w.k).filter(q => q.box && !q.far && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h).at(-1); if (box) return plain(T.styleOf(m, box.cst, box.own));
+  const at = textAt(i, x, y); if (at < 0) return null; const n = w.item.text.slice(0, at).split('\n').length - 1, own = w.item.ps?.[n], { s: _, ...more } = own || {}; return plain(T.styleOf(m, T.nameOf(w.item.text.split('\n')[n], own), more));
+}
+function takeLook(px) { if (px === 'pb') return photo.dress(); if (px === 'm') return plain(T.styleOf(nowM(), msid)); const q = nowPara(), { s: _, ...more } = wps[q.first] || {}; return plain(T.styleOf(q.m, q.s, pmode === 'para' ? more : null)); }
+function giveLook(px, v) {
+  if (px === 'pb') return photo.dress(v); if (px === 'm') { for (const k of T.PROPS) putStyle(nowM(), msid, k, v[k]); drawMaster(); return refresh(); }
+  const q = nowPara(); if (pmode !== 'para') { for (const k of T.PROPS) putStyle(q.m, q.s, k, v[k]); drawProps(); return refresh(); }
+  if (!q.out.length) return hint('먼저 글에서 문단을 골라 주세요.'); for (const i of q.out) { const base = plain(T.styleOf(q.m, T.nameOf(q.all[i], wps[i]))); putPara(i, Object.fromEntries(T.PROPS.map(k => [k, base[k] === v[k] ? undefined : v[k]]))); } saveParas();
+}
+const lookNow = () => [...document.querySelectorAll('[data-look=copy]')].find(b => b.offsetParent)?.dataset.px;
+function doLook(a, px) {
+  if (a === 'drip') return drip(!document.body.hasAttribute('data-drip')); if (a === 'copy') { carried = plain(takeLook(px)); document.querySelectorAll('[data-look=paste]').forEach(b => b.disabled = false); return hint(`${fontName(carried.font)} ${carried.size}pt 속성을 복사했습니다. 다른 문단이나 글상자를 고르고 ‘붙이기’를 눌러 주세요.`); }
+  if (carried) giveLook(px, carried);
+}
+document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-look]')) e.preventDefault(); }); // 원고에서 고른 문단이 풀리지 않게
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-look]'); if (b) doLook(b.dataset.look, b.dataset.px); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.hasAttribute('data-drip')) { e.preventDefault(); e.stopImmediatePropagation(); return drip(false); } if (!(e.metaKey || e.ctrlKey) || !e.altKey || !/^Key[CV]$/.test(e.code)) return; const px = lookNow(); if (!px) return; e.preventDefault(); e.stopImmediatePropagation(); doLook(e.code === 'KeyC' ? 'copy' : 'paste', px); }, true);
+HKCalc.bad = s => hint(`‘${s}’는 셈할 수 없어 처음 값으로 되돌렸습니다.`);
 function propRows(px, s, mine = {}) {
   const lab = (k, n) => k in mine ? `<b class="ov" title="이 문단에만 준 값">${n}</b>` : n, num = (k, n, u) => { const [lo] = K.LIM[k]; return `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><input id="${px}-${k}" type="number" step="any" min="${lo}" inputmode="decimal" value="${r2(s[k])}"><em>${u}</em></span></label>`; }, pick = (k, n, l) => `<label class="row" for="${px}-${k}"><span>${lab(k, n)}</span><span class="ctl"><select id="${px}-${k}">${opt(l, s[k])}</select></span></label>`;
   const gone = s.font.startsWith('u:') && !faces.has(s.font) && !myFonts.includes(s.font.slice(2));
-  return `<div class="row"><span>${lab('font', '글꼴')}</span><span class="ctl">${FP.btn(px + '-font', s.font, fontName(s.font) + (gone ? ' (없음)' : ''))}</span></div>` + num('size', '크기', 'pt') + num('lead', '행간', 'pt') + num('track', '자간', '%') + num('hs', '장평', '%')
-    + pick('align', '정렬', [['justify', '양끝'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + num('indent', '첫 줄 들여쓰기', '자') + num('left', '왼쪽 들이기', 'mm') + num('right', '오른쪽 들이기', 'mm') + num('gap', '단락 앞', 'pt') + num('after', '단락 뒤', 'pt') + pick('brk', '줄 바꿈', [['char', '글자 단위'], ['word', '낱말 단위']]) + pick('ink', '색', INKLIST);
+  return lookRow(px) + `<div class="row"><span>${lab('font', '글꼴')}</span><span class="ctl">${FP.btn(px + '-font', s.font, fontName(s.font) + (gone ? ' (없음)' : ''))}</span></div>` + num('size', '크기', 'pt') + num('lead', '행간', 'pt') + num('track', '자간', '%') + num('hs', '장평', '%')
+    + `<div class="alrow"><span class="lb">${lab('align', '정렬')}<small>${ALIGNS.find(a => a[0] === s.align)?.[1] || ''}</small></span><div class="alg" role="group" aria-label="정렬">${ALIGNS.map(([k, n]) => `<button type="button" data-align="${px}" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${k === s.align}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ALINE[k]}"/></svg></button>`).join('')}</div><select id="${px}-align" class="vh" tabindex="-1" aria-hidden="true">${opt(ALIGNS, s.align)}</select></div>` + num('indent', '첫 줄 들여쓰기', '자') + num('left', '왼쪽 들이기', 'mm') + num('right', '오른쪽 들이기', 'mm') + num('gap', '단락 앞', 'pt') + num('after', '단락 뒤', 'pt') + pick('brk', '줄 바꿈', [['char', '글자 단위'], ['word', '낱말 단위']]) + pick('hyph', '영어 하이픈', [['off', '빼기'], ['on', '넣기']]) + (px === 'pb' ? '' : pick('lone', '외톨이 줄 막기', [['off', '빼기'], ['on', '넣기']])) + pick('ink', '색', INKLIST);
 }
 const styleLinks = (m, s) => s === 'body' ? '<p class="note">본문을 바꾸면 따로 고치지 않은 다른 스타일도 함께 바뀝니다.</p>' : B.styles.some(q => q.id === s) ? `<div class="card" style="margin-top:8px"><label class="row"><span>스타일 이름</span><span class="ctl long"><input class="sname" type="text" maxlength="60" value="${esc(B.styles.find(q => q.id === s).name)}"></span></label></div><div class="links"><button type="button" class="link" data-sa="drop">이 스타일 지우기</button></div>`
   : Object.keys(m.styles?.[s] || {}).length ? '<div class="links"><button type="button" class="link" data-sa="reset">처음 모양으로 되돌리기</button></div>' : '';
@@ -785,6 +814,27 @@ $('pside').addEventListener('click', e => {
 document.addEventListener('selectionchange', () => { if (!writing || document.activeElement !== $('wtext')) return; cancelAnimationFrame(drawProps.t); drawProps.t = requestAnimationFrame(() => { if (!writing) return; const { out, first, all } = pickedParas(); if ($('pside').dataset.at !== `${first}/${out.length}/${T.nameOf(all[first] || '', wps[first])}`) drawProps(); }); });
 const RU = HKRichUI({ $, esc, K, T, hint: t => hint(t), book: () => B, item: () => itemOf(writing), itemAt: ta => ta === $('mtext') ? itemOf(srcOf(nowM())) : DR.item(ta) || itemOf(writing), flush: () => flushText(), refresh: () => refresh(), drawProps: () => drawProps(), drawSpread: () => drawSpread(), openWriter: i => openWriter(i) }); // 글자 스타일
 function openWriter(id) { flushText(); writing = id; sel = id; drawList(); drawText(); $('wtext').scrollTop = 0; $('wtext').focus({ preventScroll: true }); $('wtext').setSelectionRange(0, 0); }
+/* 앉힌 쪽 i의 (x, y)mm에 있는 글자가 원고의 몇 번째 글자인지. 글이 없으면 -1 */
+function textAt(i, x, y) {
+  const w = grid[i]?.own, it = w?.item; if (!it?.text || !J.isSample) return -1; const m = K.masterOf(B, it, w.k), fr = T.areas(m, sideOf(i), B.w), far = (v, a, b) => Math.max(a - v, 0, v - b);
+  let best = null; for (const l of layItem(it, w.k + 1, 'src').pages[w.k]?.lines || []) { const f = fr[l.f]; if (l.fn || l.src === undefined || !f) continue; const d = far(x, f.x, f.x + f.w) * 9 + far(y, f.y + l.y - l.size * T.PT * .95, f.y + l.y + l.size * T.PT * .35); if (!best || d < best.d) best = { d, l, f }; }
+  if (!best) return -1; const { l, f } = best; let at = l.at;
+  for (const s of l.segs) { if (s.at === undefined || f.x + s.x > x) break; at = s.at; if (s.mark) continue; const A = faces.get(s.font || l.font) || faces.get('nm'), tc = (s.tc ?? l.tc) * T.PT, em = (s.size || l.size) * T.PT; let v = f.x + s.x; for (const ch of s.t) { const n = (A.adv(ch) * em + tc) * l.hs / 100; if (v + n > x) break; v += n; at += ch.length; } if (at >= s.at + s.t.length) at = s.at + Math.max(0, s.t.length - 1); }
+  // 각주 표시는 앉힐 때 글자 하나로 줄어 있으므로 그만큼 뒤로
+  const end = it.text.indexOf('\n', l.src), raw = it.text.slice(l.src, end < 0 ? undefined : end); for (const q of HKNote.marks(raw, it.fn)) { if (q.index >= at) break; at += q[0].length - 1; } return Math.min(it.text.length, l.src + at);
+}
+/* 원고 글 칸에서 그 글자가 든 낱말을 골라 가운데에 보인다 */
+function goWord(at) {
+  const t = $('wtext'), v = t.value; let a = at, b = at; while (a > 0 && /\S/.test(v[a - 1])) a--; while (b < v.length && /\S/.test(v[b])) b++;
+  const c = t.cloneNode(); c.removeAttribute('id'); const s = getComputedStyle(t); c.style.cssText = `position:absolute;visibility:hidden;width:${t.offsetWidth}px;height:0;min-height:0;box-sizing:border-box;border:0;padding:${s.padding};font:${s.font};line-height:${s.lineHeight};letter-spacing:${s.letterSpacing};word-break:${s.wordBreak}`; c.value = v.slice(0, b); t.parentNode.append(c); const y = c.scrollHeight; c.remove();
+  t.focus({ preventScroll: true }); t.setSelectionRange(a, b); t.scrollTop = Math.max(0, y - t.clientHeight / 2); drawProps();
+}
+/* 앉힌 쪽에서 누른 자리로: 글상자나 이미지면 그것을, 글이면 그 낱말을 연다. p는 [가로, 세로] 비율 */
+function openAt(i, p) {
+  const w = grid[i]?.own; if (!w) return; const x = p[0] * B.w, y = p[1] * B.h, hit = J.isSample && picsAt(w.item, w.k).filter(q => !q.far && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h).at(-1);
+  if (hit && photo.open(w.item, w.k, hit.id, i)) return; if (!w.item.text) { mid = K.masterOf(B, w.item, w.k).id; return go2('master'); }
+  const at = textAt(i, x, y); go2('text'); openWriter(w.item.id); if (at >= 0) goWord(at); requestAnimationFrame(() => { const el = $('wpages').querySelector(`[data-p="${i}"]`); if (el) $('wpages').scrollTop += el.getBoundingClientRect().top - $('wpages').getBoundingClientRect().top - 20; });
+}
 function drawWriter() {
   const it = itemOf(writing); if (!it) { writing = null; return drawText(); }
   $('wname').textContent = it.name || '이름 없음'; if ($('wtext').value !== it.text) $('wtext').value = it.text;
@@ -818,7 +868,9 @@ const leaveWriter = tab => { const id = writing; flushText(); writing = null; go
 $('wback').onclick = () => leaveWriter('draft');
 document.querySelector('[name=tab][value=draft]').addEventListener('click', () => { if (st.tab === 'text' && writing) leaveWriter('draft'); }); // 이미 켜진 단추라 change가 오지 않는다
 $('wmaster').onchange = e => { e.stopPropagation(); const it = itemOf(writing); it.master = e.target.value; it.pm = {}; refresh(); };
-$('wpages').onclick = e => { const p = e.target.closest('.wp')?.dataset.p; if (p !== undefined) { flushText(); go2('body'); if (hasBook()) openPage(+p); } };
+$('wpages').onclick = e => { const p = e.target.closest('.wp')?.dataset.p; if (p === undefined) return; flushText(); const r = e.target.closest('.wp').getBoundingClientRect();
+  if (document.body.hasAttribute('data-drip')) { const v = seatLook(+p, (e.clientX - r.left) / r.width * B.w, (e.clientY - r.top) / r.height * B.h); drip(false); return v ? giveLook('p', v) : hint('글이 있는 자리를 눌러 주세요.'); }
+  const at = e.detail && textAt(+p, (e.clientX - r.left) / r.width * B.w, (e.clientY - r.top) / r.height * B.h); if (e.detail && at >= 0) goWord(at); else { go2('body'); if (hasBook()) openPage(+p); } };
 $('wfile').onchange = e => { e.stopPropagation(); const f = e.target.files[0]; e.target.value = ''; if (f) bringText(f, writing); };
 function newItem(name) { const it = K.item('text', name); (partOf(sel) || B.parts.find(p => p.items.some(i => i.type === 'text')) || B.parts[0] || (B.parts.push(K.part('1장', [])), B.parts[0])).items.push(it); return it; }
 async function bringText(f, into) {
@@ -835,7 +887,8 @@ async function bringText(f, into) {
 const DR = HKDraft({ $, esc, K, T, HKRich, hint: t => hint(t), keep: () => keep(), book: () => B, grid: () => J === jobs.body ? grid : [], item: id => itemOf(id), refresh: () => refresh(), write: id => { go2('text'); openWriter(id); }, paste: pasteInto, add: n => { const it = newItem(n); sel = it.id; return it; }, select: id => { if (sel !== id) { sel = id; drawList(); } } }); // 원고 화면
 
 /* ---------- 마스터 ---------- */
-let mid = null, mf = null; // 고른 마스터, 고른 영역 { side, i }
+let mid = null, mf = null; // 고른 마스터, 고른 영역 { side, i, more: 함께 고른 다른 영역들의 번호 }
+const chosen = () => mf ? [mf.i, ...(mf.more || [])] : [], choose = (side, l) => { mf = l.length ? { side, i: l[0], more: l.slice(1) } : null; };
 /* 쪽만 고치기(마스터 항목 재정의): ov = { id: 원고, k: 그 원고의 몇째 쪽, i: 쪽 번호 }. 마스터 탭이 그 쪽의 글 영역(it.po[k])을 고친다 */
 let ov = null;
 const ovItem = () => ov && itemOf(ov.id);
@@ -900,14 +953,14 @@ function inkOf(lines, m, side) {
 const r3 = v => Math.round(v * 1000) / 1000;
 function drawMbar(lay) {
   const m = nowM(), src = srcOf(m), its = allItems().filter(i => i.text), mine = its.filter(i => K.masterOf(B, i) === m), rest = its.filter(i => !mine.includes(i)), o1 = i => `<option value="${i.id}"${i.id === src ? ' selected' : ''}>${esc(i.name || '이름 없음')}</option>`;
-  if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<button type="button" id="mput" data-mb="write" aria-pressed="${mopen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>${lay?.it?.text ? '글 고치기' : '글 넣기'}</button>${lay?.it?.text || mopen ? '' : '<span id="mputs">눌러서 원고를 붙여 넣으면 이 마스터대로 조판됩니다</span>'}<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 격자'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
+  if (!['msrc', 'mgrid', 'mstep'].includes(document.activeElement?.id)) $('mbar').innerHTML = `<button type="button" id="mput" data-mb="write" aria-pressed="${mopen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>${lay?.it?.text ? '글 고치기' : '글 넣기'}</button>${lay?.it?.text || mopen ? '' : '<span id="mputs">눌러서 원고를 붙여 넣으면 이 마스터대로 조판됩니다</span>'}<label>앉혀 볼 글<select id="msrc"><option value="fill"${src === 'fill' ? ' selected' : ''}>임의의 글</option><option value="none"${src === 'none' ? ' selected' : ''}>글 없이 줄만</option>${mine.length ? `<optgroup label="이 마스터를 쓰는 원고">${mine.map(o1).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="다른 원고 (모양만 보기)">${rest.map(o1).join('')}</optgroup>` : ''}${lay?.it && !lay.it.text ? o1(lay.it) : ''}</select></label>${lay?.it ? `<span>${lay.n}쪽</span>` : ''}<span class="mgr"><button type="button" class="chip" data-mb="guides" aria-pressed="${st.showGuides}">안내선</button><span class="mzoom"><button type="button" class="round" data-mb="out" aria-label="작게"${mv.z > 1 ? '' : ' disabled'}>−</button><button type="button" id="mz" data-mb="fit" title="펼침면이 다 보이게 (⌘0)"></button><button type="button" class="round" data-mb="in" aria-label="크게">+</button></span><label>격자<select id="mgrid">${opt([['none', '없음'], ['lead', '줄 격자'], ['mm', '모눈']], st.mgrid)}</select></label>${st.mgrid === 'mm' ? `<label><input id="mstep" type="number" min="1" max="100" step="any" inputmode="decimal" value="${st.mstep}" aria-label="모눈 한 칸">mm</label>` : ''}</span>${lay && lay.turns > 1 ? `<div class="mnav"><button type="button" class="round" data-mb="prev" aria-label="앞 펼침면"${lay.at ? '' : ' disabled'}>‹</button><span>${lay.at + 1} / ${lay.turns}</span><button type="button" class="round" data-mb="next" aria-label="다음 펼침면"${lay.at < lay.turns - 1 ? '' : ' disabled'}>›</button></div>` : ''}`;
 }
 function drawMtext() {
   $('mwrite').hidden = !mopen; if (!mopen) return; const src = srcOf(nowM()), it = itemOf(src), ta = $('mtext'); ta.readOnly = HKToc.auto(it); if (ta.value !== (it?.text || '')) ta.value = it?.text || '';
   $('mnote').innerHTML = it ? `이 글은 원고 ‘${esc(it.name || '이름 없음')}’입니다. 여기서 고치면 책에도 바로 들어갑니다.` : '여기에 쓰거나 붙여 넣으면 새 원고가 되어 이 마스터로 앉습니다.'; $('mgo').hidden = !it;
 }
 $('mbar').addEventListener('change', e => { e.stopPropagation(); if (e.target.id === 'mgrid' || e.target.id === 'mstep') { const v = +e.target.value; if (e.target.id === 'mgrid') st.mgrid = e.target.value; else st.mstep = Math.min(100, Math.max(1, v || 5)); e.target.blur(); drawMaster(); return keep(); } if (e.target.id !== 'msrc') return; msrc.set(nowM().id, e.target.value); mat.set(nowM().id, 0); e.target.blur(); drawMaster(); });
-$('mbar').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.mb, m = nowM(); if (!a) return; if (a === 'guides') { st.showGuides = !st.showGuides; mg = null; drawMaster(); return keep(); } if (a === 'write') { mopen = !mopen; drawMaster(); if (mopen) { $('mtext').focus(); $('mtext').setSelectionRange($('mtext').value.length, $('mtext').value.length); } return; } mat.set(m.id, Math.max(0, (mat.get(m.id) || 0) + (a === 'next' ? 1 : -1))); drawSpread(); });
+$('mbar').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.mb, m = nowM(); if (!a) return; if (a === 'in' || a === 'out') return mzoom(mv.z * (a === 'in' ? 1.4 : 1 / 1.4)); if (a === 'fit') return mzoom(1); if (a === 'guides') { st.showGuides = !st.showGuides; mg = null; drawMaster(); return keep(); } if (a === 'write') { mopen = !mopen; drawMaster(); if (mopen) { $('mtext').focus(); $('mtext').setSelectionRange($('mtext').value.length, $('mtext').value.length); } return; } mat.set(m.id, Math.max(0, (mat.get(m.id) || 0) + (a === 'next' ? 1 : -1))); drawSpread(); });
 $('mtext').addEventListener('input', () => {
   const v = $('mtext').value, it = itemOf(srcOf(nowM())); if (it) { it.ps = K.shift(it.ps, it.text, v); HKRich.put(it, HKRich.shift(it.cs, it.text, v)); it.text = v; if (!v) it.n = 0; } else if (v) { giveItem('새 글', v); drawMtext(); } else return;
   drawSpread(); clearTimeout(mtype); mtype = setTimeout(() => { mtype = 0; refresh(); }, 500);
@@ -921,9 +974,9 @@ document.addEventListener('paste', e => {
   if (st.tab !== 'master' || !$('shelf').hidden || $('guide').open || (/INPUT|TEXTAREA/.test(document.activeElement.tagName) && !/radio|checkbox/.test(document.activeElement.type)) || !e.clipboardData?.getData('text/plain')) return;
   mopen = true; drawMaster(); const ta = $('mtext'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); pasteInto(ta, e, fix => { const it = itemOf(srcOf(nowM())); if (it) { it.ps = fix({ ...it.ps }); drawSpread(); } });
 });
-$('mspread').addEventListener('dblclick', e => { if (!e.target.dataset.i && !e.target.dataset.h) return; mopen = true; drawMaster(); $('mtext').focus(); });
+let mtap = { t: 0 }; // 누를 때마다 다시 그려서 dblclick이 오지 않으므로 두 번 누르기를 직접 센다
 function drawMaster() {
-  const m = nowM(); mid = m.id; if (mf && !getF(m, mf.side, mf.i)) mf = null; if (mf || !gds(m)[mg]) mg = null;
+  const m = nowM(); mid = m.id; if (mf) choose(mf.side, chosen().filter(i => getF(m, mf.side, i))); if (mf || !gds(m)[mg]) mg = null;
   if (ov) { const it = ovItem(), b = K.baseOf(B, it, ov.k); $('mlist').innerHTML = `<div class="ovbar"><b>${esc(grid[ov.i]?.label ?? ov.i + 1)}쪽만 고치는 중</b><span>마스터 ${K.letter(B, b)} ${esc(b.name)}의 글 영역을 이 쪽에서만 바꿉니다. 영역을 끌어 옮기거나, 빈 곳을 끌어 새 영역을 그리세요.</span><button type="button" class="chip" data-ov="reset">마스터대로 되돌리기</button><button type="button" class="chip on" data-ov="end">끝내기</button></div>`; }
   else $('mlist').innerHTML = B.masters.map(x => `<button type="button" data-m="${x.id}"${x === m ? ' class="on" aria-current="true"' : ''}><b>${K.letter(B, x)}</b>${esc(x.name)}</button>`).join('') + '<button type="button" data-m="+">+ 새 마스터</button><button type="button" class="idml">인디자인으로 내보내기</button>';
   drawMtext(); drawSpread(); drawMside();
@@ -947,11 +1000,21 @@ function gridLines(m, side, u) {
   const path = big => X.filter((v, k) => k && !!five(v, k) === big).map(x => `M${side === 'L' ? B.w - x : x} 0v${B.h}`).join('') + Y.filter((v, k) => (k || !X.length) && !!five(v, k) === big).map(y => `M${l} ${y}H${e}`).join('');
   return `<g fill="none" stroke="${BLUE}" pointer-events="none"><path d="${path(false)}" stroke-width="${u * .35}" opacity=".6"/><path d="${path(true)}" stroke-width="${u * .6}" opacity=".8"/></g>`;
 }
-function rulers(u, R0) {
-  const W = B.w, H = B.h, one = u > 1.1 ? 10 : 5, big = u > 1.1 ? 50 : 20; let t = '', n = '';
+/* 보는 자리. z 1은 펼침면이 다 보이는 크기이고 [x, y]는 화면 한가운데에 오는 자리(mm). 눈금자는 확대해도 창 가장자리에 붙어 있다 */
+let mv = { z: 1, x: 0, y: 0 }, mspace = false, mlay = null, mraf = 0;
+function mview() {
+  const u = Math.max(2 * B.w, B.h) / 400, R = u * 11, W = 2 * B.w + R + u * 4, H = B.h + R + u * 4, el = $('mspread'), w = W / mv.z, h = H / mv.z, s = Math.min((el.clientWidth || 1) / w, (el.clientHeight || 1) / h) || 1; if (mv.z === 1) { mv.x = W / 2 - R; mv.y = H / 2 - R; }
+  return { u: u / mv.z, w, h, s, vw: el.clientWidth / s, vh: el.clientHeight / s };
+}
+const mlook = () => { cancelAnimationFrame(mraf); mraf = requestAnimationFrame(() => { if (st.tab === 'master') drawSpread(true); }); };
+function mzoom(z, at) { const k = Math.min(16, Math.max(1, z)) / mv.z; if (at) { mv.x = at[0] + (mv.x - at[0]) / k; mv.y = at[1] + (mv.y - at[1]) / k; } mv.z *= k; if (mv.z < 1.001) mv.z = 1; mpan(0, 0); }
+function mpan(dx, dy) { mv.x = Math.min(2 * B.w, Math.max(0, mv.x + dx)); mv.y = Math.min(B.h, Math.max(0, mv.y + dy)); mlook(); }
+function rulers(u, R0, v) {
+  const W = B.w, H = B.h, [one, big] = u > 1.1 ? [10, 50] : u > .35 ? [5, 20] : [1, 10], far = mv.z > 1, L = mv.x - v.vw / 2, U = mv.y - v.vh / 2, ox = far ? L + R0 : 0, oy = far ? U + R0 : 0; let t = '', n = '', t2 = '', n2 = '';
   for (const x0 of [0, W]) for (let v = 0; v <= W; v += one) { t += `M${x0 + v} ${-u * 1.5}v${-u * (v % big ? 1.8 : 3.4)}`; if (v % big === 0 && v < W - big * .3) n += `<text x="${x0 + v + u * 1.2}" y="${-u * 5}" font-size="${u * 4.6}">${v}</text>`; }
-  for (let v = 0; v <= H; v += one) { t += `M${-u * 1.5} ${v}h${-u * (v % big ? 1.8 : 3.4)}`; if (v % big === 0 && v) n += `<text transform="translate(${-u * 5} ${v - u * 1.2}) rotate(-90)" font-size="${u * 4.6}">${v}</text>`; }
-  return `<g class="rul"><rect data-r="y" x="0" y="${-R0}" width="${2 * W}" height="${R0 - u}" fill="#0000" style="cursor:row-resize"><title>여기서 아래로 끌면 가로 안내선</title></rect><rect data-r="x" x="${-R0}" y="0" width="${R0 - u}" height="${H}" fill="#0000" style="cursor:col-resize"><title>여기서 오른쪽으로 끌면 세로 안내선</title></rect><g pointer-events="none"><path d="${t}" stroke="#8a8a8e" stroke-width="${u * .4}"/><g fill="#a9a9ae">${n}</g></g></g>`;
+  for (let v = 0; v <= H; v += one) { t2 += `M${-u * 1.5} ${v}h${-u * (v % big ? 1.8 : 3.4)}`; if (v % big === 0 && v) n2 += `<text transform="translate(${-u * 5} ${v - u * 1.2}) rotate(-90)" font-size="${u * 4.6}">${v}</text>`; }
+  const ink = (t, n) => `<g pointer-events="none"><path d="${t}" stroke="#8a8a8e" stroke-width="${u * .4}"/><g fill="#a9a9ae">${n}</g></g>`;
+  return `<g class="rul"><g transform="translate(0 ${oy})">${far ? `<rect x="${L}" y="${-R0}" width="${v.vw}" height="${R0 - u}" fill="#000"/>` : ''}<rect data-r="y" x="0" y="${-R0}" width="${2 * W}" height="${R0 - u}" fill="#0000" style="cursor:row-resize"><title>여기서 아래로 끌면 가로 안내선</title></rect>${ink(t, n)}</g><g transform="translate(${ox} 0)">${far ? `<rect x="${-R0}" y="${U}" width="${R0 - u}" height="${v.vh}" fill="#000"/>` : ''}<rect data-r="x" x="${-R0}" y="0" width="${R0 - u}" height="${H}" fill="#0000" style="cursor:col-resize"><title>여기서 오른쪽으로 끌면 세로 안내선</title></rect>${ink(t2, n2)}</g>${far ? `<rect x="${L}" y="${U}" width="${R0 - u}" height="${R0 - u}" fill="#000"/>` : ''}</g>`;
 }
 function guideLines(m, u) {
   if (!st.showGuides) return ''; return gds(m).map((g, i) => { const on = mg === i, hit = d => `<path d="${d}" stroke="${PINK}" stroke-width="${on ? 1.5 : .75}" ${HAIR} pointer-events="none"/><path d="${d}" data-g="${i}" stroke="#0000" stroke-width="${u * 6}" pointer-events="stroke" style="cursor:${g.a === 'x' ? 'col' : 'row'}-resize"/>`;
@@ -962,16 +1025,17 @@ function hitLines() {
   const h = grab?.held; if (!h) return ''; const x0 = (grab.side || 'R') === 'R' ? B.w : 0, d = Object.entries(h).filter(q => q[1] !== null).map(([k, v]) => k[0] === 'x' ? `M${x0 + v} 0v${B.h}` : `M${grab.kind === 'guide' ? 0 : x0} ${v}h${grab.kind === 'guide' ? 2 * B.w : B.w}`).join('');
   return d && `<path class="snapped" d="${d}" fill="none" stroke="${PINK}" stroke-width="5" opacity=".3" ${HAIR} pointer-events="none"/><path d="${d}" fill="none" stroke="${PINK}" stroke-width="2" ${HAIR} pointer-events="none"/>`;
 }
-function drawSpread() {
-  const m = nowM(), W = B.w, Hh = B.h, u = Math.max(2 * W, Hh) / 400, lead = m.lead * T.PT, lay = layMaster(m); drawMbar(lay);
+function drawSpread(same) {
+  const m = nowM(), W = B.w, Hh = B.h, see = mview(), u = see.u, lead = m.lead * T.PT, lay = same === true && mlay ? mlay : mlay = layMaster(m); drawMbar(lay);
   const m0 = m, pg = side => { const m = ov && side !== sideOf(ov.i) ? B.masters.find(x => x.id === m0.id) || m0 : m0, x0 = side === 'R' ? W : 0, q = m.m, inn = side === 'R' ? q.i : q.o, out = side === 'R' ? q.o : q.i;
     const list = own(m, side).map((_, i) => getF(m, side, i));
-    return `<g transform="translate(${x0} 0)"><rect class="sheetp" data-side="${side}" width="${W}" height="${Hh}" fill="#fff"/>${gridPath(m, side, u)}<rect x="${inn}" y="${q.t}" width="${Math.max(0, W - inn - out)}" height="${Math.max(0, Hh - q.t - q.b)}" fill="none" stroke="${PINK}" stroke-width=".6" stroke-dasharray="4 3" ${HAIR} pointer-events="none"/>${st.showGuides ? `<path class="mid" d="M${W / 2} 0v${Hh}M0 ${Hh / 2}h${W}" fill="none" stroke="${PURPLE}" stroke-width=".75" ${HAIR} pointer-events="none"/>` : ''}${list.map((f, i) => { const on = mf && mf.side === side && mf.i === i; let ln = ''; const a = T.area(m, f); for (let k = 0, n = lay ? 0 : T.grid(m, a).rows; k < Math.min(n, 200); k++) { const y = a.y + k * lead + m.size * T.PT * .86; ln += `M${a.x} ${y}h${a.w}`; }
-      return `<path d="${ln}" stroke="#c9c9ce" stroke-width="${u * .4}" pointer-events="none"/><rect class="mf" data-side="${side}" data-i="${i}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${on ? '#ff2fa812' : '#0000'}" stroke="${PINK}" stroke-width="${on ? 1.5 : .75}" ${HAIR}/><g pointer-events="none"><circle cx="${Math.max(u * 5, f.x - u * 6.5)}" cy="${f.y + u * 4.6}" r="${u * 4.6}" fill="${PINK}"/><text x="${Math.max(u * 5, f.x - u * 6.5)}" y="${f.y + u * 6.8}" font-size="${u * 6.4}" text-anchor="middle" fill="#000" font-weight="700">${m.sb === i ? '곁' : i + 1}</text></g>${on ? [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].map(([a, b]) => `<rect class="hd" data-h="${a},${b}" x="${f.x + f.w * a - u * 2.6}" y="${f.y + f.h * b - u * 2.6}" width="${u * 5.2}" height="${u * 5.2}" fill="#fff" stroke="${PINK}" stroke-width="1.25" ${HAIR} style="cursor:${a === b ? 'nwse' : a + b === 1 && a !== .5 ? 'nesw' : a === .5 ? 'ns' : 'ew'}-resize"/>`).join('')  : ''}`; }).join('')}
-      ${photo.master(m, side)}<g pointer-events="none">${m.folio === 'none' ? '' : T.folio(m, { side, label: lay ? lay[side]?.label || '' : side === 'R' ? '13' : '12', head: m.head === 'none' || (lay && !lay[side]) ? '' : m.head === 'title' ? B.title : lay?.[side]?.head || '1장' }, W, Hh).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}"${mfaces.get(q.font) ? ` font-family="${mfaces.get(q.font)}"` : ''} text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="${T.inkCss(q.ink)}">${esc(q.t)}</text>`).join('')}</g>${lay?.[side] ? `<g class="typed" pointer-events="none">${inkOf(lay[side].lines, m, side)}</g>` : ''}${mf?.side === side && getF(m, side, mf.i) ? sizeTag(getF(m, side, mf.i)) : ''}</g>`; };
+    return `<g transform="translate(${x0} 0)"><rect class="sheetp" data-side="${side}" width="${W}" height="${Hh}" fill="#fff"/>${gridPath(m, side, u)}<rect x="${inn}" y="${q.t}" width="${Math.max(0, W - inn - out)}" height="${Math.max(0, Hh - q.t - q.b)}" fill="none" stroke="${PINK}" stroke-width=".6" stroke-dasharray="4 3" ${HAIR} pointer-events="none"/>${st.showGuides ? `<path class="mid" d="M${W / 2} 0v${Hh}M0 ${Hh / 2}h${W}" fill="none" stroke="${PURPLE}" stroke-width=".75" ${HAIR} pointer-events="none"/>` : ''}${list.map((f, i) => { const on = mf && mf.side === side && chosen().includes(i), one = on && !mf.more?.length; let ln = ''; const a = T.area(m, f); for (let k = 0, n = lay ? 0 : T.grid(m, a).rows; k < Math.min(n, 200); k++) { const y = a.y + k * lead + m.size * T.PT * .86; ln += `M${a.x} ${y}h${a.w}`; }
+      return `<path d="${ln}" stroke="#c9c9ce" stroke-width="${u * .4}" pointer-events="none"/><rect class="mf" data-side="${side}" data-i="${i}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="${on ? '#ff2fa812' : '#0000'}" stroke="${PINK}" stroke-width="${on ? 1.5 : .75}" ${HAIR}/><g pointer-events="none"><circle cx="${Math.max(u * 5, f.x - u * 6.5)}" cy="${f.y + u * 4.6}" r="${u * 4.6}" fill="${PINK}"/><text x="${Math.max(u * 5, f.x - u * 6.5)}" y="${f.y + u * 6.8}" font-size="${u * 6.4}" text-anchor="middle" fill="#000" font-weight="700">${m.sb === i ? '곁' : i + 1}</text></g>${one ? [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].map(([a, b]) => `<rect class="hd" data-h="${a},${b}" x="${f.x + f.w * a - u * 2.6}" y="${f.y + f.h * b - u * 2.6}" width="${u * 5.2}" height="${u * 5.2}" fill="#fff" stroke="${PINK}" stroke-width="1.25" ${HAIR} style="cursor:${a === b ? 'nwse' : a + b === 1 && a !== .5 ? 'nesw' : a === .5 ? 'ns' : 'ew'}-resize"/>`).join('')  : ''}`; }).join('')}
+      ${photo.master(m, side)}<g pointer-events="none">${m.folio === 'none' ? '' : T.folio(m, { side, label: lay ? lay[side]?.label || '' : side === 'R' ? '13' : '12', head: m.head === 'none' || (lay && !lay[side]) ? '' : m.head === 'title' ? B.title : lay?.[side]?.head || '1장' }, W, Hh).map(q => `<text x="${q.x}" y="${q.y}" font-size="${q.size * T.PT}"${mfaces.get(q.font) ? ` font-family="${mfaces.get(q.font)}"` : ''} text-anchor="${{ l: 'start', c: 'middle', r: 'end' }[q.a]}" fill="${T.inkCss(q.ink)}">${esc(q.t)}</text>`).join('')}</g>${lay?.[side] ? `<g class="typed" pointer-events="none">${inkOf(lay[side].lines, m, side)}</g>` : ''}${mf?.side === side && getF(m, side, mf.i) ? sizeTag(HKBoxes.bounds(chosen().map(i => getF(m, side, i)).filter(Boolean))) : ''}</g>`; };
   const sizeTag = f => `<g pointer-events="none"><rect x="${f.x + f.w / 2 - u * 27}" y="${f.y + f.h - u * 20}" width="${u * 54}" height="${u * 12}" rx="${u * 6}" fill="${PINK}"/><text x="${f.x + f.w / 2}" y="${f.y + f.h - u * 11.4}" font-size="${u * 7}" text-anchor="middle" fill="#000">${r1(f.w)} × ${r1(f.h)}mm</text></g>`;
   const R0 = u * 11;
-  $('mspread').innerHTML = `<svg viewBox="${-R0} ${-R0} ${2 * W + R0 + u * 4} ${Hh + R0 + u * 4}" role="img" aria-label="마스터 ${esc(m.name)} 펼침면">${pg('L')}${pg('R')}${ov ? `<rect x="${sideOf(ov.i) === 'R' ? 0 : W}" y="0" width="${W}" height="${Hh}" fill="#0b0b0c" opacity=".5"><title>다른 쪽은 마스터대로입니다</title></rect>` : ''}<path d="M${W} 0v${Hh}" stroke="#a5a5aa" stroke-width="${u * .6}" pointer-events="none"/>${rulers(u, R0)}${guideLines(m, u)}${hitLines()}${photo.holds('master', u)}</svg>`;
+  $('mspread').innerHTML = `<svg viewBox="${mv.x - see.w / 2} ${mv.y - see.h / 2} ${see.w} ${see.h}" role="img" aria-label="마스터 ${esc(m.name)} 펼침면">${pg('L')}${pg('R')}${ov ? `<rect x="${sideOf(ov.i) === 'R' ? 0 : W}" y="0" width="${W}" height="${Hh}" fill="#0b0b0c" opacity=".5"><title>다른 쪽은 마스터대로입니다</title></rect>` : ''}<path d="M${W} 0v${Hh}" stroke="#a5a5aa" stroke-width="${u * .6}" pointer-events="none"/>${guideLines(m, u)}${hitLines()}${photo.holds('master', u)}${rulers(u, R0, see)}</svg>`;
+  $('mspread').classList.toggle('pan', mspace); if ($('mz')) $('mz').textContent = Math.round(see.s * 2540 / 96) + '%';
 }
 const mrow = (id, label, ctl, small = '') => `<label class="row" for="m-${id}"><span>${label}${small ? `<small>${small}</small>` : ''}</span><span class="ctl">${ctl}</span></label>`;
 const mnum = (id, label, v, unit, small, min = 0) => mrow(id, label, `<input id="m-${id}" type="number" step="any" min="${min}" inputmode="decimal" value="${r2(v)}"><em>${unit}</em>`, small);
@@ -983,25 +1047,38 @@ function setRows(m, n) {
   for (const l of [m.R, m.L]) for (const f of l) if (Math.abs(f.y + f.h - old) < .6 && bot - f.y > 1) f.h = r2(bot - f.y);
   m.m.b = b;
 }
+let mwas = ''; // 옆 칸이 보여 주던 것. 고른 것이 바뀌면 맨 위부터 보인다
+/* 고른 상자만 다루는 칸 */
+const MARK = { x0: ['왼쪽 맞춤', 'M4 3v18M7 7h12v4H7zM7 14h7v4H7z'], x1: ['가로 가운데 맞춤', 'M12 3v18M5 7h14v4H5zM8 14h8v4H8z'], x2: ['오른쪽 맞춤', 'M20 3v18M5 7h12v4H5zM10 14h7v4h-7z'], y0: ['위 맞춤', 'M3 4h18M7 7v12h4V7zM14 7v7h4V7z'], y1: ['세로 가운데 맞춤', 'M3 12h18M7 5v14h4V5zM14 8v8h4V8z'], y2: ['아래 맞춤', 'M3 20h18M7 5v12h4V5zM14 10v7h4v-7z'], ex: ['가로 간격 똑같이', 'M4 4v16M20 4v16M9 8h6v8H9z'], ey: ['세로 간격 똑같이', 'M4 4h16M4 20h16M8 9v6h8V9z'] };
+function boxSide(m) {
+  const l = chosen(), f = getF(m, mf.side, mf.i), many = l.length > 1, last = own(m, mf.side).length - 1, btn = k => `<button type="button" data-ma="al" data-al="${k}" title="${MARK[k][0]}" aria-label="${MARK[k][0]}"${k[0] === 'e' && l.length < 3 ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[k][1]}"/></svg></button>`;
+  return `<h3>글상자${many ? ` ${l.length}개` : ''}<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면${many ? '' : ` ${mf.i + 1}번`}</small></h3><div class="card">${many ? '' : `<div class="xywh">${[['x', 'X', '왼쪽에서', f.x], ['w', 'W', '폭', f.w], ['y', 'Y', '위에서', f.y], ['h', 'H', '높이', f.h]].map(([k, s, t, v]) => `<label title="${t}"><span aria-hidden="true">${s}</span><input id="m-${k}" type="number" step="any" min="${/[xy]/.test(k) ? -50 : 0}" inputmode="decimal" aria-label="${t}, mm" value="${r2(v)}"></label>`).join('')}</div>`}
+  <div class="alg" role="group" aria-label="${many ? '고른 상자끼리 맞추기' : '여백 안에서 맞추기'}">${['x0', 'x1', 'x2', 'y0', 'y1', 'y2', ...(many ? ['ex', 'ey'] : [])].map(btn).join('')}</div>
+  ${many ? '<div class="acts2"><button type="button" data-ma="samew">폭 같게</button><button type="button" data-ma="sameh">높이 같게</button></div><p class="note">폭과 높이는 마지막에 고른 상자를 따릅니다.</p>' : `<label class="row" for="m-cut" data-noscrub><span>단으로 나누기<small>사이 ${r2(m.m.g)}mm</small></span><span class="ctl"><input id="m-cut" type="number" min="1" max="8" step="1" value="1"><em>단</em></span></label>${m.over ? '' : mnum('mp', '안쪽 여백', m.pad || 0, 'mm', '이 마스터의 모든 상자')}<label class="check"><input type="checkbox" id="m-sb"${m.sb === mf.i ? ' checked' : ''}>곁 상자: 본문 대신 그 쪽의 각주가 앉음</label>`}
+  ${m.over ? '' : msel('va', '글의 세로 자리', m.va || 'top', [['top', '위'], ['center', '가운데'], ['bottom', '아래'], ['justify', '위아래로 고르게']], '이 마스터의 모든 상자')}
+  ${many || !last ? '' : `<div class="row"><span>글이 흐르는 순서</span><span class="ctl"><button type="button" class="round" data-ma="first" aria-label="앞 순서로" title="앞 순서로"${mf.i ? '' : ' disabled'}>‹</button><span>${mf.i + 1} / ${last + 1}</span><button type="button" class="round" data-ma="last" aria-label="뒤 순서로" title="뒤 순서로"${mf.i < last ? '' : ' disabled'}>›</button></span></div>`}
+  <div class="acts2"><button type="button" data-ma="dup" title="⌘D">복제</button><button type="button" data-ma="delf">지우기</button></div></div>`;
+}
 function drawMside() {
   if (!K.hasStyle(B, msid)) msid = 'body';
-  const m = nowM(), f = mf && getF(m, mf.side, mf.i), focus = document.activeElement?.id, g = f || getF(m, 'R', 0), G = g && T.grid(m, T.area(m, g));
+  const m = nowM(), f = mf && getF(m, mf.side, mf.i), focus = document.activeElement?.id, g = f || getF(m, 'R', 0), G = g && T.grid(m, T.area(m, g)), now = m.id + (ov ? 'o' + ov.k : '') + (f ? mf.side + chosen() : mg !== null ? 'g' + mg : '');
+  const letters = `<h3>단락 스타일${G ? `<small>본문 ${G.cols}자 × ${G.rows}행</small>` : ''}</h3>${styleChips(msid, 'ms')}<div class="card">${propRows('m', T.styleOf(m, msid))}</div>${styleLinks(m, msid)}
+  ${(() => { const R0 = m.R[0], C = gcols(m); if (!R0 || C.length < 2) return ''; const st0 = T.styleOf(m, msid), a = C.findIndex(([x, w]) => x + w > R0.x + (st0.left || 0) + .3), b = C.length - 1 - [...C].reverse().findIndex(([x]) => x < R0.x + R0.w - (st0.right || 0) - .3);
+    const o = C.map((_, k) => [k + 1, `${k + 1}단`]); return `<div class="card" style="margin-top:8px">${mrow('ca', '앉는 단', `<select id="m-ca">${opt(o, a + 1)}</select><em>부터</em><select id="m-cb">${opt(o, b + 1)}</select><em>까지</em>`, '격자 단에 맞춰 이 스타일의 왼쪽·오른쪽 들이기를 정합니다')}</div>`; })()}`, all = '<div class="links"><button type="button" class="link" data-ma="un" title="Esc">마스터 설정 모두 보기</button></div>', whole = m.over ? '<p class="note">글자 모양은 이 마스터를 쓰는 모든 쪽에 함께 적용됩니다.</p>' : '';
   if (ov) { const side = sideOf(ov.i), n = own(m, side).length;
-    $('mside').innerHTML = `<h3>${esc(grid[ov.i]?.label ?? '')}쪽<small>마스터 ${K.letter(B, m)} · ${esc(m.name)}</small></h3><div class="card"><p class="note" style="margin:8px 0">인디자인의 ‘마스터 항목 재정의’처럼 이 쪽의 글 영역만 바꿉니다. 마스터와 다른 쪽은 그대로예요. 이 쪽은 펼침면의 ${side === 'R' ? '오른쪽' : '왼쪽'} 면입니다.</p></div>
-  ${f ? `<h3>고른 글 영역<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면 ${mf.i + 1}번</small></h3><div class="card">${mnum('x', '왼쪽에서', f.x, 'mm', '', -50)}${mnum('y', '위에서', f.y, 'mm', '', -50)}${mnum('w', '폭', f.w, 'mm')}${mnum('h', '높이', f.h, 'mm')}<label class="check"><input type="checkbox" id="m-sb"${m.sb === mf.i ? ' checked' : ''}>곁 상자: 본문 대신 그 쪽의 각주가 앉음</label><div class="acts2"><button type="button" data-ma="first"${mf.i ? '' : ' disabled'}>앞 순서로</button><button type="button" data-ma="last"${mf.i < own(m, mf.side).length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" data-ma="delf">이 영역 지우기</button></div></div>` : `<p class="note">${side === 'R' ? '오른쪽' : '왼쪽'} 면의 글 영역 ${n}개. 영역을 누르면 위치와 크기를 숫자로 고칠 수 있습니다.</p>`}
-  <div class="links"><button type="button" class="link" data-ov2="reset">마스터대로 되돌리기</button><button type="button" class="link" data-ov2="end">끝내기</button></div>`;
-    if (focus?.startsWith('m-')) $(focus)?.focus(); return; }
-  $('mside').innerHTML = `<h3>마스터 ${K.letter(B, m)}</h3><div class="card"><label class="row" for="m-name"><span>이름</span><span class="ctl long"><input id="m-name" type="text" maxlength="60" value="${esc(m.name)}"></span></label>${msel('use', '쓰임', m.use || '', Object.entries(K.USES).map(([k, [n]]) => [k, n]), '고르면 그 원고에 저절로 쓰입니다')}<div class="row autos"><span>자동으로 쓸 원고</span><div>${Object.entries(K.TYPES).map(([k, [, n]]) => `<label><input class="vh" type="checkbox" data-auto="${k}"${m.auto.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</div></div><label class="check"><input type="checkbox" id="m-mirror"${m.mirror ? ' checked' : ''}>왼쪽 면은 오른쪽 면을 뒤집어 쓰기</label></div>
-  ${f ? `<h3>고른 글 영역<small>${mf.side === 'R' ? '오른쪽' : '왼쪽'} 면 ${mf.i + 1}번</small></h3><div class="card">${mnum('x', '왼쪽에서', f.x, 'mm', '', -50)}${mnum('y', '위에서', f.y, 'mm', '', -50)}${mnum('w', '폭', f.w, 'mm')}${mnum('h', '높이', f.h, 'mm')}<label class="check"><input type="checkbox" id="m-sb"${m.sb === mf.i ? ' checked' : ''}>곁 상자: 본문 대신 그 쪽의 각주가 앉음</label><div class="acts2"><button type="button" data-ma="first"${mf.i ? '' : ' disabled'}>앞 순서로</button><button type="button" data-ma="last"${mf.i < own(m, mf.side).length - 1 ? '' : ' disabled'}>뒤 순서로</button><button type="button" data-ma="delf">지우기</button></div></div>` : '<p class="note" style="margin-top:14px">쪽 위에서 끌면 글이 들어갈 영역이 그려집니다. 글은 번호 순서대로 흘러갑니다.</p>'}
+    $('mside').innerHTML = (f ? boxSide(m) + letters + whole : `<h3>${esc(grid[ov.i]?.label ?? '')}쪽<small>마스터 ${K.letter(B, m)} · ${esc(m.name)}</small></h3><div class="card"><p class="note" style="margin:8px 0">이 쪽의 글상자만 바꿉니다. 마스터와 다른 쪽은 그대로예요.</p></div><p class="note">${side === 'R' ? '오른쪽' : '왼쪽'} 면의 글상자 ${n}개. 상자를 누르면 속성이 나옵니다.</p>`)
+      + '<div class="links"><button type="button" class="link" data-ov2="reset">마스터대로 되돌리기</button><button type="button" class="link" data-ov2="end">끝내기</button></div>'; }
+  else if (f) $('mside').innerHTML = boxSide(m) + letters + all;
+  else if (gds(m)[mg]) $('mside').innerHTML = `<h3>안내선<small>화면에만 보임</small></h3><div class="card">${gds(m).map((g, i) => mrow('g' + i, `${g.a === 'x' ? '세로선' : '가로선'}`, `<input id="m-g${i}" type="number" step="any" inputmode="decimal" value="${g.v}"><em>mm</em><button type="button" class="round" data-gx="${i}" aria-label="안내선 지우기">×</button>`, g.a === 'x' ? (m.mirror ? '안쪽에서' : `${g.s === 'R' ? '오른쪽' : '왼쪽'} 면`) : '위에서')).join('')}<div class="acts2"><button type="button" data-ma="gx">세로선 추가</button><button type="button" data-ma="gy">가로선 추가</button></div></div>` + all;
+  else $('mside').innerHTML = `<h3>마스터 ${K.letter(B, m)}</h3><div class="card"><label class="row" for="m-name"><span>이름</span><span class="ctl long"><input id="m-name" type="text" maxlength="60" value="${esc(m.name)}"></span></label>${msel('use', '쓰임', m.use || '', Object.entries(K.USES).map(([k, [n]]) => [k, n]), '고르면 그 원고에 저절로 쓰입니다')}<div class="row autos"><span>자동으로 쓸 원고</span><div>${Object.entries(K.TYPES).map(([k, [, n]]) => `<label><input class="vh" type="checkbox" data-auto="${k}"${m.auto.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</div></div><label class="check"><input type="checkbox" id="m-mirror"${m.mirror ? ' checked' : ''}>왼쪽 면은 오른쪽 면을 뒤집어 쓰기</label></div>
+  <p class="note" style="margin-top:14px">쪽 위에서 끌면 글상자가 그려집니다. 글은 번호 순서대로 흘러갑니다. 상자를 누르면 그 상자의 속성만 보입니다.</p>
   <h3>여백과 단</h3><div class="card">${[['t', '위'], ['b', '아래'], ['i', '안쪽'], ['o', '바깥쪽']].map(([k, n]) => mnum('m' + k, n, m.m[k], 'mm')).join('')}${mnum('mc', '글 단 수', m.m.c, '단', '글 영역을 몇 단으로 나눌지', 1)}${m.m.c > 1 ? mnum('mg', '단 사이', m.m.g, 'mm') : ''}${mnum('mp', '글 상자 안쪽', m.pad || 0, 'mm', '상자 선과 글 사이')}<div class="acts2"><button type="button" data-ma="fill">이 여백으로 영역 다시 만들기</button></div></div>
   <h3>줄 격자<small>${(() => { const n = rowsOf(m); return `${n}줄 = ${r1(((n - 1) * m.lead + m.size) * T.PT)}mm`; })()}</small></h3><div class="card">${mnum('glead', '줄 간격', m.lead, 'pt', '본문 행간과 같음')}${mnum('rows', '줄 수', rowsOf(m), '줄', '바꾸면 아래 여백이 맞춰집니다', 1)}${mnum('gc', '격자 단 수', m.gc || 1, '단', '안내용 단. 글 상자와 스타일이 여기에 붙습니다', 1)}${m.gc > 1 ? mnum('gg', '격자 단 사이', m.gg ?? 4, 'mm') : ''}<div class="acts2"><button type="button" data-ma="snap">줄 수에 맞춰 아래 여백 맞추기</button></div></div>
-  <h3>단락 스타일${G ? `<small>본문 ${G.cols}자 × ${G.rows}행</small>` : ''}</h3>${styleChips(msid, 'ms')}<div class="card">${propRows('m', T.styleOf(m, msid))}</div>${styleLinks(m, msid)}
-  ${(() => { const R0 = m.R[0], C = gcols(m); if (!R0 || C.length < 2) return ''; const st0 = T.styleOf(m, msid), a = C.findIndex(([x, w]) => x + w > R0.x + (st0.left || 0) + .3), b = C.length - 1 - [...C].reverse().findIndex(([x]) => x < R0.x + R0.w - (st0.right || 0) - .3);
-    const o = C.map((_, k) => [k + 1, `${k + 1}단`]); return `<div class="card" style="margin-top:8px">${mrow('ca', '앉는 단', `<select id="m-ca">${opt(o, a + 1)}</select><em>부터</em><select id="m-cb">${opt(o, b + 1)}</select><em>까지</em>`, '격자 단에 맞춰 이 스타일의 왼쪽·오른쪽 들이기를 정합니다')}</div>`; })()}
+  ${letters}
   <h3>안내선<small>화면에만 보임</small></h3><div class="card">${gds(m).map((g, i) => mrow('g' + i, `${g.a === 'x' ? '세로선' : '가로선'}`, `<input id="m-g${i}" type="number" step="any" inputmode="decimal" value="${g.v}"><em>mm</em><button type="button" class="round" data-gx="${i}" aria-label="안내선 지우기">×</button>`, g.a === 'x' ? (m.mirror ? '안쪽에서' : `${g.s === 'R' ? '오른쪽' : '왼쪽'} 면`) : '위에서')).join('')}<div class="acts2"><button type="button" data-ma="gx">세로선 추가</button><button type="button" data-ma="gy">가로선 추가</button></div></div>
   <h3>쪽번호와 면주</h3><div class="card">${msel('folio', '쪽번호', m.folio, [['outer', '바깥쪽'], ['center', '가운데'], ['inner', '안쪽'], ['none', '없음']])}${m.folio === 'none' ? '' : `<div class="row"><span>쪽번호 글꼴</span><span class="ctl">${FP.btn('m-ff', m.ff || m.font, fontName(m.ff || m.font))}</span></div>` + msel('fi', '쪽번호 색', m.fi || 'k', INKLIST) + msel('head', '면주', m.head, [['none', '없음'], ['title', '책 제목'], ['part', '장 이름']]) + mnum('fs', '크기', m.fs, 'pt') + mnum('fy', '아래에서', m.fy, 'mm') + mnum('fx', '옆에서', m.fx, 'mm')}</div>
   <div class="links"><button type="button" class="link" data-ma="base">기본 조판으로 바꾸기</button><button type="button" class="link" data-ma="copy">이 마스터 복제</button>${B.masters.length > 1 ? '<button type="button" class="link" data-ma="del">이 마스터 지우기</button>' : ''}</div>`;
-  if (focus?.startsWith('m-')) $(focus)?.focus();
+  if (focus?.startsWith('m-')) $(focus)?.focus(); if (now !== mwas) { mwas = now; const box = $('mside').closest('aside') || $('mside'); box.scrollTop = 0; }
 }
 $('mlist').onclick = e => { const o = e.target.closest('[data-ov]')?.dataset.ov; if (o && ov) { if (o === 'reset') { const it = ovItem(), b = K.baseOf(B, it, ov.k); it.po[ov.k] = { R: b.R.map(f => ({ ...f })), L: b.L.map(f => ({ ...f })) }; mf = null; hint('이 쪽을 마스터대로 되돌렸습니다.'); } else { const i = ov.i; endOv(); go2('spread'); picks.clear?.(); } drawMaster(); return refresh(); }
   const i = e.target.closest('[data-m]')?.dataset.m; if (!i) return; mf = null; if (i === '+') { const m = K.master(`새 마스터`, B.w, B.h, { font: nowM().font }, B.tpl); B.masters.push(m); mid = m.id; keep(); } else mid = i; drawMaster(); };
@@ -1014,6 +1091,7 @@ $('mside').addEventListener('change', e => {
   else if (k === 'use') { const want = K.USES[t.value]?.[1] || []; m.use = t.value; for (const x of B.masters) x.auto = x.auto.filter(a => !want.includes(a)); m.auto = [...want]; }
   else if (k === 'rows') { if (t.value !== '') setRows(m, Math.min(400, Math.max(1, Math.round(v) || 1))); }
   else if (k === 'glead') { if (t.value !== '' && v > 0) { const n = rowsOf(m); m.lead = Math.min(400, Math.max(3, v)); setRows(m, Math.max(1, Math.min(n, rowsOf(m)))); } }
+  else if (k === 'cut') { const n = Math.min(8, Math.max(1, Math.round(v) || 1)), q = n > 1 && HKBoxes.split(getF(m, mf.side, mf.i), n, m.m.g); if (n > 1 && !q) hint('상자가 좁아서 그만큼 나눌 수 없습니다.'); if (q) { const o = own(m, mf.side), at = mf.i; o.splice(at, 1, ...q); q.forEach((f, j) => setF(m, mf.side, at + j, f)); if (m.sb > at) m.sb += n - 1; choose(mf.side, q.map((_, j) => at + j)); } }
   else if (k === 'sb') { if (t.checked) m.sb = mf.i; else delete m.sb; }
   else if (k === 'gc') m.gc = Math.min(24, Math.max(1, Math.round(v) || 1));
   else if (k === 'gg') m.gg = Math.min(50, Math.max(0, v || 0));
@@ -1021,6 +1099,7 @@ $('mside').addEventListener('change', e => {
   else if (/^g\d+$/.test(k)) { const g = gds(m)[+k.slice(1)]; if (g && t.value !== '') g.v = r2(Math.min(g.a === 'x' ? B.w : B.h, Math.max(0, v))); st.showGuides = true; }
   else if (k === 'mirror') { m.mirror = t.checked; m.gd = t.checked ? gds(m).filter(g => g.s !== 'L') : gds(m).flatMap(g => g.a === 'x' ? [g, { ...g, s: 'L', v: r2(B.w - g.v) }] : [g]); if (!t.checked) m.L = m.R.map(turnF).map(f => ({ ...f, x: r2(f.x) })); mf = null; }
   else if (/^[xywh]$/.test(k)) { if (t.value !== '') setF(m, mf.side, mf.i, { ...getF(m, mf.side, mf.i), [k]: k === 'w' || k === 'h' ? Math.max(1, v) : v }); }
+  else if (k === 'va') { if (t.value === 'top') delete m.va; else m.va = t.value; }
   else if (k === 'mp') m.pad = Math.min(100, Math.max(0, v || 0));
   else if (/^m[tbiocg]$/.test(k)) m.m[k[1]] = k === 'mc' ? Math.min(8, Math.max(1, Math.round(v) || 1)) : Math.max(0, v || 0);
   else if (['folio', 'head', 'ff', 'fi'].includes(k)) m[k] = t.value;
@@ -1037,8 +1116,14 @@ $('mside').addEventListener('click', e => {
   if (a === 'gx' || a === 'gy') { if (gds(m).length >= 100) return hint('안내선은 마스터마다 100개까지 둘 수 있습니다.'); gds(m).push({ a: a[1], v: r2((a === 'gx' ? B.w : B.h) / 2), s: 'R' }); mg = gds(m).length - 1; mf = null; st.showGuides = true; }
   if (a === 'snap') setRows(m, rowsOf(m));
   if (a === 'fill') { const q = K.byMargins(m.m, B.w, B.h); if (!q.length) return hint('여백이 판형보다 큽니다.'); m.R = q; if (!m.mirror) m.L = q.map(turnF).map(f => ({ ...f, x: r2(f.x) })).reverse(); mf = null; }
-  if (a === 'first' || a === 'last') { const l = own(m, mf.side), j = mf.i + (a === 'first' ? -1 : 1); [l[mf.i], l[j]] = [l[j], l[mf.i]]; if (m.sb === mf.i) m.sb = j; else if (m.sb === j) m.sb = mf.i; mf.i = j; }
-  if (a === 'delf') { own(m, mf.side).splice(mf.i, 1); if (m.sb === mf.i) delete m.sb; else if (m.sb > mf.i) m.sb--; mf = null; }
+  if (a === 'first' || a === 'last') { const l = own(m, mf.side), j = mf.i + (a === 'first' ? -1 : 1); [l[mf.i], l[j]] = [l[j], l[mf.i]]; if (m.sb === mf.i) m.sb = j; else if (m.sb === j) m.sb = mf.i; choose(mf.side, [j]); }
+  if (a === 'un') { mf = null; mg = null; return drawMaster(); }
+  if (a === 'dup') return addBoxes(m, mf.side, pickedBoxes());
+  if (a === 'al' || a === 'samew' || a === 'sameh') {
+    const l = chosen(), was = pickedBoxes(), how = e.target.dataset.al, q = m.m, inn = mf.side === 'R' ? q.i : q.o, page = { x: inn, y: q.t, w: B.w - q.i - q.o, h: B.h - q.t - q.b };
+    (a !== 'al' ? was.map(f => ({ ...f, [a.at(-1)]: was[0][a.at(-1)] })) : how[0] === 'e' ? HKBoxes.even(was, how[1]) : HKBoxes.align(was, how, l.length > 1 ? null : page)).forEach((f, j) => setF(m, mf.side, l[j], f));
+  }
+  if (a === 'delf') dropBoxes(m);
   if (a === 'base') { K.resetMaster(B, m); mf = null; hint('여백, 글 영역, 단락 스타일, 쪽번호를 기본 조판으로 바꿨습니다. 위의 되돌리기 단추로 되돌릴 수 있습니다.'); }
   if (a === 'copy') { const c = JSON.parse(JSON.stringify(m)); c.id = K.id(); c.name += ' 사본'; c.auto = []; B.masters.push(c); mid = c.id; mf = null; }
   if (a === 'del') { B.masters.splice(B.masters.indexOf(m), 1); if (m.auto.length) B.masters[0].auto.push(...m.auto); for (const p of B.parts) for (const it of p.items) { if (it.master === m.id) it.master = ''; for (const k in it.pm) if (it.pm[k] === m.id) delete it.pm[k]; } mid = B.masters[0].id; mf = null; hint('지웠습니다. 위의 되돌리기 단추로 살릴 수 있습니다.'); }
@@ -1050,7 +1135,7 @@ let grab = null;
 const spot = e => { const s = $('mspread').firstChild, p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x, p.y]; };
 function lines(m, side, skip) {
   const q = m.m, inn = side === 'R' ? q.i : q.o, out = side === 'R' ? q.o : q.i, X = [0, B.w, B.w / 2, inn, B.w - out], Y = [0, B.h, B.h / 2, q.t, B.h - q.b];
-  own(m, side).forEach((_, i) => { if (i === skip) return; const f = getF(m, side, i); X.push(f.x, f.x + f.w); Y.push(f.y, f.y + f.h); });
+  own(m, side).forEach((_, i) => { if (i === skip || Array.isArray(skip) && skip.includes(i)) return; const f = getF(m, side, i); X.push(f.x, f.x + f.w); Y.push(f.y, f.y + f.h); });
   if (st.showGuides && skip !== 'g') for (const g of gds(m)) { const v = guideAt(m, side, g); if (v !== null) (g.a === 'x' ? X : Y).push(v); }
   const [gx, gy] = gridAt(m); X.push(...(side === 'L' ? gx.map(x => r2(B.w - x)) : gx)); Y.push(...gy); return [X, Y];
 }
@@ -1073,7 +1158,12 @@ $('mspread').addEventListener('pointerdown', e => {
   if (t.dataset.r) { if (gds(m).length >= 100) return; mf = null; st.showGuides = true; grab = { kind: 'guide', a: t.dataset.r }; }
   else if (t.dataset.g) { mf = null; mg = +t.dataset.g; grab = { kind: 'guide', a: gds(m)[mg].a, i: mg }; }
   else if (t.dataset.h) grab = { kind: 'size', side: mf.side, i: mf.i, h: t.dataset.h.split(',').map(Number), f: getF(m, mf.side, mf.i), x, y };
-  else if (t.dataset.i) { mf = { side: t.dataset.side, i: +t.dataset.i }; grab = { kind: 'move', ...mf, f: getF(m, mf.side, mf.i), x, y }; }
+  else if (t.dataset.i) {
+    const side = t.dataset.side, i = +t.dataset.i, l = mf?.side === side ? chosen() : [], twice = !e.shiftKey && mtap.k === side + i && e.timeStamp - mtap.t < 400 && Math.hypot(e.clientX - mtap.x, e.clientY - mtap.y) < 6; mtap = { k: side + i, t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (twice) { e.preventDefault(); mtap.t = 0; mopen = true; drawMaster(); return $('mtext').focus(); }
+    if (e.shiftKey && l.includes(i)) { choose(side, l.filter(q => q !== i)); e.preventDefault(); return drawMaster(); }
+    choose(side, e.shiftKey || l.includes(i) ? [i, ...l.filter(q => q !== i)] : [i]); const all = chosen().map(q => [q, getF(m, side, q)]), f = HKBoxes.bounds(all.map(q => q[1])); grab = { kind: 'move', side, i, all, f, x, y, only: !e.shiftKey && l.length > 1 };
+  }
   else if (t.dataset.side) { mf = null; grab = { kind: 'new', side: t.dataset.side, x: x - (t.dataset.side === 'R' ? B.w : 0), y }; }
   else { mf = null; return drawMaster(); }
   e.preventDefault(); $('mspread').setPointerCapture(e.pointerId); if (document.activeElement !== document.body) document.activeElement.blur(); drawSpread();
@@ -1084,14 +1174,15 @@ $('mspread').addEventListener('pointermove', e => {
     if (g.i === undefined) { if (!inside) return; g.i = mg = gds(m).push({ a: g.a, v: 0, s: 'R' }) - 1; }
     g.on = true; g.side = side; g.out = !inside; const [X, Y] = lines(m, side, 'g'); if (inside) putGuide(m, gds(m)[g.i], side, g.a === 'x' ? stick(x, X, e.altKey, 'x') : stick(y, Y, e.altKey, 'y')); return drawSpread();
   }
-  if (!grab) return; const m = nowM(), [px, y] = spot(e), g = grab, free = e.altKey, [X, Y] = lines(m, g.side, g.kind === 'new' ? g.i : g.i);
+  if (!grab) return; const m = nowM(), [px, y] = spot(e), g = grab, free = e.altKey, [X, Y] = lines(m, g.side, g.all ? g.all.map(q => q[0]) : g.i);
   if (g.kind === 'new') {
     const x = px - (g.side === 'R' ? B.w : 0); if (g.i === undefined) { if (Math.hypot(x - g.x, y - g.y) < 3) return; own(m, g.side).push({ x: 0, y: 0, w: 1, h: 1 }); g.i = own(m, g.side).length - 1; mf = { side: g.side, i: g.i }; g.x = stick(g.x, X, free, 'x0'); g.y = stick(g.y, Y, free, 'y0'); }
     const x2 = Math.min(B.w, Math.max(0, stick(x, X, free, 'x'))), y2 = Math.min(B.h, Math.max(0, stick(y, Y, free, 'y'))); setF(m, g.side, g.i, { x: Math.min(g.x, x2), y: Math.min(g.y, y2), w: Math.max(1, Math.abs(x2 - g.x)), h: Math.max(1, Math.abs(y2 - g.y)) });
   } else if (g.kind === 'move') {
     let x = g.f.x + px - g.x, yy = g.f.y + y - g.y; if (Math.hypot(px - g.x, y - g.y) < .8 && !g.on) return; g.on = true;
     x = stickBox(x, g.f.w, X, B.w / 2, free, 'x'); yy = stickBox(yy, g.f.h, Y, B.h / 2, free, 'y');
-    setF(m, g.side, g.i, { ...g.f, x, y: yy });
+    if (e.shiftKey) { if (Math.abs(px - g.x) >= Math.abs(y - g.y)) { yy = g.f.y; g.held.y = null; } else { x = g.f.x; g.held.x = null; } } // ⇧는 가로나 세로로만
+    for (const [i, f] of g.all) setF(m, g.side, i, { ...f, x: f.x + x - g.f.x, y: f.y + yy - g.f.y });
   } else {
     let { x, y: t, w, h } = g.f, r = x + w, b = t + h; const dx = px - g.x, dy = y - g.y; g.on = true;
     if (g.h[0] === 0) x = Math.min(r - 1, stick(x + dx, X, free, 'x')); if (g.h[0] === 1) r = Math.max(x + 1, stick(r + dx, X, free, 'x')); if (g.h[1] === 0) t = Math.min(b - 1, stick(t + dy, Y, free, 'y')); if (g.h[1] === 1) b = Math.max(t + 1, stick(b + dy, Y, free, 'y'));
@@ -1099,18 +1190,46 @@ $('mspread').addEventListener('pointermove', e => {
   }
   drawSpread();
 });
-const letGo = () => { if (!grab) return; const g = grab, m = nowM(); grab = null; if (g.kind === 'guide' && g.out) { gds(m).splice(g.i, 1); mg = null; } if (g.kind === 'new' && g.i !== undefined) { const f = getF(m, g.side, g.i); if (f.w < 3 || f.h < 3) { own(m, g.side).splice(g.i, 1); mf = null; } } drawMaster(); if (g.on || g.i !== undefined && g.kind === 'new') refresh(); };
+const letGo = () => { if (!grab) return; const g = grab, m = nowM(); grab = null; if (g.only && !g.on) choose(g.side, [g.i]); if (g.kind === 'guide' && g.out) { gds(m).splice(g.i, 1); mg = null; } if (g.kind === 'new' && g.i !== undefined) { const f = getF(m, g.side, g.i); if (f.w < 3 || f.h < 3) { own(m, g.side).splice(g.i, 1); mf = null; } } drawMaster(); if (g.on || g.i !== undefined && g.kind === 'new') refresh(); };
 $('mspread').addEventListener('pointerup', letGo); $('mspread').addEventListener('pointercancel', letGo);
 function masterKey(e) {
+  if (e.code === 'Space' && !(e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible'))) return mhand(true), true;
   if (!mf && gds(nowM())[mg]) {
     const m = nowM(), q = gds(m)[mg], d = (e.shiftKey ? 5 : .5) * ({ ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key] || 0);
     if (d && (q.a === 'x') === /Left|Right/.test(e.key)) q.v = r2(Math.min(q.a === 'x' ? B.w : B.h, Math.max(0, q.v + d))); else if (e.key === 'Delete' || e.key === 'Backspace') { gds(m).splice(mg, 1); mg = null; } else if (e.key === 'Escape') mg = null; else return false;
     drawMaster(); clearTimeout(masterKey.t); masterKey.t = setTimeout(refresh, 250); return true;
   }
-  if (!mf) return false; const m = nowM(), f = getF(m, mf.side, mf.i), d = e.shiftKey ? 5 : .5, v = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
-  if (v) setF(m, mf.side, mf.i, { ...f, x: f.x + v[0], y: f.y + v[1] }); else if (e.key === 'Delete' || e.key === 'Backspace') { own(m, mf.side).splice(mf.i, 1); mf = null; } else if (e.key === 'Escape') { mf = null; drawMaster(); return true; } else return false;
+  if (!mf) return false; const m = nowM(), d = e.shiftKey ? 5 : .5, v = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
+  if (v) for (const i of chosen()) { const f = getF(m, mf.side, i); setF(m, mf.side, i, { ...f, x: f.x + v[0], y: f.y + v[1] }); } else if (e.key === 'Delete' || e.key === 'Backspace') dropBoxes(m); else if (e.key === 'Escape') { mf = null; drawMaster(); return true; } else return false;
   drawMaster(); clearTimeout(masterKey.t); masterKey.t = setTimeout(refresh, 250); return true;
 }
+
+function dropBoxes(m) { const n = HKBoxes.drop(own(m, mf.side), chosen(), m.sb); if (n === undefined) delete m.sb; else m.sb = n; mf = null; }
+/* 상자들을 그 면에 더하고 고른다 */
+function addBoxes(m, side, l) { const o = own(m, side), all = o.map((_, i) => getF(m, side, i)), at = o.length; HKBoxes.clear(l, all).forEach((f, k) => { o.push(f); setF(m, side, at + k, f); }); mg = null; choose(side, l.map((_, k) => at + k)); drawMaster(); refresh(); }
+const pickedBoxes = () => chosen().map(i => getF(nowM(), mf.side, i));
+/* ⌘와 함께 누른 글쇠 */
+function masterCmd(e) {
+  const k = e.key.toLowerCase(), m = nowM(); if (k === '0') return mzoom(1), true; if (k === '=' || k === '+') return mzoom(mv.z * 1.4), true; if (k === '-') return mzoom(mv.z / 1.4), true;
+  if (k === 'd' && mf) return addBoxes(m, mf.side, pickedBoxes()), true;
+  if (k === 'a') { const side = ov ? sideOf(ov.i) : mf?.side || 'R', l = own(m, side).map((_, i) => i); if (l.length) { mg = null; choose(side, l); drawMaster(); } return true; }
+  return false;
+}
+/* 복사한 상자는 시스템 클립보드에 우리 이름으로 담는다. 그래서 그 뒤에 글을 복사했으면 ⌘V는 글을 붙인다 */
+const BOXES = 'application/x-makpan-boxes', idle = () => st.tab === 'master' && $('shelf').hidden && !$('guide').open && !document.querySelector('dialog[open]') && !(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !/radio|checkbox/.test(document.activeElement.type));
+for (const what of ['copy', 'cut']) document.addEventListener(what, e => { if (!idle() || !mf) return; e.preventDefault(); e.clipboardData.setData(BOXES, JSON.stringify({ side: mf.side, l: pickedBoxes() })); if (what === 'cut') { dropBoxes(nowM()); drawMaster(); refresh(); } });
+document.addEventListener('paste', e => {
+  if (!idle()) return; let d; try { d = JSON.parse(e.clipboardData?.getData(BOXES) || 'null'); } catch { } if (!Array.isArray(d?.l)) return; const l = d.l.slice(0, 100).filter(f => ['x', 'y', 'w', 'h'].every(k => Number.isFinite(f?.[k])) && f.w > 0 && f.h > 0).map(({ x, y, w, h }) => ({ x, y, w, h })); if (!l.length) return;
+  e.preventDefault(); e.stopImmediatePropagation(); addBoxes(nowM(), ov ? sideOf(ov.i) : mf?.side || (d.side === 'L' ? 'L' : 'R'), l);
+}, true);
+/* 휠은 밀기, ⌘나 두 손가락 벌리기는 커서 자리를 중심으로 확대. 스페이스를 누른 채 끌어도 밀린다 */
+let mpull = null; const mbox = $('mspread').parentElement;
+mbox.addEventListener('wheel', e => { if (e.defaultPrevented || !e.target.closest('#mspread')) return; if (e.ctrlKey || e.metaKey) { e.preventDefault(); return mzoom(mv.z * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .008), spot(e)); } if (mv.z === 1) return; e.preventDefault(); const s = mmPx(), k = e.deltaMode ? 16 : 1; mpan((e.shiftKey ? e.deltaY : e.deltaX) * k / s, (e.shiftKey ? 0 : e.deltaY) * k / s); }, { passive: false });
+mbox.addEventListener('pointerdown', e => { if (!e.target.closest('#mspread') || !(mspace && !e.button || e.button === 1)) return; e.preventDefault(); e.stopPropagation(); mbox.setPointerCapture(e.pointerId); mpull = [e.clientX, e.clientY]; }, true);
+mbox.addEventListener('pointermove', e => { if (!mpull) return; const s = mmPx(); mpan((mpull[0] - e.clientX) / s, (mpull[1] - e.clientY) / s); mpull = [e.clientX, e.clientY]; });
+for (const t of ['pointerup', 'pointercancel']) mbox.addEventListener(t, () => { mpull = null; });
+const mhand = on => { if (mspace !== on) { mspace = on; $('mspread').classList.toggle('pan', on); } };
+addEventListener('keyup', e => { if (e.code === 'Space') mhand(false); }); addEventListener('blur', () => mhand(false)); addEventListener('resize', () => { if (st.tab === 'master') mlook(); });
 
 /* ---------- 원고 목록과 요약 ---------- */
 const partOf = id => B.parts.find(p => p.items.some(i => i.id === id)), itemOf = id => partOf(id)?.items.find(i => i.id === id);
@@ -1716,6 +1835,7 @@ function guideSvg(i, w, h) {
 }
 const SV = HKSpreadView({ $, esc, K, get st() { return st; }, on: () => st.tab === 'spread' && !isCover() && grid.length > 0, spreads, size: () => firstPage(), grid: () => grid, picks: () => picks, setPicks: s => { picks = s; }, book: () => B, name: pageName, rtl: () => st.direction === 'rtl',
   full: i => !!grid[i].no && (!J.isSample || !!J.full[grid[i].no - 1]), guides: guideSvg, over: (i, w, h) => SL.page(i, w, h), slip: id => SL.open(id), thumb: async (no, px) => { const job0 = J, im = await thumb(no, px); return job0 === J ? [im, J.src[no - 1]] : []; }, move: to => movePicks(to), shift: k => act((k === 'ArrowLeft') !== (st.direction === 'rtl') ? 'prev' : 'next'), master: id => setMaster(id), keep: () => keep(),
+  at: openAt,
   act: a => { const i = Math.min(...picks), w = grid[i]?.own; if (a === 'plate') { go2('body'); return openPage(i); } if (a === 'slip') return addInsert(Math.max(...picks) + 1); if (!w) return; if (a === 'text') { go2('text'); return openWriter(w.item.id); } if (a === 'master') { mid = K.masterOf(B, w.item, w.k).id; go2('master'); } if (a === 'over') enterOv(i, w); },
   sheet: (s, px) => sheetSvg(s, px), print: (S, say, dpi, done) => printSheets(S, say, dpi, done), pdf: async (S, tail) => saveFile(`${fileName(B.title)}_${tail}.pdf`, await outPdf(S), 'application/pdf') });
 const drawSpreads = () => SV.draw(), drawSpBar = () => SV.bar();
@@ -1967,7 +2087,7 @@ async function load(bytes, name, W, key, still = () => true, look = bytes) { // 
 async function openBook(b) {
   if (vault && b !== B && store.books.includes(B) && kept.sign !== signNow()) { const was = B; Promise.resolve(keeping).then(() => backUp(was, true)); }
   ++job; for (const k in jobs) jobs[k].js?.destroy();
-  jobs = { body: blank(), cover: blank() }; J = jobs.body; bind(b); snap = freeze(); undo = []; sel = null; writing = null; near = ''; picks.clear(); mid = null;
+  jobs = { body: blank(), cover: blank() }; J = jobs.body; bind(b); snap = freeze(); undo = []; redo = []; sel = null; writing = null; near = ''; picks.clear(); mid = null;
   const mine = jobs;
   $('shelf').hidden = true; $('state').textContent = '';
   for (const k of ['body', 'cover']) {
@@ -2018,7 +2138,7 @@ async function saveFile(filename, data, type) {
 /* 원고와 마스터로 만든 책을 인디자인 문서(IDML)로. 내장 글꼴은 문서 옆 'Document fonts' 폴더에 넣어 설치하지 않아도 보이게 한다 */
 async function toInDesign() {
   flushText(); const s = $('state'), items = B.parts.flatMap(p => p.items);
-  if (!items.some(i => i.text.trim()) && !HKPhoto.list(B).length) return hint('원고 탭에서 글을 넣으면 인디자인 파일로 내보낼 수 있습니다.');
+  if (!items.some(i => i.text.trim()) && !HKPhoto.every(B).length) return hint('원고 탭에서 글을 넣으면 인디자인 파일로 내보낼 수 있습니다.');
   if (toInDesign.on) return; toInDesign.on = true; s.textContent = '인디자인 파일을 만드는 중';
   try {
     const book = B, { comps, A } = await flowText(() => true, true), fonts = new Map(), pack = [];
@@ -2539,9 +2659,10 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('shelf').hidden) return $('closeshelf').click();
   if (cmd && e.key === 's') { e.preventDefault(); return plateNow(); }
   if (cmd && e.key === 'o') { e.preventDefault(); return $('file').click(); }
-  if (cmd && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); return !inkFirst() ? goBack() : e.shiftKey ? stepInk(inkFwd, inkBack) : stepInk(inkBack, inkFwd); }
+  if (cmd && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); return !inkFirst() ? (e.shiftKey ? goFwd() : goBack()) : e.shiftKey ? stepInk(inkFwd, inkBack) : stepInk(inkBack, inkFwd); }
   if (st.tab === 'pages' && !typing && cmd && $('shelf').hidden && !document.querySelector('dialog[open]') && objCmd(e, keyOf(e))) return e.preventDefault();
   if (st.tab === 'pages' && !typing && !cmd && !e.altKey && $('shelf').hidden && !document.querySelector('dialog[open]') && boardKey(e)) return e.preventDefault();
+  if (cmd && !e.shiftKey && !e.altKey && idle() && masterCmd(e)) return e.preventDefault();
   if (st.tab === 'master' && !typing && !cmd && $('shelf').hidden && !$('guide').open && masterKey(e)) return e.preventDefault();
   if (st.tab === 'spread' && !typing && $('shelf').hidden && !document.querySelector('dialog[open]') && SV.key(e)) return e.preventDefault();
   if (typing || cmd || /radio|range/.test(e.target.type) || !['body', 'cover'].includes(st.tab) || !$('shelf').hidden || $('guide').open) return;
@@ -2572,7 +2693,7 @@ if (window.harikomiApp) {
    계산과 화면은 riso.js에 있고, 여기서는 지금 책과 판을 넘겨준다 */
 const riso = HKRiso.mount({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get o() { return o; }, get grid() { return grid; }, get spots() { return spots; }, H, K, PDFLib, pdfjs: pdfjsLib, thumb: (no, px) => thumb(no, px, true), esc, opt, hint, update, saveFile, isCover, rgb, zip: HKIdml.zip, spine: drawSpine, stamp: stampAt, runs: rangeText,
   name: k => isCover() ? SLOTS.find(s => s[0] === k)?.[1] || k : pageName(k), file: fileName, paper: () => paperOf().name, setPaper: id => { st[paperKey()] = id; J.cur = 0; update(); }, go: go2, finalDoc });
-const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, proofKey, proofed, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
+const photo = HKPhotoUI({ get B() { return B; }, get st() { return st; }, get J() { return J; }, get grid() { return grid; }, get busy() { return !!grab; }, K, T, $, esc, opt, r1, r2, files, faces, faceOf, laid, proofKey, proofed, sideOf, spreads, pageName, partOf, hasBook, headOf, inkOf, screenFace, propRows, seatLook, drip, lines, nowM, refresh, keep, hint, go2, openPage, layItem, picsAt, drawMaster, drawSpread, openMaster: m => { mid = m.id; go2('master'); }, unpick: () => { mf = null; mg = null; } });
 
 /* 따로 만든 화면(plug.js)에 건네는 문. 책과 결과는 바뀌므로 그때그때 읽는다 */
 HKPlug.start({ $, esc, K, T, H, INK: T.INK, get B() { return B; }, get st() { return st; }, get jobs() { return jobs; }, get grid() { return grid; }, get spots() { return spots; }, fullDoc, laid, faces, loadFace, usedFonts, fontName, kindOf, coverSlot, noCover, pageName, sideOf, spineNow, cmyk, press: () => spaceName(),

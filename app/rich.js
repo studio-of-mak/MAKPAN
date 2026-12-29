@@ -70,12 +70,12 @@
     const faceAt = i => R.looks[i]?.b && bold || base, adv = (ch, i) => R.refs?.has(i) ? (sum(label(i)) * N.SMALL + tr) * em * hs : (faceAt(i).adv(ch) + tr) * em * hs;
     const wd = (t, at) => { let v = 0, i = at; for (const ch of t) { v += adv(ch, i); i += ch.length; } return v; };
     /* char는 양끝 맞추기로 글자마다 더하는 폭(mm) */
-    function cut(seg, char) {
+    function cut(seg, char, tr) {
       const out = []; let x = seg.x, i = seg.at, now = null, L;
       for (const ch of seg.t) {
-        const no = label(i); if (no) { out.push({ t: no, x, size: size * N.SMALL, tc: 0, up: em * N.UP }); now = null; x += adv(ch, i) + char; i += ch.length; continue; }
+        const no = label(i); if (no) { out.push({ ...(tr === 'src' ? { at: i, mark: true } : {}), t: no, x, size: size * N.SMALL, tc: 0, up: em * N.UP }); now = null; x += adv(ch, i) + char; i += ch.length; continue; }
         if (!now || R.looks[i] !== L) {
-          L = R.looks[i]; now = { t: '', x }; out.push(now);
+          L = R.looks[i]; now = { ...(tr === 'src' ? { at: i } : {}), t: '', x }; out.push(now);
           if (L) { if (L.b) { if (pair) now.font = pair; else if (!FAT.includes(S.font)) now.heavy = HEAVY * size; } if (L.ink) now.ink = L.ink; if (L.dot) now.dot = { k: L.dot, r: em * .062, up: em * .98, at: [] }; }
         }
         now.t += ch; if (now.dot && LETTER.test(ch)) now.dot.at.push(x + faceAt(i).adv(ch) * em * hs / 2);
@@ -89,7 +89,7 @@
       const x = right - tw, step = em * .5, n = R.dots ? Math.floor((x - em * .4 - end - em * .4) / step) : 0, w = base.adv('.') * em * hs;
       return [...segs, ...(n > 1 ? [{ t: '.'.repeat(n), x: x - em * .4 - n * step + (step - w), tc: (step - w) * MM / hs }] : []), { t: R.tail, x, tc: 0 }];
     }
-    return { wd, room: tw ? tw + em : 0, tail, cut: (segs, char) => segs.flatMap(s => cut(s, char)) };
+    return { wd, room: tw ? tw + em : 0, tail, cut: (segs, char, tr) => segs.flatMap(s => cut(s, char, tr)) };
   }
 
   /* ---------- 그리기 ---------- */

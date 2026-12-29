@@ -1876,8 +1876,8 @@ async function openBook(b) {
   $('shelf').hidden = true; $('state').textContent = '';
   for (const k of ['body', 'cover']) {
     const f = await files('readonly', s => s.get(`${b.id}/${k}`)); if (jobs !== mine) return;
-    if (f && k === 'cover' && b.sample && !f.look && f.name === '날개 표지.pdf') { f.look = await HKNalgae.cover(PDFLib, true).catch(() => null); await files('readwrite', s => s.put(f, `${b.id}/cover`)); if (jobs !== mine) return; } // 책 파일로 옮기면 화면용은 빠지므로 다시 만든다
-    if (f) try { await load(new Uint8Array(f.bytes), f.name, mine[k], undefined, () => jobs === mine, f.look ? new Uint8Array(f.look) : undefined); } catch (e) { console.error(e); }
+    if (f && k === 'cover' && b.sample && !f.look?.byteLength && f.name === '날개 표지.pdf') { f.look = await HKNalgae.cover(PDFLib, true).catch(() => null); await files('readwrite', s => s.put(f, `${b.id}/cover`)); if (jobs !== mine) return; } // 책 파일로 옮기면 화면용은 빠지므로 다시 만든다
+    if (f) try { await load(new Uint8Array(f.bytes), f.name, mine[k], undefined, () => jobs === mine, f.look?.byteLength ? new Uint8Array(f.look) : undefined); } catch (e) { console.error(e); }
     if (jobs !== mine) return;
   }
   photo.tidy(); await refresh(true);
@@ -1949,14 +1949,14 @@ const keysOf = id => files('readonly', s => s.getAllKeys(IDBKeyRange.bound(id + 
 async function bookBytes(b) {
   const text = JSON.stringify({ ...b, art: Object.fromEntries(await readArts(b)) }), list = [], data = [];
   for (const k of [...(await keysOf(b.id)).filter(k => !k.startsWith(b.id + '/art/')), ...new Set([...text.matchAll(/"u:((?:[^"\\]|\\.)*)"/g)].map(m => 'font/' + JSON.parse(`"${m[1]}"`)))]) {
-    const f = await files('readonly', s => s.get(k)); if (!f) continue; const own = k.startsWith(b.id + '/'), { bytes, ...rest } = own ? f : { bytes: f }, path = `files/${list.length + 1}`; list.push({ key: own ? k.slice(b.id.length + 1) : k, path, own, ...rest }); data.push([path, u8(bytes)]);
+    const f = await files('readonly', s => s.get(k)); if (!f) continue; const own = k.startsWith(b.id + '/'), { bytes, look, ...rest } = own ? f : { bytes: f }, path = `files/${list.length + 1}`, seen = look?.byteLength ? { lookAt: path + 'b' } : {}; list.push({ key: own ? k.slice(b.id.length + 1) : k, path, own, ...rest, ...seen }); data.push([path, u8(bytes)], ...(seen.lookAt ? [[seen.lookAt, u8(look)]] : []));
   }
   return HKIdml.zip([['book.json', text], ['files.json', JSON.stringify(list)], ...data]);
 }
 async function readBook(bytes) {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return { raw: JSON.parse(new TextDecoder().decode(bytes)), list: [] };
   const all = new Map(await T.unzip(bytes, /./, true)), json = n => JSON.parse(new TextDecoder().decode(all.get(n)));
-  return { raw: json('book.json'), list: json('files.json').filter(f => f && typeof f.key === 'string' && all.has(f.path) && (f.own ? /^(body|cover|(pic|bg)\/[a-z0-9]{1,24})$/ : /^font\/.{1,80}$/).test(f.key)).map(({ path, ...f }) => ({ ...f, bytes: all.get(path).slice() })) };
+  return { raw: json('book.json'), list: json('files.json').filter(f => f && typeof f.key === 'string' && all.has(f.path) && (f.own ? /^(body|cover|(pic|bg)\/[a-z0-9]{1,24})$/ : /^font\/.{1,80}$/).test(f.key)).map(({ path, look, lookAt, ...f }) => ({ ...f, bytes: all.get(path).slice(), ...(all.has(lookAt) ? { look: all.get(lookAt).slice().buffer } : {}) })) };
 }
 const dropBook = async id => { for (const k of await keysOf(id)) await files('readwrite', s => s.delete(k)); };
 async function copyFiles(from, to) { for (const k of await keysOf(from)) { const f = await files('readonly', s => s.get(k)); if (f) await files('readwrite', s => s.put(f, to + k.slice(from.length))); } }
@@ -2180,7 +2180,7 @@ async function shelfFaces() { const need = new Set(store.books.flatMap(b => HKCo
 /* 표지 PDF를 넣은 책은 그 PDF의 앞표지가 책장에 선다. 한 번 그린 것은 기억하고, 지금 연 책만 책장을 열 때마다 다시 본다 */
 const fronts = new Map();
 async function frontPic(f, b, x) {
-  const src = H.readSource(await PDFLib.PDFDocument.load(f.bytes, { updateMetadata: false }), x.cBleedIn === '' ? null : Math.max(0, +x.cBleedIn || 0)), js = await pdfjsLib.getDocument({ data: new Uint8Array(f.look || f.bytes).slice(), isEvalSupported: false }).promise;
+  const src = H.readSource(await PDFLib.PDFDocument.load(f.bytes, { updateMetadata: false }), x.cBleedIn === '' ? null : Math.max(0, +x.cBleedIn || 0)), js = await pdfjsLib.getDocument({ data: new Uint8Array(f.look?.byteLength ? f.look : f.bytes).slice(), isEvalSupported: false }).promise;
   try {
     const wide = x.cKind === 'spread' || (x.cKind === 'auto' && src.length <= 2 && src[0].w > 1.6 * b.w), most = Math.max(...src.map(p => p.w));
     const no = wide ? 1 : src[(+x.cSlots.front || 0) - 1] ? +x.cSlots.front : src.findIndex(p => p.w > .85 * most) + 1, p = src[no - 1], page = await js.getPage(no);

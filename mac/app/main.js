@@ -89,7 +89,7 @@ app.whenReady().then(() => {
   setInterval(() => { if (win && ready) check(); }, 6 * 3600e3);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '막판', submenu: [{ role: 'about', label: '막판에 관하여' }, { label: '업데이트 확인…', click: () => check(true) }, { type: 'separator' }, { role: 'hide', label: '막판 가리기' }, { role: 'hideOthers', label: '기타 가리기' }, { role: 'unhide', label: '모두 보기' }, { type: 'separator' }, { role: 'quit', label: '막판 종료' }] },
-    { label: '파일', submenu: [item('열기…', 'CmdOrCtrl+O', 'open'), item('하리꼬미 PDF 저장…', 'CmdOrCtrl+S', 'save'), item('내보내기…', 'CmdOrCtrl+Shift+E', 'export'), { type: 'separator' }, { role: 'close', label: '윈도우 닫기' }] },
+    { label: '파일', submenu: [item('열기…', 'CmdOrCtrl+O', 'open'), item('저장', 'CmdOrCtrl+S', 'work'), item('인쇄판 PDF 저장…', undefined, 'save'), item('내보내기…', 'CmdOrCtrl+Shift+E', 'export'), { type: 'separator' }, { role: 'close', label: '윈도우 닫기' }] },
     { label: '편집', submenu: [item('되돌리기', 'CmdOrCtrl+Z', 'undo'), { type: 'separator' }, { role: 'cut', label: '오려두기' }, { role: 'copy', label: '복사하기' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '전체 선택' }] },
     { label: '보기', submenu: [{ role: 'zoomIn', label: '확대' }, { role: 'zoomOut', label: '축소' }, { role: 'resetZoom', label: '실제 크기' }, { type: 'separator' }, { role: 'togglefullscreen', label: '전체 화면' }] },
     { label: '윈도우', submenu: [{ role: 'minimize', label: '최소화' }, { role: 'zoom', label: '확대/축소' }] },

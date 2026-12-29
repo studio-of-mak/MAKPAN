@@ -256,9 +256,9 @@ aside{box-shadow:inset 1px 0 0 #ffffff24}
 #drop{border-radius:16px;background:#ffffff0a}#custom{background:#ffffff0a;border-radius:16px;box-shadow:var(--rim2)}#wtext,#mtext{border-radius:16px;box-shadow:var(--rim2)}.dlg{border-radius:16px}
 #acts,#pop,dialog,#state{-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--rim),0 18px 60px #000c}#acts{background:#1c1c1e80;box-shadow:var(--rim),0 4px 18px #0006;border-radius:99px;padding:5px 9px 5px 18px}#acts button{border-radius:99px}
 #state{background:#2c2c2ea6;color:#fff;border-radius:99px;padding:11px 22px}dialog::backdrop{background:#0008;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-#save{align-self:center;height:42px;margin:0 12px;padding:0 26px;border-radius:99px;background:#f5f5f7;color:#000;box-shadow:none}#save:hover:enabled{background:#fff}[data-tab=body] #save{background:var(--pt)}[data-tab=body] #save:hover:enabled{background:#7dff63}
+#save{align-self:center;height:42px;margin:0 12px;padding:0 26px;border-radius:99px;background:#f5f5f7;color:#000;box-shadow:none}#save:hover:enabled{background:#fff}
 .tb0{border-radius:10px}.pn,.pd input{border-radius:10px!important}.ps button{border-radius:10px!important}.ps [aria-pressed=true]{background:var(--sel)}
-#export{align-self:center;height:42px;margin-left:12px;padding:0 20px;border-radius:99px;background:#ffffff1f;font-size:15px;font-weight:600;white-space:nowrap}#export:hover{background:var(--on)}[data-tab=riso] #export{margin-right:18px}
+#export{align-self:center;height:42px;margin-left:12px;padding:0 20px;border-radius:99px;background:#ffffff1f;font-size:15px;font-weight:600;white-space:nowrap}#export:hover{background:var(--on)}
 #outbox{width:min(1040px,94vw);height:min(720px,90vh);max-height:none;padding:0;overflow:hidden}#outbox[open]{display:flex;flex-direction:column}.oh,.of{flex:none;display:flex;align-items:center;gap:10px;padding:16px 22px}.oh h2{flex:1;margin:0}.of{border-top:1px solid var(--line)}.of p{flex:1;margin:0;font-size:13px;color:var(--mute)}#outgo{height:42px;padding:0 30px;border-radius:99px;background:#39ff14;color:#000;font-weight:700;font-size:15px}#outgo:disabled{opacity:.4}.ob{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr);border-top:1px solid var(--line)}
 #outkinds{overflow:auto;padding:14px 12px 20px;border-right:1px solid var(--line)}#outkinds h3{margin:14px 10px 4px;font-size:12px;font-weight:500;color:var(--mute)}#outkinds h3:first-child{margin-top:0}#outkinds label{position:relative;display:block;padding:8px 10px;border-radius:10px;font-size:14px;cursor:pointer}#outkinds label small{display:block;font-size:12px;font-weight:400;color:var(--mute)}#outkinds label:hover{background:#ffffff0d}#outkinds label:has(:checked){background:#ffffff1f;font-weight:600}#outkinds label:has(:focus-visible){outline:2px solid var(--pt)}
 #outside{display:flex;flex-direction:column;min-height:0;overflow:auto}#outview{flex:1;min-height:200px;display:grid;place-items:center;padding:20px;background:#00000059}#outview:has(.many){overflow:auto;align-content:safe center;gap:14px}#outview svg{max-width:100%;max-height:100%;background:#fff;box-shadow:none}#outview .many{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}#outview .many svg{height:170px;width:auto}#outview p{color:var(--mute);max-width:44ch;text-align:center;margin:0}#outset{flex:none;display:flex;flex-wrap:wrap;gap:12px 14px;padding:16px 20px}#outset label{display:grid;gap:5px;font-size:12px;color:var(--mute)}#outset :is(input,select){min-height:36px;border:0;border-radius:10px;background-color:var(--card);color:var(--ink);padding-left:11px;font-size:14px}#outset input{width:150px}#outset select{padding-right:28px}
@@ -290,7 +290,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 <nav id="rail" aria-label="화면"><button type="button" id="shelfbtn" aria-label="책장 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM8 4h4v16H8zM13 5l4-1 3 15-4 1z"/></svg>책장</button>
   <div id="mode" role="radiogroup" aria-label="화면"><div class="grpm"><h2>기획</h2><label><input class="vh" type="radio" name="tab" value="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 9.500h16M9.500 9.500V19"/></svg>구성안</label><label><input class="vh" type="radio" name="tab" value="draft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h14M5 18h8"/></svg>원고</label><label class="lng"><input class="vh" type="radio" name="tab" value="pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v14H3zM10 5h4v14h-4zM14 5h7v14h-7zM5.500 9h2M16.500 9h2M16.500 12h2"/></svg><span>페이지<wbr>네이션</span></label><label><input class="vh" type="radio" name="tab" value="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h9M13 18h7"/></svg>일정</label></div><div class="grpm"><h2>조판</h2><label><input class="vh" type="radio" name="tab" value="master"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 4v16"/><path d="M6.5 7.500h3v8h-3zM14.500 7.500h3v8h-3z"/></svg>마스터</label><label><input class="vh" type="radio" name="tab" value="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.500"/></svg>이미지</label><label><input class="vh" type="radio" name="tab" value="spread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h8v7H3zM13 4h8v7h-8zM3 14h8v7H3zM13 14h8v7h-8zM7 4v7M17 4v7M7 14v7M17 14v7"/></svg>펼쳐 보기</label><label><input class="vh" type="radio" name="tab" value="cover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8zM11 5h2v14h-2z"/></svg>표지</label></div><div class="grpm"><h2>인쇄</h2><label><input class="vh" type="radio" name="tab" value="body"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 12h18M9 5v14M15 5v14"/></svg>인쇄판</label><label><input class="vh" type="radio" name="tab" value="fx"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/><circle cx="11.500" cy="14" r="3"/></svg>가공</label><label><input class="vh" type="radio" name="tab" value="view3d"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>3D로 보기</label><label><input class="vh" type="radio" name="tab" value="riso"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9.500" r="5.500"/><circle cx="15" cy="9.500" r="5.500"/><circle cx="12" cy="15" r="5.500"/></svg>리소</label></div><div class="grpm"><h2>스튜디오</h2><label><input class="vh" type="radio" name="tab" value="graphic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 15l5-5 4 4 3-3 4 4"/><circle cx="15.500" cy="8.500" r="1.500"/></svg>그래픽</label><label><input class="vh" type="radio" name="tab" value="maker"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4.500 4-6 7.500-6s6.500 1.500 7.500 6"/></svg>만든 사람</label></div><div class="grpm solo"><h2>공지사항</h2></div></div></nav>
 <header class="bar0"><div class="who"><input id="title" aria-label="책 제목" maxlength="120" spellcheck="false"></div>
-  <button type="button" class="chip" id="oldapp" hidden>새 앱 설치 필요</button><button type="button" id="newver" hidden></button><button type="button" class="chip" id="listbtn" aria-pressed="false">원고 차례</button><button type="button" class="round" id="undo" aria-label="되돌리기" title="되돌리기 (⌘Z)">↺</button><button type="button" class="round" id="help" aria-label="쓰는 법" title="쓰는 법">?</button><button id="export" type="button">내보내기</button><button id="save" type="button" disabled title="인쇄소에 보낼 낱쪽 PDF를 저장합니다">PDF 저장</button></header>
+  <button type="button" class="chip" id="oldapp" hidden>새 앱 설치 필요</button><button type="button" id="newver" hidden></button><button type="button" class="chip" id="listbtn" aria-pressed="false">원고 차례</button><button type="button" class="round" id="undo" aria-label="되돌리기" title="되돌리기 (⌘Z)">↺</button><button type="button" class="round" id="help" aria-label="쓰는 법" title="쓰는 법">?</button><button id="export" type="button">내보내기</button><button id="save" type="button" title="지금까지 한 작업을 저장합니다 (⌘S)">저장</button></header>
 <footer id="ticket"><div id="chips" aria-label="작업표"></div><button type="button" id="sumbtn" aria-expanded="false" aria-controls="right">요약</button></footer>
 <main>
 <aside id="left" aria-label="원고 차례"><div class="lh"><h2>원고 차례</h2><button type="button" class="round" id="addtext" aria-label="원고 추가" title="원고 추가">+</button></div><div id="list"></div></aside>
@@ -398,7 +398,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <details class="helpsec" data-part="내보내기와 인쇄소" name="helpsec"><summary>내보내기와 인쇄소</summary>
   <p>인디자인에서는 재단선 표시를 끄고, 문서 도련만 포함해 내보내세요. 낱쪽과 펼침면 PDF를 모두 받습니다.</p>
   <p>내보내기에서 내지만, 표지만, 또는 둘을 따로 고릅니다. 표지는 뒤표지, 책등, 앞표지를 펼친 한 장으로 나갑니다. 진(zine)은 처음에 표지가 없는 책이라 내지만 나갑니다. 표지 화면의 ‘표지 만들기’에서 바꿀 수 있습니다.</p>
-  <p>인쇄소에는 보통 낱쪽 PDF를 보냅니다. 위의 ‘PDF 저장’을 누르면 낱쪽 PDF가 골라진 채 내보내기가 열립니다. 인쇄판 PDF는 용지에 앉힌 판이라 직접 찍을 때 씁니다.</p>
+  <p>인쇄소에는 보통 낱쪽 PDF를 보냅니다. 위의 ‘내보내기’에서 ‘낱쪽’을 고르면 됩니다. ‘저장’은 막판에서 하던 작업을 저장합니다. 인쇄판 PDF는 용지에 앉힌 판이라 직접 찍을 때 씁니다.</p>
   <p>인쇄판 화면의 ‘작업 색’에서 책을 RGB로 작업할지 CMYK로 작업할지 고릅니다. CMYK를 고르면 쪽이 인쇄에 가까운 색으로 보이고, 저장할 때 RGB 이미지와 색을 CMYK로 바꿉니다. 원본 이미지는 그대로 남아 언제든 RGB로 되돌릴 수 있습니다. 인쇄소가 준 색 프로파일(.icc)이 있으면 불러와 쓰세요.</p>
   <p>인쇄소가 PDF/X를 바라면 내보내기의 ‘PDF 규격’에서 고릅니다. 투명한 이미지가 있으면 PDF/X-1a로는 만들 수 없으니 PDF/X-4를 쓰세요. 보내기 전에 인쇄소에 어떤 규격과 색 프로파일을 쓰는지 물어보세요.</p>
   <p>두 쪽에 걸친 그림은 앞 글이 늘거나 줄어도 늘 마주 보도록, 이어지는 글을 당기거나 빈 쪽을 넣습니다. 인쇄판의 쪽 배열에서 끌 수 있습니다.</p>
@@ -415,7 +415,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
   <ol><li>지금 앱을 끝냅니다(⌘Q).</li><li>받은 Makpan-mac.zip의 압축을 풀고 dmg를 엽니다.</li><li>막판을 응용 프로그램 폴더로 끌어 놓습니다.</li><li>응용 프로그램 폴더의 예전 ‘하리꼬미’는 휴지통에 넣습니다.</li></ol>
   <p>지금 있는 책과 설정은 그대로 남습니다. 다음부터는 다시 앱 안에서 업데이트하면 됩니다.</p><p id="oldlink"></p>
   <form method="dialog"><button class="chip">닫기</button></form></dialog>
-<dialog id="outbox" aria-labelledby="outh"><div class="oh"><h2 id="outh">내보내기</h2><button type="button" class="round" id="outx" aria-label="닫기">×</button></div><div class="ob"><div id="outkinds" role="radiogroup" aria-label="형식"></div><div id="outside"><div id="outview"></div><div id="outset"></div></div></div><div class="of"><p id="outnote" role="status"></p><button type="button" class="chip" id="outprint" hidden>바로 인쇄</button><button type="button" id="outgo">저장</button></div></dialog>
+<dialog id="outbox" aria-labelledby="outh"><div class="oh"><h2 id="outh">내보내기</h2><button type="button" class="round" id="outx" aria-label="닫기">×</button></div><div class="ob"><div id="outkinds" role="radiogroup" aria-label="형식"></div><div id="outside"><div id="outview"></div><div id="outset"></div></div></div><div class="of"><p id="outnote" role="status"></p><button type="button" class="chip" id="outprint" hidden>바로 인쇄</button><button type="button" id="outgo">내보내기</button></div></dialog>
 <div id="sheets" aria-hidden="true"></div>
 <div id="pop" role="dialog" aria-label="일정" hidden></div>
 <div id="state" role="status"></div>
@@ -1507,7 +1507,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
       strip(r, P); side(r, P);
     });
     let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (A.st.tab === 'riso' && A.J.pl) view(cfg(), plan(cfg())); }, 250); });
-    return { draw, save, inksAt, press, get cover() { return look.cover; } };
+    return { draw, save, inksAt, press, get cover() { return look.cover; }, get at() { return [...sel].find(Number.isInteger) ?? null; } };
   }
 
   const GUIDE = `<div class="rgh"><h3>리소로 찍는다는 것</h3><button type="button" class="round" id="rgx" aria-label="설명 닫기" title="닫기">×</button></div>
@@ -1520,7 +1520,7 @@ main,:is([data-tab],[data-list]) main{display:flex!important;flex-direction:colu
 
   const CSS = `#rguide{margin:0 0 22px;padding:18px 22px 20px;border-radius:16px;background:#ffffff0d;box-shadow:var(--rim2);font-size:14px;line-height:1.65}#rguide>*{max-width:980px}.rgh{display:flex;align-items:center;justify-content:space-between;max-width:none!important}.rgh h3{font-size:18px;font-weight:700;letter-spacing:-.02em}#rguide h4{margin:18px 0 6px;font-size:14px;font-weight:700;color:#fff}.rglead,.rgs{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}.rglead{margin-top:6px}#rguide ul{padding-left:17px}#rguide li+li{margin-top:4px}#rguide ol{list-style:none;counter-reset:rg;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 22px;margin:0;padding:0}#rguide ol li{counter-increment:rg;margin:0;font-size:13px;line-height:1.55;color:var(--mute)}#rguide ol b{display:block;margin-bottom:2px;color:var(--ink);font-size:14px}#rguide ol b::before{content:counter(rg) ". "}.rgn{margin-top:14px;color:var(--mute);font-size:13px}#rabout[aria-expanded=true]{background:var(--on)}
 @media(max-width:1300px){#rguide ol{grid-template-columns:1fr 1fr}}@media(max-width:760px){.rglead,.rgs,#rguide ol{grid-template-columns:minmax(0,1fr)}.rglead p+p{margin-top:8px}}
-[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside),[data-tab=riso] #save{display:none}
+[data-tab=riso] :is(#stagebox,#side,#over),body:not([data-tab=riso]) :is(#rpane,#rside){display:none}
 #rtools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#rtools .stl{width:150px;margin:0}.rnav{display:flex;align-items:center;gap:4px}.rnav select{min-width:104px;background-color:var(--card);border-radius:99px;padding-left:14px}
 .rof{display:flex;flex-wrap:wrap;gap:5px}.rof button{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 13px;border-radius:99px;color:var(--mute);font-size:13px}.rof button:hover{background:var(--on)}.rof [aria-pressed=true]{background:var(--sel);color:#fff;font-weight:600}
 #rpane i,#rside i{flex:none;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff59}
@@ -7826,7 +7826,7 @@ three/build/three.module.js:
     function show(m) {
       const same = M && M.id === m.id, first = !M, was = M ? [kOf(sp), jOf(sp)] : null; if (same && M.sign === m.sign) return; m.slips ||= []; cancelAnimationFrame(moving); held = null; M = m; for (const q of looks.values()) drop(q); looks.clear(); build(); if (!same) sp = seat.id === m.id ? seat.sp : 0; else sp = posOf(...was); if (first || !same) face('tilt'); side(); backdrop(); rest(cap(sp, 0, end())); fitView();
     }
-    return { show, turnTo, shot, get ready() { return !busy; }, get spread() { return sp; }, peek: { fine: () => F ? F.n / FINE : 0, limit: n => { FINE = n; }, set, face, rest: (lo, hi, u) => { state = { lo, hi, u }; pose(); feed(); paint(); }, draw, side, spin: (x, y) => { spin(Y, y); spin(X, x); paint(); }, zoom: v => { zoom = v; paint(); }, relook, backdrop, info: () => ({ zoom, pan: [...pan], q: book.quaternion.toArray(), state: { ...state }, looks: [...looks.keys()] }) },
+    return { show, turnTo, reveal: i => { if (!M) return; const p = i === 'cover' ? 0 : seq.findIndex(q => leftOf(q[0]) === 'p' + i || rightOf(q[0]) === 'p' + i); if (p >= 0 && p !== sp) { cancelAnimationFrame(moving); held = null; rest(p); face('tilt'); } }, shot, get ready() { return !busy; }, get spread() { return sp; }, peek: { fine: () => F ? F.n / FINE : 0, limit: n => { FINE = n; }, set, face, rest: (lo, hi, u) => { state = { lo, hi, u }; pose(); feed(); paint(); }, draw, side, spin: (x, y) => { spin(Y, y); spin(X, x); paint(); }, zoom: v => { zoom = v; paint(); }, relook, backdrop, info: () => ({ zoom, pan: [...pan], q: book.quaternion.toArray(), state: { ...state }, looks: [...looks.keys()] }) },
       stop() { dead = true; cancelAnimationFrame(due); cancelAnimationFrame(moving); watch.disconnect(); removeEventListener('keydown', keys); if (bgImg) URL.revokeObjectURL(bgImg.src); for (const q of looks.values()) drop(q); for (const m of Object.values(meshes)) m.geometry?.dispose(); for (const l of slipLooks) { l.map?.dispose(); l.mat.dispose(); } edge?.dispose(); F?.drop(); cancelAnimationFrame(later); grain.dispose(); cloth.dispose(); band?.dispose(); scene.environment?.dispose(); R.dispose(); R.forceContextLoss(); host.innerHTML = ''; } };
   }
 
@@ -9628,7 +9628,7 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
     document.querySelector('#mode input[value=fx]').closest('label').insertAdjacentHTML('afterend', '<label><input class="vh" type="radio" name="tab" value="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v16H4zM10 8.500l4.500-4 4.500 4.500-9 9M12 20h8v-6h-3.500"/><path d="M7 16.500v.1"/></svg>종이</label>');
     $('mid').insertAdjacentHTML('beforeend', `<section class="pane" id="stkpane" aria-label="종이"><div class="ph"><div><h2>종이</h2><p>본문과 표지의 종이를 고르고, 장마다 다른 종이도 정합니다. 화면 색은 실제 종이와 다르니 마지막에는 꼭 종이 견본으로 확인하세요.</p></div></div>
-      <div id="stktools"></div><div id="stkview"><figure><figcaption>원본</figcaption><canvas></canvas></figure><figure><figcaption>종이에 찍은 모습</figcaption><canvas></canvas></figure></div><p id="stksay" class="note" role="status"></p><div id="stkmap"></div><div class="stkh"><h3>종이 고르기</h3></div><div id="stklib" class="stklib"></div><div id="stkpapers"></div></section>`);
+      <div class="stkL"><div id="stktools"></div><div id="stkview"><figure><figcaption>원본</figcaption><canvas></canvas></figure><figure><figcaption>종이에 찍은 모습</figcaption><canvas></canvas></figure></div><p id="stksay" class="note" role="status"></p><div id="stkmap"></div></div><div class="stkR"><div class="stkh"><h3>종이 고르기</h3></div><div id="stklib" class="stklib"></div><div id="stkpapers"></div></div></section>`);
     $('right').insertAdjacentHTML('beforeend', '<div id="stkside"></div>');
     const cfg = () => A.B.stock || fresh(), edit = f => { f(A.B.stock ||= fresh()); A.update(); };
     /* 고른 장. 아무것도 고르지 않았으면 본문이나 표지 전체의 종이를 고친다 */
@@ -9747,8 +9747,8 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
       const c = L.cover && A.cover(); $('stksay').textContent = L.cover && !c.length ? '표지가 없습니다. 표지 탭에서 템플릿을 고르거나 PDF를 넣으면 여기서 종이를 입혀 봅니다.' : '';
     }
     async function draw() {
-      const my = ++job; if (L.cover) { await A.spot.ready(); if (my !== job) return; } const n = views().length; if (L.pos < 0) L.pos = Math.min(n - 1, 2); L.pos = Math.max(0, Math.min(L.pos, n - 1)); if (loose()) L.side = 'body'; const top = $('stkpane').scrollTop, f = document.activeElement?.closest?.('#stkside,#stkpane') && document.activeElement.dataset, was = f && (f.k ? `[data-k="${root.CSS.escape(f.k)}"]` : f.q && `[data-q="${f.q}"]`);
-      tools(); strip(); papers(); side(); $('stkpane').scrollTop = top; if (was) document.querySelector(`:is(#stkside,#stkpane) ${was}`)?.focus({ preventScroll: true }); paint(); if (!ready) load().then(() => { if (A.st.tab === 'stock') { papers(); side(); } });
+      const my = ++job; if (L.cover) { await A.spot.ready(); if (my !== job) return; } const n = views().length; if (L.pos < 0) L.pos = Math.min(n - 1, 2); L.pos = Math.max(0, Math.min(L.pos, n - 1)); if (loose()) L.side = 'body'; const at = ['stkpane', 'stkL', 'stkR'].map(n => $(n) || $('stkpane').querySelector('.' + n)).map(e => [e, e.scrollTop]), f = document.activeElement?.closest?.('#stkside,#stkpane') && document.activeElement.dataset, was = f && (f.k ? `[data-k="${root.CSS.escape(f.k)}"]` : f.q && `[data-q="${f.q}"]`);
+      tools(); strip(); papers(); side(); at.forEach(([e, y]) => { e.scrollTop = y; }); if (was) document.querySelector(`:is(#stkside,#stkpane) ${was}`)?.focus({ preventScroll: true }); paint(); if (!ready) load().then(() => { if (A.st.tab === 'stock') { papers(); side(); } });
     }
     const choose = () => { L.side = 'body'; strip(); side(); };
     const copy = async t => { try { await navigator.clipboard.writeText(t); return true; } catch { const e = document.createElement('textarea'); e.value = t; e.style.cssText = 'position:fixed;opacity:0'; document.body.append(e); e.select(); const ok = document.execCommand('copy'); e.remove(); return ok; } };
@@ -9793,6 +9793,7 @@ const HK_ICC={"coated":"AAHcrGxjbXMCIAAAcHJ0ckNNWUtMYWIgB+gAAwAfAAcAHgApYWNzcEFQ
     return { draw, bring, view: L, tileOf, drop: async l => { await A.files('readwrite', s => s.delete(l.key)); libs = libs.filter(q => q !== l); }, paperAt: i => cfg().leaves[map().get(leafOf(i, loose()))]?.paper || cfg().body, libs: async () => { await load(); return libs; }, vine: async () => { await load(); return vine; } };
   }
   const CSS = `[data-tab=stock] :is(#stagebox,#side,#over),body:not([data-tab=stock]) :is(#stkpane,#stkside){display:none}
+@media(min-width:1001px){[data-tab=stock] #stkpane{display:grid;grid-template:auto minmax(0,1fr)/calc(50% + 142px) minmax(0,1fr);gap:0 28px;overflow:hidden;padding-bottom:0}#stkpane>.ph{min-width:0}#stkpane :is(.stkL,.stkR){min-height:0;overflow:auto;padding:0 4px 60px;margin:0 -4px}#stkpane>.stkR{grid-area:1/2/3/3;padding-top:16px}.stkR .stkh{margin-top:0}.stkR .stkgrid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}.stkR .stkf{display:grid;grid-template-columns:1fr 1fr}.stkR .stkf select{min-width:0;max-width:none;width:100%}}
 #stktools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}#stktools .stl{width:150px;margin:0}.stknav{display:flex;align-items:center;gap:6px}.stknav span{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
 #stkview{display:flex;gap:18px;align-items:flex-start}#stkview figure{flex:1;min-width:0;margin:0}#stkview figcaption{margin-bottom:4px;font-size:13px}#stkview canvas{display:block;align-self:flex-start;width:auto;height:auto;max-width:100%;max-height:54vh;cursor:pointer}#stkview.one figure:first-child,#stkview.one figcaption{display:none}#stksay:empty{display:none}
 .stkcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;touch-action:pan-y;user-select:none;-webkit-user-select:none}.stkcells button{position:relative;min-height:44px;padding:4px 2px;border-radius:4px;background:var(--card);color:var(--mute);font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}.stkcells button:not([data-g]):hover{background:var(--on)}.stkcells [data-g]{background:var(--c);color:#111}.stkcells [data-g]::after{content:attr(data-g);position:absolute;right:3px;bottom:2px;min-width:14px;border-radius:7px;background:#111;color:#fff;font-size:12px;line-height:14px;text-align:center}.stkcells .cut::before{content:'';position:absolute;left:-3px;top:0;bottom:0;width:1px;background:#ffffff80}.stkcells [aria-pressed=true]{outline:2px solid var(--pt);outline-offset:-1px;color:var(--ink)}.stkcells [data-g][aria-pressed=true]{color:#111}#stkmap .stkacts{margin-top:12px;font-size:13px}#stkmap .stkacts b{font-weight:500}
@@ -10785,8 +10786,8 @@ const HKSamples = {
       ['쓰는 법', '화면마다 자세한 설명을 모은 창입니다.', '#help'],
       ['가이드', '이 창입니다. 켜 두면 화면을 옮길 때마다 그 화면의 안내로 바뀝니다.', '#gdbtn'],
       ['작업표', '판형, 제본, 쪽수, 대수, 책등, 납품일을 한 줄로 보여 줍니다. 누르면 그 값을 정하는 화면으로 갑니다.', '#chips'],
-      ['내보내기', 'PDF, 이미지, 인디자인(IDML), 워드, 전자책 가운데 골라 저장합니다. 내지와 표지를 따로 고르고, 쪽 범위도 정합니다.', '#export'],
-      ['PDF 저장', '인쇄소에 보낼 낱쪽 PDF를 저장합니다. 인쇄판과 표지 화면에서는 ‘인쇄판 저장’으로 바뀌어, 용지에 앉힌 판을 바로 저장합니다.', '#save']] },
+      ['내보내기', '인쇄소에 보낼 PDF, 인쇄판, 이미지, 인디자인(IDML), 워드, 전자책 가운데 골라 저장합니다. 내지와 표지를 따로 고르고, 쪽 범위도 정합니다.', '#export'],
+      ['저장', '막판에서 하던 작업을 저장합니다. ⌘S로도 됩니다. 종이, 별색, 리소, 가공에서 저장하면 ‘3D로 보기’에서 바로 볼 수 있습니다. PDF로 만들 때는 ‘내보내기’를 씁니다.', '#save']] },
     shelf: { name: '책장', role: '책을 만들고, 만든 책을 모아 두는 곳입니다.', part: '시작하기', items: [
       ['새 책', '누르면 새 책의 틀을 고르는 칸이 펼쳐집니다.', '#newbtn'],
       ['시작 템플릿', '단행본, 진(zine), 사진집·도록 가운데 고릅니다. 판형, 제본, 마스터의 처음 값이 채워지고, 나중에 모두 바꿀 수 있습니다.', '#ntpl'],
@@ -11162,7 +11163,7 @@ body{grid-template:var(--head) minmax(0,1fr) var(--foot)/152px minmax(0,1fr);bac
 .round{border-radius:var(--r);font-size:14px}.chip,.dlg .chip{height:30px;line-height:30px;padding:0 10px;border-radius:var(--r);background:none;color:var(--ink);font-size:13px;font-weight:400}.chip:hover:enabled,label.chip:hover{background:var(--card)}
 .chip[aria-pressed=false]{box-shadow:none;color:var(--mute)}.chip[aria-pressed=true],#drhead .chip.on{background:var(--sel)!important;color:var(--ink)!important;font-weight:500}
 #export,#save{align-self:center;height:32px;margin:0;padding:0 12px;border-radius:var(--r);background:none;color:var(--ink);font-size:13px;font-weight:500}#export{margin-left:8px}#save{background:var(--card)}#export:hover{background:var(--card)}#save:hover:enabled{background:var(--on)}
-[data-tab=riso] #export{margin-right:0}[data-tab=body] #save{background:var(--pt);color:#000;font-weight:600}[data-tab=body] #save:hover:enabled{background:#7dff63}
+[data-tab=riso] #export{margin-right:0}#save{min-width:62px}#save.kept{color:var(--mute)}#state button{margin-left:14px;color:var(--ink);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 /* 꼬리: 이 책의 사양 한 줄 */
 #ticket{background:#000!important;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;align-items:center;padding:0 20px}#chips{gap:22px}#chips>*{display:flex;align-items:baseline;gap:6px;padding:0;border:0;font-size:12px}#chips :is(small,b){font-size:12px;font-weight:400}#chips b{color:#c9c9cd}#chips button:hover{background:none}#chips button:hover b{color:#fff}
 #sumbtn{display:none;color:var(--mute);font-size:12px;height:28px}#sumbtn:hover{color:var(--ink)}#sumbtn::after{content:"";display:inline-block;width:5px;height:5px;margin:0 2px 3px 8px;border:solid currentColor;border-width:1px 1px 0 0;transform:rotate(-45deg)}#sumbtn[aria-expanded=true]::after{transform:translateY(-3px) rotate(135deg)}
@@ -11327,10 +11328,23 @@ const freeze = () => JSON.stringify(B, function (k, v) { return (this === st && 
 function keep() {
   const s = freeze(), sc = window.HKScrub; // 숫자 칸을 끄는 동안(scrub.js)에는 처음 한 번만 되돌리기에 쌓는다
   if (s !== snap) { if (snap && !(sc?.held > 1)) { undo.push(snap); if (undo.length > 80) undo.shift(); } if (sc?.held) sc.held = 2; snap = s; }
-  $('undo').disabled = !undo.length;
+  $('undo').disabled = !undo.length; markSave();
   try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { if (saved) $('state').textContent = '이 브라우저에서는 책을 저장해 둘 수 없습니다. 책장에서 파일로 내보내 두세요.'; saved = false; }
 }
 if (window.HKScrub) HKScrub.settle = () => { if (undo.length && undo.at(-1) === snap) undo.pop(); $('undo').disabled = !undo.length; }; // 끌다가 처음 값으로 돌아왔으면 되돌릴 것도 없다
+/* 작업 저장. 고칠 때마다 저절로도 남지만, 누르면 바로 적고 앱에서는 백업 파일까지 새로 쓴다 */
+let savedAs = ''; const workNow = () => `${B.id}/${touched}/${snap}`, FOR3D = ['stock', 'spot', 'riso', 'fx']; let aim = null;
+function markSave() { const on = savedAs === workNow(), b = $('save'); b.textContent = on ? '저장됨' : '저장'; b.classList.toggle('kept', on); }
+/* 저장한 화면에서 보던 쪽. 다음에 3D를 열 때 그 쪽을 펼친다 */
+function spotNow() { if (st.tab === 'riso') return riso.cover ? 'cover' : riso.at; if (st.tab !== 'stock' && st.tab !== 'spot') return null; if (stock.view.cover) return 'cover'; if (st.tab === 'stock' && stock.view.side === 'body' && stock.view.sel.size) return Math.min(...stock.view.sel) * (st.binding === 'nup' ? 1 : 2); return (spotUI.views()[stock.view.pos] || []).find(Boolean)?.i ?? null; }
+async function saveWork() {
+  const a = document.activeElement; if (a?.tagName === 'INPUT' && !/radio|checkbox|range|file/.test(a.type)) { a.blur(); a.focus({ preventScroll: true }); } // 적던 칸의 값까지
+  flushText(); keep(); const sign = workNow(), ok = saved, in3d = FOR3D.includes(st.tab); if (in3d) aim = spotNow();
+  if (vault) { await keeping; await backUp(B, true); }
+  if (!ok && (!vault || vaultNote)) return hint('저장하지 못했습니다. 내보내기에서 막판 책 파일로 저장해 두세요.'); savedAs = sign; markSave();
+  hint(`저장했습니다.${in3d ? ' 3D로 보기에도 반영했습니다.' : ''}${vault && vaultNote ? ` ${vaultNote}` : ''}`);
+  if (in3d) { const t = $('state').textContent, b = Object.assign(document.createElement('button'), { type: 'button', textContent: '3D로 보기', onclick: () => { $('state').textContent = ''; go2('view3d'); } }); $('state').append(b); clearTimeout(hintT); hintT = setTimeout(() => { if ($('state').textContent === t + b.textContent) $('state').textContent = ''; }, 8000); }
+}
 function goBack() {
   if (!undo.length) return;
   const look = Object.fromEntries(LOOK.map(k => [k, st[k]])), b = JSON.parse(undo.pop());
@@ -11580,7 +11594,7 @@ function update() {
     J.seq = A.seq;
   }
   const a = firstPage(), tw = a.w, th = a.h;
-  if (tw <= 0 || th <= 0) { J.pl = null; $('save').disabled = true; $('view').innerHTML = ''; $('sum').textContent = '원본에 든 도련 값이 쪽 크기보다 큽니다.'; $('msgs').innerHTML = ''; $('book').innerHTML = ''; return; }
+  if (tw <= 0 || th <= 0) { J.pl = null; $('view').innerHTML = ''; $('sum').textContent = '원본에 든 도련 값이 쪽 크기보다 큽니다.'; $('msgs').innerHTML = ''; $('book').innerHTML = ''; return; }
   if (isCover()) {
     J.cover = coverSet(J.src);
   }
@@ -11617,8 +11631,6 @@ function update() {
   if (odd.length) say(`${odd.slice(0, 5).join(', ')}쪽${odd.length > 5 ? ` 등 ${odd.length}개 쪽` : ''}의 크기가 첫 쪽과 다릅니다. ${st.fitPages ? '판형에 맞춰 줄이거나 늘렸습니다.' : '가운데를 맞춰 앉히고, 넘치는 부분은 잘립니다.'}`);
   $('msgs').innerHTML = (msgs.length ? msgs : [['없습니다']]).map(([t, b], i) => `<li>${esc(t)}${b ? `<button type="button" data-i="${i}">${esc(b[0])}</button>` : ''}</li>`).join('');
   $('msgs').querySelectorAll('button').forEach(b => { b.onclick = msgs[b.dataset.i][1][1]; });
-  { const plate = ['body', 'cover'].includes(st.tab); $('save').textContent = plate ? '인쇄판 저장' : 'PDF 저장'; $('save').title = plate ? '용지에 앉힌 인쇄판을 PDF로 저장합니다. 직접 찍을 때 씁니다' : '인쇄소에 보낼 낱쪽 PDF를 저장합니다'; }
-  $('save').disabled = ['body', 'cover'].includes(st.tab) && !J.pl.ok || (isCover() && st.tab === 'cover' && noCover());
   const edges = [...new Set(J.pl.sheets.filter(s => s.sides.length > 1).map(s => s.edge))];
   $('tip').textContent = J.pl.ok && edges.length === 1 && !o.offset ? `프린터 양면 설정은 ‘${edges[0] === 'long' ? '긴' : '짧은'} 쪽 넘김’으로 맞추세요.` : '';
   if (st.tab === 'stock') queueMicrotask(() => stock.draw()); if (st.tab === 'spot') queueMicrotask(() => spotUI.draw());
@@ -13405,7 +13417,7 @@ async function drawOut() {
     + (k === 'pages' || k === 'spreads' ? sel('bleed', '도련', [[1, '도련 포함'], ['', '재단 크기로']], out.bleed ? 1 : '') : '')
     + (prints(k) ? sel('color', '색', spaceOpts('원본 그대로'), inkNow()) + sel('x', 'PDF 규격', [['', '일반 PDF'], ['x4', 'PDF/X-4'], ['x1a', 'PDF/X-1a']], inks.x) : '');
   if (focus) $('outset').querySelector(`[data-o=${focus}]`)?.focus();
-  $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = k === 'map' ? `${out.mapAs.toUpperCase()} 저장` : '저장';
+  $('outprint').hidden = k !== 'map'; $('outgo').disabled = $('outprint').disabled = paged(k) && !at; $('outgo').textContent = '내보내기';
   if (withCover && coverEmpty()) { $('outview').innerHTML = '<p>표지가 비어 있습니다. ‘표지’ 화면에서 템플릿을 고르거나 표지 PDF를 넣어 주세요.</p>'; note.textContent = ''; $('outgo').disabled = true; return; }
   const empty = !B.parts.some(p => p.items.some(i => i.text.trim()));
   const say = { plate: [{ body: '지금 고른 제본과 용지대로 앉힌 내지 인쇄판입니다. 프린터나 리소로 직접 찍을 때 씁니다. 인쇄소는 보통 낱쪽 PDF를 받아 직접 앉히므로, 인쇄판으로 달라고 할 때만 보내세요.', cover: '표지를 찍을 용지에 앉힌 표지 인쇄판입니다. 직접 찍을 때 씁니다.', both: '내지 인쇄판과 표지 인쇄판을 PDF 두 개로 만듭니다.' }[what], noCover() ? '표지 없는 책이라 내지만 나갑니다.' : what === 'both' ? 'PDF 두 개를 zip 하나로 묶습니다.' : ''], idml: ['원고, 마스터, 단락 스타일, 쪽번호가 그대로 이어지는 문서입니다. 인디자인에서 열어 indd로 저장할 수 있습니다. indd 파일은 인디자인만 만들 수 있어 바로 저장하지는 못합니다.', 'zip 안에 idml과 글꼴이 들어 있습니다.'], docx: ['원고 탭의 글을 묶음과 제목, 단락 스타일을 살려 적습니다.', '한글과 워드에서 열 수 있습니다.'], epub: ['원고 탭의 글로 만든 전자책입니다. 묶음 하나가 한 장이 됩니다.', '쪽 모양과 이미지는 담기지 않습니다.'], md: ['원고 탭의 글을 마크다운으로 적습니다.', ''], txt: ['원고 탭의 글만 순서대로 적습니다.', ''], json: ['원고, 마스터, 배열, 일정, 낙서, 넣은 PDF와 글꼴까지 모두 담은 책 파일입니다. 다른 기기의 책장에서 불러올 수 있습니다.', ''] }[k];
@@ -13506,18 +13518,17 @@ async function plateFile(onProgress, say) {
   const base = J.isSample ? `${B.title}${isCover() || !J.draft ? '' : '_가제본'}` : J.name.replace(/\.pdf$/i, ''), plates = J.pl.plates, name = `${base}_하리꼬미_${isCover() ? '표지' : BIND.find(x => x[0] === st.binding)[1]}_${paperOf().name.replace(/ /g, '-')}.pdf`.replace(/[\/\\:*?"<>|]+/g, '-');
   return { name, plates, data: await toPress(await spotUI.apply(await H.write(PDFLib, await finalDoc(), J.src, J.list, { ...o, stamp: stampAt }, J.pl, base, onProgress)), say) };
 }
-/* 인쇄판과 표지 화면에서는 앉힌 판을 바로 저장하고, 다른 화면에서는 인쇄소에 보낼 낱쪽을 고른 채 내보내기 창을 연다 */
-$('save').onclick = () => ['body', 'cover', 'riso'].includes(st.tab) ? plateNow() : openOut('pages');
+$('save').onclick = saveWork; let plating = false;
 const plateNow = () => { inks.color = inks.x = ''; return savePlate(); }; // 단추로 바로 저장할 때는 책의 작업 색으로
 async function savePlate() {
   if (st.tab === 'riso') return riso.save();
   if (st.tab !== 'body' && st.tab !== 'cover') go2('body');
-  const b = $('save'), s = $('state'); if (b.disabled) return; b.disabled = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin(); inks.last = null;
+  const s = $('state'); if (plating || !J.pl?.ok || (st.tab === 'cover' && noCover())) return; plating = true; s.textContent = 'PDF를 만드는 중'; spotUI.begin(); inks.last = null;
   try {
     const { name, plates, data } = await plateFile(p => { s.textContent = `PDF를 만드는 중 ${Math.round(p * 100)}%`; }, t => { s.textContent = t; }), ok = await saveFile(name, data, 'application/pdf');
     s.textContent = ''; if (ok) hint(`${plates}쪽짜리 PDF를 저장했습니다.${isCover() ? '' : blanks()}${spotUI.said()}${HKPress.said(inks.last)}`);
   } catch (e) { s.textContent = '저장하지 못했습니다. 다시 눌러 보고, 계속 안 되면 다른 위치에 저장해 주세요.'; console.error(e); }
-  b.disabled = !J.pl?.ok || (st.tab === 'cover' && noCover());
+  plating = false;
 }
 
 /* ---------- 자동 백업 ----------
@@ -13548,7 +13559,7 @@ const inPrint = {
   paper: (at, cov) => sheetPaper(at, cov), art: (W, at, k, where, cov) => spotUI.art(W, at, { k, paper: sheetPaper(where, cov), inks: riso.inksAt(where, cov), bare: !B.stock?.under }), dye: v => spotUI.dye(v), get under() { return !!B.stock?.under; }, inks: (at, cov) => riso.inksAt(at, cov),
   sign: () => JSON.stringify([spotUI.sign(), B.stock?.body, B.stock?.cover, B.stock?.own, B.stock?.leaves, B.riso])
 };
-function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, press: inPrint, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); }
+function show3d() { if (v3 && jobs.body.pl) v3.show(HKView3D.fromApp({ B, st, H, K, jobs, grid, spots, kindOf, coverModel, drawSpine, rgb, cmyk, spineNow, press: inPrint, bare: noCover(), names: { page: pageName, bind: BIND.find(b => b[0] === st.binding)[1], key: () => jobs.body.isSample ? jobs.body.key : jobs.body.name }, slips: B.inserts.map(q => ({ ...q, n: insertAt(q) })), pic: async f => (await photo.shot(f))?.url || '' })); if (v3 && jobs.body.pl && aim !== null) { v3.reveal(aim); aim = null; } }
 function widen() {
   const t = Object.hasOwn(WIDE, st.tab) ? st.tab : ''; document.body.toggleAttribute('data-wide', !!t); document.querySelectorAll('.wide').forEach(e => { e.hidden = e.id !== 'w-' + t; });
   if (t !== wideNow) { WIDE[wideNow]?.shut?.(); wideNow = t; WIDE[t]?.open?.(); }
@@ -13826,7 +13837,7 @@ $('view').onclick = e => { const p = e.target.dataset?.p; if (p !== undefined) o
 addEventListener('keydown', e => {
   const typing = e.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/radio|checkbox|range/.test(e.target.type), cmd = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape' && !$('shelf').hidden) return $('closeshelf').click();
-  if (cmd && e.key === 's') { e.preventDefault(); return plateNow(); }
+  if (cmd && e.key === 's') { e.preventDefault(); return void saveWork(); }
   if (cmd && e.key === 'o') { e.preventDefault(); return $('file').click(); }
   if (cmd && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); return !inkFirst() ? goBack() : e.shiftKey ? stepInk(inkFwd, inkBack) : stepInk(inkBack, inkFwd); }
   if (st.tab === 'pages' && !typing && cmd && $('shelf').hidden && !document.querySelector('dialog[open]') && objCmd(e, keyOf(e))) return e.preventDefault();
@@ -13854,7 +13865,7 @@ const spotUI = HKSpot.mount({ get B() { return B; }, get st() { return st; }, ge
 
 if (window.harikomiApp) {
   document.documentElement.classList.add('app');
-  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'save') plateNow(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
+  harikomiApp.on((what, arg) => { if (what === 'open') $('file').click(); if (what === 'work') saveWork(); if (what === 'save') plateNow(); if (what === 'undo') { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.execCommand('undo'); else if (inkFirst()) stepInk(inkBack, inkFwd); else goBack(); } if (what === 'export') openOut(); if (what === 'help') $('help').click(); if (what === 'update') offerUpdate(arg); if (what === 'file') take(new File([arg.bytes], arg.name)); if (what === 'full') document.documentElement.classList.toggle('full', arg); });
 }
 
 /* ---------- 리소 ----------

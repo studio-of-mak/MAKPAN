@@ -4,15 +4,19 @@
 
 원고, 마스터 페이지, 쪽 배열, 일정, 하리꼬미(판면 배열)를 한 화면에서 다루는 책 만들기 프로그램입니다. 책과 원고는 쓰는 사람의 컴퓨터에만 저장됩니다.
 
-## 받아서 열기
+## 내려받기
 
-설치하지 않고 브라우저에서 바로 엽니다. 인터넷이 없어도 됩니다.
+### Mac 앱
 
-1. [최신 버전 ZIP 받기](https://github.com/studio-of-mak/MAKPAN/archive/refs/heads/main.zip) (약 40MB)
-2. 받은 ZIP의 압축을 모두 풉니다.
-3. `dist` 폴더의 `index.html`을 크롬으로 엽니다.
+1. [설치 파일 받기](https://github.com/studio-of-mak/MAKPAN/releases/latest)에서 Assets의 `Makpan`으로 시작하는 파일을 받습니다. zip이면 압축을 풉니다.
+2. dmg를 열고 Makpan을 Applications(응용 프로그램) 폴더로 끌어다 놓은 다음 실행합니다.
+3. Apple이 확인할 수 없다는 창이 뜨면 닫고, 시스템 설정 > 개인정보 보호 및 보안에서 ‘그래도 열기’를 누릅니다. Apple 공증을 받지 않은 앱이라 처음 한 번 필요합니다.
 
-`index.html`은 같은 폴더의 `fonts.js`와 함께 있어야 열립니다. 하나만 따로 받거나 옮기지 말아 주세요. 처음 열면 샘플 책 「날개」가 나옵니다. 만든 책은 그 브라우저에만 저장되니, 옮기거나 보관할 때는 내보내기의 ‘막판 책 파일’로 저장합니다.
+Apple Silicon(M1 이후), macOS 13 이상에서 씁니다. 새 버전은 앱이 스스로 받습니다.
+
+### 설치하지 않고 브라우저로 열기
+
+Intel Mac이나 Windows에서는 [저장소 ZIP](https://github.com/studio-of-mak/MAKPAN/archive/refs/heads/main.zip)의 압축을 모두 풀고 `dist` 폴더의 `index.html`을 크롬으로 엽니다. 같은 폴더의 `fonts.js`와 함께 있어야 열립니다. 만든 책은 그 브라우저에만 저장되니, 옮기거나 보관할 때는 내보내기의 ‘막판 책 파일’로 저장합니다.
 
 ## 할 수 있는 일
 

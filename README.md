@@ -10,7 +10,7 @@
 
 1. [설치 파일 받기](https://github.com/studio-of-mak/MAKPAN/releases/latest)에서 Assets의 `Makpan`으로 시작하는 파일을 받습니다. zip이면 압축을 풉니다.
 2. dmg를 열고 Makpan을 Applications(응용 프로그램) 폴더로 끌어다 놓은 다음 실행합니다.
-3. Apple이 확인할 수 없다는 창이 뜨면 닫고, 시스템 설정 > 개인정보 보호 및 보안에서 ‘그래도 열기’를 누릅니다. Apple 공증을 받지 않은 앱이라 처음 한 번 필요합니다.
+3. Apple이 확인할 수 없다는 창이 뜨면 닫고, 시스템 설정 > 개인정보 보호 및 보안에서 ‘그래도 열기’(또는 ‘확인 없이 열기’)를 누릅니다. Apple 공증을 받지 않은 앱이라 처음 한 번 필요합니다.
 
 Apple Silicon(M1 이후), macOS 13 이상에서 씁니다. 새 버전은 앱이 스스로 받습니다.
 
